@@ -4,8 +4,15 @@
 // 做法（参考精细体素手办的思路，造型和配色全是我们自己的角色）：
 //  · 身体是干净的方块：躯干 / 手臂 / 腿都是整块，细节（扣子、领口、条纹、创可贴）直接画在体素表面上
 //  · 头发和配饰才是一格一格堆出来的：前刘海有长短参差的发梢，两三列一组分深浅，没有随机噪点
-//  · 头大约占身高的四成，腿比以前长；五官只画眼睛（上深下浅的虹膜 + 一个高光点）和很小的嘴
-//  · 颜色是平涂色块，只保留很轻的环境光遮蔽
+//  · 头大约占身高的四成，腿比以前长
+//  v0.17.0 按「体素 Q 版角色」skill（github.com/Douglath/voxel-chibi-character，Apache-2.0，作者 @Douglath）的
+//  造型规则优化，只借用方法，不复制它的角色、母版几何或配色：
+//  · 无嘴脸：只画眼睛（skill 规定所有表情都不加嘴）
+//  · 眼睛用 v5 模板的排法：4×4，外侧一列眼白、上眼线、三列虹膜（上暗 / 原色 / 下微亮）+ 一个白色高光；自动眨眼
+//  · 硬边平涂：每个面一个颜色，不再用跨顶点的环境光遮蔽渐变
+//  · 头发是少数几片宽发束，用克制的宽亮暗面分层；不再用等宽等距的竖条纹和碎锯齿
+//  · 衣服同一块裁片里用少量低对比的色块表现体积，去掉棋盘格式的噪点
+//  · 手臂是从肩到腕笔直、等宽的方柱，自然 A 字微张
 // 骨骼接口不变：group / body / head / legL / legR / armL / armR（L 在角色自己的左手边，也就是 -x）
 // 坐标：体素单位，脚底 y=0，+z 是脸的方向。
 // ============================================================
@@ -17,9 +24,10 @@ import type { CharacterRig, SkinId } from './characters3d';
 const VX = 0.023;
 /** 吉祥物（熊猫 / 企鹅）：每格 3cm */
 const MV = 0.03;
-const AO_K = 0.45;
+/** 不做环境光遮蔽：skill 要求色块边界是硬边，不能靠跨顶点插值变成渐变 */
+const AO_K = 0;
 
-const charMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 });
+const charMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, flatShading: true });
 const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 
 type P3 = [number, number, number];
@@ -38,30 +46,66 @@ const joint = (parent: THREE.Object3D, v: Vox, pivot: P3, s = VX, m: THREE.Mater
 };
 
 // ---------------- 调色 ----------------
-const SKIN = 0xffe4d4, BLUSH = 0xffc4c4, MOUTH = 0xe39a95;
+const SKIN = 0xffe4d4;
 const INK = 0x262838, WHITE = 0xf6f7fb, OFF = 0xe4e8ef;
 const BLUE_STAR = 0x7fb2f0;
 
-interface HairPal { base: number; shade: number; deep: number; tint?: number; inner?: number }
-/** 银白发，发梢和内层是蓝色（立绘里豆沙的挑染） */
-const SILVER_BLUE: HairPal = { base: 0xeef0f6, shade: 0xd2d7e5, deep: 0xb3bbcf, tint: 0xc4d4ee, inner: 0x6f9be6 };
-const SILVER: HairPal = { base: 0xeef0f6, shade: 0xd2d7e5, deep: 0xb3bbcf, tint: 0xb9cdee };
-const ORANGE: HairPal = { base: 0xe27b40, shade: 0xc6632f, deep: 0xa04c24 };
+/** 同色系的轻微明暗：k>1 提亮，k<1 压暗（低对比，用来做裁片内部的体积） */
+const tone = (c: number, k: number) => {
+  const r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+  const f = (v: number) => Math.max(0, Math.min(255, Math.round(k >= 1 ? v + (255 - v) * (k - 1) : v * k)));
+  return (f(r) << 16) | (f(g) << 8) | f(b);
+};
+const unK = (k: number) => [((k >> 20) & 1023) - 512, ((k >> 10) & 1023) - 512, (k & 1023) - 512];
+/**
+ * 裁片内的克制明暗：只改「正好是这件衣服主色」的体素——背面一层暗一点、左右两侧略暗，
+ * 正面原色。不新增几何，也不碰已经画上去的细节（扣子、领口、徽章……）。
+ */
+const tonal = (v: Vox, base: number, back = 0.94, side = 0.97) => {
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9;
+  v.m.forEach((_c, k) => { const [x, , z] = unK(k); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); });
+  v.m.forEach((c, k) => {
+    if (c !== base) return;
+    const [x, , z] = unK(k);
+    if (z === z0) v.m.set(k, tone(base, back)); else if (x === x0 || x === x1) v.m.set(k, tone(base, side));
+  });
+  return v;
+};
 
-interface EyePal { iris: number; irisD: number; irisL: number }
-const EYE_BLUE: EyePal = { iris: 0x3f70da, irisD: 0x223f8f, irisL: 0x86adf2 };
-const EYE_AMBER: EyePal = { iris: 0xb8722f, irisD: 0x74421c, irisL: 0xe8ac62 };
-const EYE_GREY: EyePal = { iris: 0x6b8cb4, irisD: 0x3c5476, irisL: 0xa9c3df };
+/** v5 虹膜色阶：中间是原色，上面略暗（RGB −13/−12/−12），下面只轻微提亮（+10/+10/+9） */
+const irisTones = (c: number) => {
+  const sh = (d: [number, number, number]) => {
+    const v = [(c >> 16) & 255, (c >> 8) & 255, c & 255].map((x, i) => Math.max(0, Math.min(255, x + d[i])));
+    return (v[0] << 16) | (v[1] << 8) | v[2];
+  };
+  return { U: sh([-13, -12, -12]), I: c, L: sh([10, 10, 9]) };
+};
+
+interface HairPal { base: number; shade: number; deep: number; tint?: number; inner?: number; light?: number }
+/** 银白发，发梢和内层是蓝色（立绘里豆沙的挑染） */
+const SILVER_BLUE: HairPal = { base: 0xe8ecf4, shade: 0xd0d6e4, deep: 0xbcc4d6, tint: 0xc4d4ee, inner: 0x6f9be6, light: 0xf6f8fc };
+const SILVER: HairPal = { base: 0xe8ecf4, shade: 0xd0d6e4, deep: 0xbcc4d6, tint: 0xb9cdee, light: 0xf6f8fc };
+const ORANGE: HairPal = { base: 0xd9733b, shade: 0xc4632f, deep: 0xae5528, light: 0xe88a50 };
+
+/** 每个角色只定虹膜原色；上暗 / 下微亮按 v5 规则自动派生 */
+interface EyePal { iris: number }
+const EYE_BLUE: EyePal = { iris: 0x3f70da };
+const EYE_AMBER: EyePal = { iris: 0xb8722f };
+const EYE_GREY: EyePal = { iris: 0x6b8cb4 };
+/** 眼睛的独立语义色：不和衣服、头发共用颜色键 */
+const EYE_WHITE = 0xf7f6f0, EYE_HIGHLIGHT = 0xffffff, EYE_LINER = 0x262838;
 
 // ---------------- 头 ----------------
 // 头骨 x -8..7（16 宽）· y 25..39（15 高）· z -7..6；脸在 z=6，前刘海在 z=7
 const HEAD_Y0 = 25, HEAD_Y1 = 39;
 
-/** 前刘海每一列的长度（x = -9..8），中间短、眼睛上方不挡、两边鬓角长 */
+/**
+ * 前刘海每一列的长度（x = -9..8）。按几片宽发束分组：同一束长度一致或只差一阶，
+ * 束与束之间才错开——不再一列一个长度地碎锯齿。中间不挡眼睛，两边鬓角长。
+ */
 const BANGS: Record<string, number[]> = {
-  soft: [12, 10, 6, 4, 5, 3, 4, 6, 5, 4, 6, 4, 3, 5, 4, 6, 10, 12],
-  bob: [12, 11, 5, 5, 4, 5, 5, 6, 5, 5, 6, 5, 5, 4, 5, 5, 11, 12],
-  long: [15, 13, 6, 4, 5, 3, 4, 7, 5, 4, 7, 4, 3, 5, 4, 6, 13, 15],
+  bob:  [12, 11, 6, 6, 5, 5, 4, 6, 6, 7, 6, 5, 5, 4, 5, 6, 11, 12],
+  long: [15, 14, 6, 6, 5, 5, 4, 6, 6, 7, 6, 5, 5, 4, 5, 6, 14, 15],
 };
 
 interface HeadSpec {
@@ -79,76 +123,116 @@ interface HeadSpec {
   braid?: boolean;          // 右侧一条细辫子（大墨镜小李）
   streak?: boolean;         // 前面一缕蓝色挑染
   starMark?: boolean;       // 左眼下面的蓝色小星星
-  smile?: boolean;
   starPin?: boolean;
 }
 
-/** 发丝：两列一组，按固定的节奏分深浅；发梢最下面一格更深 */
-const hairCol = (pal: HairPal) => (x: number, tip = false) => {
-  if (tip) return pal.shade;
-  const k = [0, 0, 1, 0, 0, 2, 0, 1][(Math.floor((x + 20) / 2)) % 8];
-  return k === 1 ? pal.shade : k === 2 && pal.tint ? pal.tint : pal.base;
+/**
+ * 头发配色：少数几块宽的亮面 / 暗面，起止高度错开，沿发流走；
+ * 不再用两列一组、等宽等距贯穿全长的竖条。region 决定是哪一片头发。
+ */
+type HairRegion = 'top' | 'fringe' | 'side' | 'back' | 'backOuter';
+const hairTone = (pal: HairPal) => (r: HairRegion, x: number, y: number, z = 0) => {
+  const light = pal.light ?? tone(pal.base, 1.08);
+  switch (r) {
+    case 'top': return y >= 41 ? light : pal.base;
+    case 'fringe':
+      // 两块柔亮面（左上、正中偏右）+ 一块柔暗面（右侧），都是 3 列宽、几行高的整块
+      if ((x >= -6 && x <= -4 && y >= 36 && y <= 38) || (x >= 0 && x <= 2 && y >= 37 && y <= 39)) return light;
+      if (x >= 4 && x <= 6 && y >= 34 && y <= 36) return pal.shade;
+      return pal.base;
+    case 'side': return z <= -4 ? pal.shade : pal.base;      // 侧发：前半原色，靠后脑的一段暗一阶
+    case 'back': {
+      // 后发：整体暗一阶，上面两束宽的亮面、右侧一束更深，起止高度错开
+      const lockA = x >= -6 && x <= -3 && y >= 20 && y <= 37, lockB = x >= 1 && x <= 4 && y >= 18 && y <= 35;
+      if (lockA || lockB) return pal.base;
+      if (x >= 5 && x <= 7 && y >= 22 && y <= 36) return pal.deep;
+      return pal.shade;
+    }
+    case 'backOuter': {
+      // 长发外层：和内层同一套发束，两束宽亮面错开起止，两侧边束暗一阶，避免整块平板
+      if ((x >= -6 && x <= -3 && y >= 16 && y <= 34) || (x >= 1 && x <= 4 && y >= 13 && y <= 31)) return pal.base;
+      if ((x >= 5 && y <= 32) || (x <= -7 && y <= 26)) return pal.deep;
+      return pal.shade;
+    }
+  }
 };
 
-const paintEyes = (h: Vox, o: HeadSpec) => {
-  const e = o.eyes;
-  for (const x0 of [-6, 2]) {
-    const outer = x0 < 0 ? x0 - 1 : x0 + 4;
-    for (let x = x0; x <= x0 + 3; x++) h.set(x, 33, 6, INK);
-    h.set(outer, 33, 6, INK); h.set(outer, 32, 6, INK);
-    for (let x = x0; x <= x0 + 3; x++) { h.set(x, 32, 6, e.irisD); h.set(x, 31, 6, e.iris); h.set(x, 30, 6, e.iris); h.set(x, 29, 6, e.irisL); }
-    h.set(x0 + 2, 32, 6, WHITE);
-    h.set(x0 + 1, 30, 6, e.irisL);
-  }
-  if (o.smile) { for (let x = -2; x <= 1; x++) h.set(x, 27, 6, 0xb5505e); h.set(-1, 26, 6, 0xe8909a); h.set(0, 26, 6, 0xe8909a); h.set(-1, 27, 6, WHITE); h.set(0, 27, 6, WHITE); }
-  else { h.set(-1, 27, 6, MOUTH); h.set(0, 27, 6, MOUTH); }
-  h.set(-7, 28, 6, BLUSH); h.set(-6, 28, 6, BLUSH); h.set(5, 28, 6, BLUSH); h.set(6, 28, 6, BLUSH);
+/**
+ * 眼睛：v5 模板（skill 已认可的脸部像素排法，按我们的头部坐标平移）。
+ * 行从上到下：W 眼白、D 上眼线、U 虹膜上暗、H 高光、I 虹膜原色、L 虹膜下微亮；'.' 是皮肤。
+ * 左边这只（画面左 = 角色右眼 = -x）外侧一列是眼白；右边镜像。
+ * 三套：睁眼 / 半闭（只有上眼皮往下盖，虹膜底边不动，高光被盖住）/ 闭合（一像素平直线，不上翘，避免看起来像笑眼）
+ */
+const EYE_ROWS = {
+  open: [['WDDD', 'WUHU', 'WIII', 'WLLL'], ['DDDW', 'UHUW', 'IIIW', 'LLLW']],
+  half: [['....', '....', 'WDDD', 'WLLL'], ['....', '....', 'DDDW', 'LLLW']],
+  shut: [['....', '....', '....', '.DDD'], ['....', '....', '....', 'DDD.']],
+} as const;
+const EYE_X0 = [-6, 2], EYE_TOP = 32;
+type EyeState = keyof typeof EYE_ROWS;
+const eyeVox = (e: EyePal, state: EyeState) => {
+  const v = new Vox(), t = irisTones(e.iris);
+  const col: Record<string, number> = { W: EYE_WHITE, D: EYE_LINER, U: t.U, H: EYE_HIGHLIGHT, I: t.I, L: t.L, '.': SKIN };
+  EYE_ROWS[state].forEach((rows, i) => rows.forEach((row, r) => [...row].forEach((k, cIdx) => v.set(EYE_X0[i] + cIdx, EYE_TOP - r, 6, col[k]))));
+  return v;
+};
+/** 头上挖掉眼睛那块皮肤，由单独的眼睛网格补上（这样才能眨眼） */
+const carveEyes = (h: Vox) => { for (const x0 of EYE_X0) for (let x = x0; x <= x0 + 3; x++) for (let y = EYE_TOP - 3; y <= EYE_TOP; y++) h.del(x, y, 6); };
+const paintFace = (h: Vox, o: HeadSpec) => {
+  // 无嘴、默认无腮红（skill 的 Normal 表情）；左眼下的蓝色小星星是立绘里的身份标记，保留
   if (o.starMark) { h.set(6, 29, 6, BLUE_STAR); h.set(5, 28, 6, BLUE_STAR); h.set(6, 28, 6, 0xb6d3f6); }
 };
 
 const buildHead = (o: HeadSpec): Vox => {
   const h = new Vox();
   h.box(-8, HEAD_Y0, -7, 7, HEAD_Y1, 6, SKIN);
-  paintEyes(h, o);
-  const col = hairCol(o.hair);
+  carveEyes(h);
+  paintFace(h, o);
+  const T = hairTone(o.hair);
   const inner = o.hair.inner;
   const sideTo = o.style === 'bob' ? 28 : 27;
   const backTo = o.style === 'long' ? 11 : 27;
-  // 发梢颜色：有挑染的话最下面两层是蓝色
-  const tipCol = (x: number, y: number, y0: number) => (inner !== undefined && y <= y0 + 1 ? (y === y0 ? inner : 0x9dbdf0) : y === y0 ? col(x, true) : col(x));
+  /** 发梢：有挑染的话最下面两格是整块的蓝（一层浅、一层深），没有就整块暗一阶——不再一格一格交替 */
+  const tip = (c: number, y: number, y0: number) => (inner !== undefined && y <= y0 + 1 ? (y === y0 ? inner : 0x9dbdf0) : y === y0 ? o.hair.shade : c);
   // 头顶两层（削圆角）
   for (let x = -9; x <= 8; x++) for (let z = -8; z <= 7; z++) {
     const corner = (x === -9 || x === 8) && (z === -8 || z === 7);
-    if (!corner) h.set(x, 40, z, col(x));
-    if (x > -9 && x < 8 && z > -8 && z < 7 && !((x === -8 || x === 7) && (z === -7 || z === 6))) h.set(x, 41, z, col(x));
+    if (!corner) h.set(x, 40, z, T('top', x, 40, z));
+    if (x > -9 && x < 8 && z > -8 && z < 7 && !((x === -8 || x === 7) && (z === -7 || z === 6))) h.set(x, 41, z, T('top', x, 41, z));
   }
-  for (const x of [-9, 8]) for (let z = -8; z <= 6; z++) for (let y = sideTo; y <= 39; y++) h.set(x, y, z, tipCol(x + z, y, sideTo));
+  // 侧发：一整片，前半原色、靠后一段暗一阶
+  for (const x of [-9, 8]) for (let z = -8; z <= 6; z++) for (let y = sideTo; y <= 39; y++) h.set(x, y, z, tip(T('side', x, y, z), y, sideTo));
+  // 后发：按 4 列左右一束分组，同一束发尾一样长，束与束错开
+  const lockEnd = (x: number) => o.style === 'long' ? (x <= -7 ? 2 : x <= -3 ? 0 : x <= 0 ? 3 : x <= 4 ? 1 : 2) : (x <= -5 ? 1 : x <= 0 ? 0 : x <= 4 ? 1 : 0);
   for (let x = -9; x <= 8; x++) {
-    const jag = o.style === 'long' ? [0, 2, 1, 3, 0, 2, 1, 0, 2][(x + 9) % 9] : (x + 9) % 3 === 1 ? 1 : 0;
-    const y0 = backTo + jag;
-    for (let y = y0; y <= 39; y++) h.set(x, y, -8, tipCol(x, y, y0));
-    if (o.style === 'long' && x > -9 && x < 8) for (let y = y0 + 2; y <= 36; y++) h.set(x, y, -9, y === y0 + 2 ? col(x, true) : col(x + 1));
+    const y0 = backTo + lockEnd(x);
+    for (let y = y0; y <= 39; y++) h.set(x, y, -8, tip(T('back', x, y), y, y0));
+    if (o.style === 'long' && x > -9 && x < 8) for (let y = y0 + 2; y <= 37; y++) h.set(x, y, -9, y === y0 + 2 ? o.hair.deep : T('backOuter', x, y));
   }
-  // 前刘海
+  // 前刘海：宽发束，带两块柔亮面和一块柔暗面
   const bangs = BANGS[o.style === 'bob' ? 'bob' : 'long'];
   for (let x = -9; x <= 8; x++) {
     const len = bangs[x + 9];
     const y0 = 40 - len;
     const streak = o.streak && (x === -7 || x === -6);
-    for (let y = y0; y <= 40; y++) h.set(x, y, 7, streak ? (y === y0 ? 0x4f7fd4 : 0x6f9be6) : (x === -9 || x === 8) ? tipCol(x, y, y0) : y === y0 ? col(x, true) : col(x));
-    if (x === -9 || x === 8) for (let y = y0; y <= 39; y++) h.set(x, y, 6, tipCol(x + 1, y, y0));
+    for (let y = y0; y <= 40; y++) {
+      const c = streak ? (y === y0 ? 0x4f7fd4 : 0x6f9be6) : (x === -9 || x === 8) ? tip(T('side', x, y, 0), y, y0) : y === y0 ? o.hair.shade : T('fringe', x, y);
+      h.set(x, y, 7, c);
+    }
+    // 鬓角：薄薄一片略离脸面，和刘海同色
+    if (x === -9 || x === 8) for (let y = y0; y <= 39; y++) h.set(x, y, 6, tip(T('side', x, y, 0), y, y0));
   }
-  // 长发：胸前两缕
-  if (o.style === 'long') for (const x of [-9, 8]) for (let y = 21; y <= 30; y++) { h.set(x, y, 5, col(x + 1, y === 21)); h.set(x, y, 4, col(x, y === 21)); }
-  // 右侧细辫子 + 熊猫小夹子
+  // 长发：胸前两缕（宽发束，前面一层原色、贴身一层暗一阶，发尾一起收）
+  if (o.style === 'long') for (const x of [-9, 8]) for (let y = 21; y <= 30; y++) { h.set(x, y, 5, y === 21 ? o.hair.shade : o.hair.base); h.set(x, y, 4, y === 21 ? o.hair.deep : o.hair.shade); }
+  // 右侧细辫子 + 熊猫小夹子：两格一节的辫结，不再逐格交错
   if (o.braid) {
-    for (let y = 19; y <= 30; y++) { const k = y % 2; h.set(-10, y, 5 - k, k ? o.hair.base : o.hair.shade); h.set(-10, y, 4 + k, k ? 0x9dbdf0 : o.hair.base); }
+    for (let y = 19; y <= 30; y++) { const knot = Math.floor(y / 2) % 2; h.set(-10, y, 5, knot ? o.hair.base : o.hair.shade); h.set(-10, y, 4, y <= 20 ? 0x9dbdf0 : o.hair.shade); }
     h.set(-11, 29, 5, WHITE); h.set(-11, 28, 5, 0x24252e); h.set(-11, 30, 5, 0x24252e);
   }
   // 两侧小揪揪 + 白色小翅膀
   if (o.tufts) for (const s of [-1, 1]) {
     const xa = s < 0 ? -10 : 9, xw = s < 0 ? -11 : 10;
-    for (let y = 30; y <= 33; y++) for (let z = 0; z <= 2; z++) if (!((y === 30 || y === 33) && z !== 1)) h.set(xa, y, z, y === 30 ? (inner ?? o.hair.shade) : col(xa + z));
+    for (let y = 30; y <= 33; y++) for (let z = 0; z <= 2; z++) if (!((y === 30 || y === 33) && z !== 1)) h.set(xa, y, z, y === 30 ? (inner ?? o.hair.shade) : o.hair.base);
     h.set(xw, 33, 1, WHITE); h.set(xw, 34, 0, WHITE); h.set(xw, 34, 2, WHITE); h.set(xw, 33, 2, 0x9dbdf0);
   }
   if (o.ahoge) { h.set(0, 42, 1, o.hair.base); h.set(1, 43, 1, o.hair.base); h.set(1, 44, 0, o.hair.shade); h.set(0, 44, -1, o.hair.shade); }
@@ -156,7 +240,8 @@ const buildHead = (o: HeadSpec): Vox => {
   if (o.patch) {
     for (let x = -7; x <= -2; x++) for (let y = 28; y <= 34; y++) {
       if ((x === -7 || x === -2) && (y === 28 || y === 34)) continue;
-      h.set(x, y, 7, x === -7 || x === -2 || y === 28 || y === 34 ? 0xd9dee8 : ((x + y) % 2 ? 0xf8f9fc : 0xeef1f6));
+      // 眼罩：一圈浅灰包边 + 中间平涂（上半略亮），不做棋盘格
+      h.set(x, y, 7, x === -7 || x === -2 || y === 28 || y === 34 ? 0xd9dee8 : y >= 31 ? 0xf8f9fc : 0xeef1f6);
     }
     h.set(-8, 34, 7, 0xd9dee8); h.set(-1, 34, 7, 0xd9dee8);
   }
@@ -195,7 +280,8 @@ const buildHead = (o: HeadSpec): Vox => {
       if (y === 44 && (x <= -9 || x >= 8 || z <= -8 || z >= 7)) continue;
       if ((x === -10 || x === 9) && (z === -9 || z === 8)) continue;
       const band = y <= 38;
-      h.set(x, y, z, band ? ((x * 7 + z * 3 + y) % 4 === 0 ? BAND_S : BAND) : (x + z) % 2 ? KNIT_S : KNIT);
+      // 帽檐整圈一个色、背面暗一阶；帽身是宽的竖罗纹（三列一组），不是逐格棋盘
+      h.set(x, y, z, band ? (z <= -6 ? BAND_S : BAND) : Math.floor((x + 12) / 3) % 2 ? KNIT : KNIT_S);
     }
     for (const s of [-1, 1]) for (let k = 0; k < 4; k++) {
       const xi = s < 0 ? -8 + Math.ceil(k / 2) : 3 + Math.floor(k / 2);
@@ -290,7 +376,7 @@ const bloomers = (v: Vox, x0: number, c: number, cS: number) => {
   }
   for (let x = x0 - 1; x <= x0 + 3; x++) for (let z = -3; z <= 2; z++) {
     const ring = x === x0 - 1 || x === x0 + 3 || z === -3 || z === 2;
-    if (ring) v.set(x, 14, z, (x + z) % 2 ? WHITE : 0xdfe9f7);
+    if (ring) v.set(x, 14, z, z === -3 ? 0xdfe9f7 : WHITE);   // 荷叶边：前面白、背面暗一阶
   }
 };
 
@@ -299,8 +385,9 @@ const legWarmer = (v: Vox, x0: number, side: number) => {
   for (let x = x0 - 1; x <= x0 + 3; x++) for (let y = 1; y <= 7; y++) for (let z = -3; z <= 2; z++) {
     const ex = x === x0 - 1 || x === x0 + 3, ez = z === -3 || z === 2;
     if (ex && ez) continue;
-    const fold = (y === 2 || y === 4 || y === 6) && (x + z + y) % 3 === 0;
-    v.set(x, y, z, fold ? 0xd5dbe5 : (x + z) % 2 ? WHITE : OFF);
+    // 堆堆袜：两道整圈的褶（暗一阶），正面白、侧面和背面略暗——不撒碎点、不做棋盘
+    const fold = y === 3 || y === 6;
+    v.set(x, y, z, fold ? 0xd5dbe5 : z === 2 ? WHITE : OFF);
   }
   const xo = side < 0 ? x0 - 2 : x0 + 4;
   v.set(xo, 7, 0, 0x8fb8e6); v.set(xo, 8, 0, WHITE); v.set(xo, 7, 1, WHITE); v.set(xo, 8, 1, 0x8fb8e6);
@@ -360,9 +447,10 @@ const fluffy = (): Outfit => {
   const t = torsoBox(0xf8f9fc);
   t.box(-3, 25, -2, 2, 25, 1, 0xf8f9fc); // 立领
   for (const y of [23, 21, 19, 17]) { t.set(-1, y, 2, KNOT); t.set(0, y, 2, KNOT); }
-  for (let y = 15; y <= 23; y++) t.set(1, y, 2, y % 2 ? 0xe6edf8 : WHITE); // 荷叶边
-  shell(t, -6, 5, 12, 24, -4, 3, -3, 2, (x, y) => (y === 12 ? JK_S : (x === -4 || x === 3) && y % 2 ? WHITE : JK));
-  for (let y = 12; y <= 24; y++) { t.set(-4, y, 3, y % 2 ? WHITE : JK); t.set(3, y, 3, y % 2 ? WHITE : JK); }
+  for (let y = 15; y <= 23; y++) t.set(1, y, 2, Math.floor(y / 2) % 2 ? 0xe6edf8 : WHITE); // 荷叶边：两格一层
+  shell(t, -6, 5, 12, 24, -4, 3, -3, 2, (x, y, z) => (y === 12 ? JK_S : z === -4 ? tone(JK, 0.94) : x === -6 || x === 5 ? tone(JK, 0.97) : JK));
+  // 前襟的白色蕾丝边：一条连续的白边，不再一格白一格蓝
+  for (let y = 12; y <= 24; y++) { t.set(-4, y, 3, WHITE); t.set(3, y, 3, WHITE); }
   // 口袋
   for (const [a, b] of [[-6, -4], [3, 5]] as const) for (let x = a; x <= b; x++) for (let y = 12; y <= 15; y++) t.set(x, y, 4, y === 15 ? WHITE : JK_S);
   t.set(-5, 14, 5, KNOT); t.set(4, 14, 5, KNOT);
@@ -371,7 +459,7 @@ const fluffy = (): Outfit => {
     v.set(x0 + 1, 14, 2, 0xd3dae6); v.set(x0 + 2, 14, 2, 0xd3dae6); v.set(x0 + 1, 15, 2, 0xd3dae6); // 心形徽章
     for (let y = 21; y <= 23; y++) v.set(x0 + 1, y, 2, WHITE);
   });
-  return { torso: t, ...legs, armL: arm(-10), armR: arm(6), armX: 8 };
+  return { torso: t, ...legs, armL: arm(-10), armR: arm(6), armX: 8, spread: 0.08 };
 };
 
 /** 大墨镜小李：白色长上衣 + 黑色短裤（不是裙子）、蓝色oversize外套带毛领、白围巾、斜挎包、白罗纹袜 + 棕色乐福鞋 */
@@ -387,12 +475,13 @@ const pandaJacket = (): Outfit => {
   for (let x = 3; x <= 5; x++) for (let y = 13; y <= 15; y++) for (let z = 3; z <= 4; z++) t.set(x, y, z, WHITE);
   t.set(3, 14, 5, 0x1d1f27); t.set(5, 14, 5, 0x1d1f27); t.set(4, 16, 4, 0xd8404f);
   // 外套：长到大腿，前襟大开，毛领
-  shell(t, -7, 6, 11, 22, -5, 4, -4, 3, (x, y) => ((x * 3 + y * 2) % 7 === 0 ? JS : y === 11 ? JD : J));
+  // 外套：前面原色，两侧和背面暗一阶，下摆一圈最深——宽色块，不撒碎点
+  shell(t, -7, 6, 11, 22, -5, 4, -4, 3, (x, y, z) => (y === 11 ? JD : z === -5 ? JS : x === -7 || x === 6 ? tone(J, 0.94) : J));
   for (let y = 11; y <= 22; y++) { t.set(-5, y, 4, 0x9aa6bb); t.set(4, y, 4, 0x9aa6bb); }
   for (let x = -8; x <= 7; x++) for (let z = -6; z <= 5; z++) for (let y = 22; y <= 24; y++) {
     if (x > -8 && x < 7 && z > -6 && z < 5) continue;
     if (z === 5 && x > -4 && x < 3) continue;
-    t.set(x, y, z, (x + y + z) % 3 ? FUR : FUR_S);
+    t.set(x, y, z, y === 22 ? FUR_S : FUR);   // 毛领：上两层亮、贴外套的一层暗
   }
   for (const [a, b] of [[-7, -5], [4, 6]] as const) for (let x = a; x <= b; x++) for (let y = 12; y <= 16; y++) t.set(x, y, 5, y === 16 ? JD : JS);
   // 棕色背带从右肩垂下来
@@ -400,10 +489,11 @@ const pandaJacket = (): Outfit => {
   t.set(-6, 15, 7, WHITE); t.set(-6, 14, 7, 0x1d1f27);
   // 白色毛绒围巾 + 垂下来的一端（粉色爪印）
   for (let x = -5; x <= 4; x++) for (let z = -3; z <= 3; z++) if (x === -5 || x === 4 || z === -3 || z >= 2) { t.set(x, 24, z, FUR); t.set(x, 23, z, FUR_S); }
-  for (let y = 16; y <= 23; y++) for (let x = -3; x <= -1; x++) t.set(x, y, 4, (x + y) % 3 ? FUR : FUR_S);
+  for (let y = 16; y <= 23; y++) for (let x = -3; x <= -1; x++) t.set(x, y, 4, x === -1 ? FUR_S : FUR);
   t.set(-2, 17, 5, 0xf2a0b0); t.set(-3, 18, 5, 0xf2a0b0); t.set(-1, 18, 5, 0xf2a0b0); t.set(-2, 19, 5, 0xf2a0b0);
   const legs = buildLegs({
-    paint: (lx, y) => (y === 0 ? 0x231a17 : y <= 1 ? 0x3a2c28 : y <= 8 ? (lx % 2 ? WHITE : OFF) : y >= 14 ? 0x1d1f27 : SKIN),
+    // 白罗纹袜：正面白、两侧和背面暗一阶（体积靠面来分，不靠一列白一列灰的条纹）
+    paint: (lx, y, z) => (y === 0 ? 0x231a17 : y <= 1 ? 0x3a2c28 : y <= 8 ? (z === 1 ? WHITE : OFF) : y >= 14 ? 0x1d1f27 : SKIN),
     extra: (v, x0, side) => {
       for (let x = x0; x <= x0 + 2; x++) { v.set(x, 0, 2, 0x231a17); v.set(x, 1, 2, 0x3a2c28); }
       v.set(x0 + 1, 1, 3, WHITE); v.set(x0 + 1, 2, 2, 0x24252e);
@@ -412,7 +502,8 @@ const pandaJacket = (): Outfit => {
     },
   });
   const arm = (x0: number) => buildArm({ x0, w: 5, sleeve: J, sleeveFrom: 13, cuff: JD, skinFrom: 11, handW: 3 }, v => {
-    for (let y = 17; y <= 21; y += 2) for (let z = -2; z <= 1; z++) v.set(x0 + (x0 < 0 ? 0 : 4), y, z, JS);
+    // oversize 袖子外侧一整块暗面（以前是三道细横条）
+    for (let y = 16; y <= 22; y++) for (let z = -2; z <= 1; z++) v.set(x0 + (x0 < 0 ? 0 : 4), y, z, JS);
   });
   return { torso: t, ...legs, armL: arm(-12), armR: arm(7), armX: 9.5, spread: 0.2 };
 };
@@ -427,7 +518,9 @@ const blouse = (): Outfit => {
   t.box(-3, 25, -2, 2, 25, 1, W);
   for (const x of [-2, 1]) { t.set(x, 20, 3, BOW); t.set(x, 19, 3, 0x6f9ee8); t.set(x, 18, 3, BOW); }
   // 下摆荷叶边
-  for (let x = -6; x <= 5; x++) for (let z = -4; z <= 3; z++) if (x === -6 || x === 5 || z === -4 || z === 3) { t.set(x, 13, z, (x + z) % 2 ? W : 0xe6edf8); t.set(x, 14, z, W); }
+  // 下摆荷叶边：两格一褶
+  for (let x = -6; x <= 5; x++) for (let z = -4; z <= 3; z++) if (x === -6 || x === 5 || z === -4 || z === 3) { t.set(x, 13, z, Math.floor((x + z + 20) / 2) % 2 ? W : 0xe6edf8); t.set(x, 14, z, W); }
+  tonal(t, W);
   const legs = doushaLegs(0xbcd3ef, 0xa6c4e8);
   const arm = (x0: number) => buildArm({ x0, w: 3, sleeve: W, sleeveFrom: 20, cuff: FR, skinFrom: 12, handW: 2 }, v => {
     for (let x = x0 - 1; x <= x0 + 3; x++) for (let y = 20; y <= 23; y++) for (let z = -3; z <= 2; z++) {
@@ -448,7 +541,7 @@ const cardigan = (): Outfit => {
   for (const y of [15, 17]) t.set(0, y, 2, BTN);
   for (let x = -4; x <= -2; x++) for (let y = 15; y <= 17; y++) t.set(x, y, 3, y === 17 ? CS : C);
   t.set(-3, 18, 3, 0x8fe0c0); // 薄荷糖
-  t.paint(-5, 14, -3, 4, 14, 2, (x) => (x % 2 ? CS : 0xdcc397));
+  t.paint(-5, 14, -3, 4, 14, 2, CS);   // 罗纹下摆：一整条暗边
   const extra = new Vox();
   for (let x = -6; x <= 5; x++) for (let y = 9; y <= 13; y++) for (let z = -4; z <= 3; z++) {
     const sh = x === -6 || x === 5 || z === -4 || z === 3 || y === 13;
@@ -459,7 +552,8 @@ const cardigan = (): Outfit => {
     extra: (v, x0) => { for (let x = x0; x <= x0 + 2; x++) { v.set(x, 0, 2, 0xf3e4cc); v.set(x, 1, 2, 0x8a5a3c); v.set(x, 2, 2, 0xfff1dc); } },
   });
   const arm = (x0: number) => buildArm({ x0, w: 3, sleeve: C, sleeveFrom: 15, cuff: CS, skinFrom: 13 });
-  return { torso: t, ...legs, armL: arm(-8), armR: arm(5), armX: 6.5, extra };
+  tonal(t, C);
+  return { torso: t, ...legs, armL: arm(-8), armR: arm(5), armX: 6.5, extra, spread: 0.08 };
 };
 
 /** 悠亚：水手服 + 百褶裙 + 白色过膝袜 */
@@ -477,11 +571,12 @@ const sailor = (): Outfit => {
     if (sh) extra.set(x, y, z, y === 9 ? NAVY : (Math.floor((x + z + 20) / 2) % 2 ? SK : SK2));
   }
   const legs = buildLegs({
-    paint: (lx, y) => (y === 0 ? 0x1a2030 : y <= 1 ? 0x2a3245 : y <= 11 ? (lx % 2 ? WHITE : OFF) : SKIN),
+    paint: (lx, y, z) => (y === 0 ? 0x1a2030 : y <= 1 ? 0x2a3245 : y <= 11 ? (z === 1 ? WHITE : OFF) : SKIN),
     extra: (v, x0) => { for (let x = x0; x <= x0 + 2; x++) { v.set(x, 0, 2, 0x1a2030); v.set(x, 1, 2, 0x2a3245); } },
   });
   const arm = (x0: number) => buildArm({ x0, w: 3, sleeve: TOP, sleeveFrom: 15, cuff: WHITE, skinFrom: 13 });
-  return { torso: t, ...legs, armL: arm(-8), armR: arm(5), armX: 6.5, extra };
+  tonal(t, TOP);
+  return { torso: t, ...legs, armL: arm(-8), armR: arm(5), armX: 6.5, extra, spread: 0.08 };
 };
 
 /** 怀里（右手臂弯）抱着的熊猫玩偶：穿着带猫耳的蓝色连帽斗篷 */
@@ -490,7 +585,7 @@ const plush = () => {
   // 斗篷身体
   for (let x = -10; x <= -4; x++) for (let y = 14; y <= 18; y++) for (let z = 4; z <= 8; z++) {
     const front = z === 8 && x > -9 && x < -5;
-    p.set(x, y, z, front ? WHITE : (x + y) % 4 ? HOOD : HOOD_S);
+    p.set(x, y, z, front ? WHITE : z === 4 || x === -10 || x === -4 ? HOOD_S : HOOD);
   }
   p.set(-7, 16, 9, 0xd7dfeb); p.set(-7, 15, 9, WHITE);
   // 黑色的脚（粉色肉垫）
@@ -499,7 +594,7 @@ const plush = () => {
   // 头：白脸 + 蓝色兜帽
   for (let x = -11; x <= -3; x++) for (let y = 18; y <= 24; y++) for (let z = 4; z <= 9; z++) {
     const hoodShell = x === -11 || x === -3 || y === 24 || z === 4;
-    if (hoodShell) p.set(x, y, z, (x + z) % 3 ? HOOD : HOOD_S);
+    if (hoodShell) p.set(x, y, z, y === 24 ? HOOD : HOOD_S);
     else if (z === 9) p.set(x, y, z, WHITE);
   }
   // 熊猫眼圈 + 高光、鼻子、腮红
@@ -510,10 +605,37 @@ const plush = () => {
   return p;
 };
 
+// ---------------- 眨眼 ----------------
+// 三套眼睛网格挂在头上，只切换显示；每 3–5 秒眨一次：半闭 55ms → 闭合 80ms → 半闭 80ms → 睁开（共 215ms）
+// 不需要外面每帧调用：由头部网格的 onBeforeRender 驱动，所以所有场景里的角色都会自己眨眼
+const BLINK = [0.055, 0.135, 0.215];
+const attachEyes = (headG: THREE.Group, e: EyePal) => {
+  const meshes = (['open', 'half', 'shut'] as EyeState[]).map(st => {
+    const m = toMesh(lift(eyeVox(e, st)), [0, 25 + DY, 0], charMat, VX);
+    m.name = `eyes:${st}`; m.visible = st === 'open'; m.castShadow = false;
+    headG.add(m); return m;
+  });
+  const skin = headG.children[0] as THREE.Mesh | undefined;
+  let next = performance.now() / 1000 + 1.5 + Math.random() * 3, start = -1;
+  const show = (i: number) => meshes.forEach((m, k) => { m.visible = k === i; });
+  const tick = () => {
+    const t = performance.now() / 1000;
+    if (start < 0 && t >= next) start = t;
+    if (start >= 0) {
+      const k = t - start;
+      if (k < BLINK[0]) show(1); else if (k < BLINK[1]) show(2); else if (k < BLINK[2]) show(1);
+      else { show(0); start = -1; next = t + 3 + Math.random() * 2; }
+    }
+  };
+  if (skin) skin.onBeforeRender = tick;
+  // 开发 / 截图用：固定某个眼型
+  (headG.userData as { setEyes?: (st: EyeState) => void }).setEyes = (st: EyeState) => { if (skin) skin.onBeforeRender = () => {}; show(['open', 'half', 'shut'].indexOf(st)); };
+};
+
 // ---------------- 组装 ----------------
 /** 上半身按原坐标建模，组装时整体抬高 DY（腿变长了） */
 const lift = (v: Vox) => { const o = new Vox(); o.merge(v, 0, DY, 0); return o; };
-const assemble = (out: Outfit, head: Vox, opts: { glow?: Vox; plush?: boolean; name: string }): CharacterRig => {
+const assemble = (out: Outfit, head: Vox, opts: { glow?: Vox; plush?: boolean; name: string; eyes?: EyePal }): CharacterRig => {
   const group = new THREE.Group(), body = new THREE.Group();
   group.add(body);
   body.add(toMesh(lift(out.torso), [0, 0, 0], charMat, VX));
@@ -525,23 +647,26 @@ const assemble = (out: Outfit, head: Vox, opts: { glow?: Vox; plush?: boolean; n
   if (out.spread) { armL.rotation.z = -out.spread; armR.rotation.z = out.spread; }
   const headG = joint(body, lift(head), [0, 25 + DY, 0]);
   if (opts.glow) headG.add(toMesh(lift(opts.glow), [0, 25 + DY, 0], glowMat, VX));
+  if (opts.eyes) attachEyes(headG, opts.eyes);
   if (opts.plush) {
     body.add(toMesh(lift(plush()), [0, 0, 0], charMat, VX));
     // 右手臂弯起来托着玩偶，另一只手自然垂着
     armL.rotation.x = -0.85; armL.rotation.z = 0.45;
   }
   group.name = `character:${opts.name}:voxel`;
-  return { group, body, head: headG, legL, legR, armL, armR };
+  const rig: CharacterRig & { setEyes?: (st: string) => void } = { group, body, head: headG, legL, legR, armL, armR };
+  rig.setEyes = (st: string) => (headG.userData as { setEyes?: (st: string) => void }).setEyes?.(st);
+  return rig;
 };
 
 export function buildVoxelCharacter(id: SkinId | 'yua'): CharacterRig {
   switch (id) {
-    case 'skin1': return assemble(fluffy(), buildHead({ hair: SILVER_BLUE, style: 'bob', eyes: EYE_BLUE, beanie: true, tufts: true, starMark: true }), { plush: true, name: id });
+    case 'skin1': return assemble(fluffy(), buildHead({ hair: SILVER_BLUE, style: 'bob', eyes: EYE_BLUE, beanie: true, tufts: true, starMark: true }), { plush: true, name: id, eyes: EYE_BLUE });
     case 'skin2': { const tv = buildTvHead(); return assemble(fluffy(), tv.h, { glow: tv.glow, plush: true, name: id }); }
-    case 'skin3': return assemble(pandaJacket(), buildHead({ hair: SILVER_BLUE, style: 'long', eyes: EYE_BLUE, ears: 'panda', earColor: 0x2b2422, sunglasses: true, braid: true, streak: true, ahoge: true, starMark: true, smile: true }), { name: id });
-    case 'skin4': return assemble(blouse(), buildHead({ hair: SILVER_BLUE, style: 'bob', eyes: EYE_BLUE, patch: true, ears: 'panda', tufts: true, ahoge: true, starMark: true }), { name: id });
-    case 'skinNovus': return assemble(cardigan(), buildHead({ hair: ORANGE, style: 'long', eyes: EYE_AMBER, ears: 'cat' }), { name: id });
-    case 'yua': return assemble(sailor(), buildHead({ hair: SILVER, style: 'long', eyes: EYE_GREY, glasses: 0x8a7350, starPin: true }), { name: id });
+    case 'skin3': return assemble(pandaJacket(), buildHead({ hair: SILVER_BLUE, style: 'long', eyes: EYE_BLUE, ears: 'panda', earColor: 0x2b2422, sunglasses: true, braid: true, streak: true, ahoge: true, starMark: true }), { name: id, eyes: EYE_BLUE });
+    case 'skin4': return assemble(blouse(), buildHead({ hair: SILVER_BLUE, style: 'bob', eyes: EYE_BLUE, patch: true, ears: 'panda', tufts: true, ahoge: true, starMark: true }), { name: id, eyes: EYE_BLUE });
+    case 'skinNovus': return assemble(cardigan(), buildHead({ hair: ORANGE, style: 'long', eyes: EYE_AMBER, ears: 'cat' }), { name: id, eyes: EYE_AMBER });
+    case 'yua': return assemble(sailor(), buildHead({ hair: SILVER, style: 'long', eyes: EYE_GREY, glasses: 0x8a7350, starPin: true }), { name: id, eyes: EYE_GREY });
   }
 }
 

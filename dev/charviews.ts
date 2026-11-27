@@ -1,0 +1,30 @@
+// 开发：一个角色的正面 / 侧面 / 背面 / 斜视四视图（和体素 Q 版 skill 的 rig-front/side/back/three 同一种检查方式）
+import * as THREE from 'three';
+import { buildCharacter, buildYua, buildPandaWitch, buildCheckpointPanda, buildCheckpointPenguin } from '../game3d/characters3d';
+const q = new URLSearchParams(location.search);
+const id = q.get('id') ?? 'skin1';
+const blink = q.get('blink');
+const make = () => id === 'yua' ? buildYua() : id === 'witch' ? buildPandaWitch() : id === 'panda' ? buildCheckpointPanda() : id === 'penguin' ? buildCheckpointPenguin() : buildCharacter(id as any);
+const canvas = document.getElementById('c') as HTMLCanvasElement;
+const r = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+r.toneMapping = THREE.NeutralToneMapping;
+r.setScissorTest(true);
+const W = 400, H = 520;
+const views: [number, number][] = [[0, 0], [Math.PI / 2, 0], [Math.PI, 0], [Math.PI / 4, 0.32]];
+views.forEach(([yaw, pitch], i) => {
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x111b2b);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x6b7385, 1.5));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.7); sun.position.set(2.5, 5, 6); scene.add(sun);
+  const rig: any = make();
+  if (blink && rig.setEyes) rig.setEyes(blink);
+  scene.add(rig.group);
+  const box = new THREE.Box3().setFromObject(rig.group); const c = box.getCenter(new THREE.Vector3()); const s = box.getSize(new THREE.Vector3());
+  const h = Math.max(s.y, s.x * H / W) * 0.56;
+  const cam = new THREE.OrthographicCamera(-h * W / H, h * W / H, h, -h, 0.01, 100);
+  const d = 10;
+  cam.position.set(c.x + Math.sin(yaw) * Math.cos(pitch) * d, c.y + Math.sin(pitch) * d, c.z + Math.cos(yaw) * Math.cos(pitch) * d);
+  cam.lookAt(c);
+  r.setViewport(i * W, 0, W, H); r.setScissor(i * W, 0, W, H);
+  r.render(scene, cam);
+});
+(window as any).__ready = true;
