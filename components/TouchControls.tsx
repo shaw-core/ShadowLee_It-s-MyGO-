@@ -42,7 +42,7 @@ const Key: React.FC<{ b: TouchButton; size: number; dark?: boolean }> = ({ b, si
       onContextMenu={e => e.preventDefault()}
       className="touch-key grid place-items-center rounded-full font-display select-none pointer-events-auto"
       style={{ width: size, height: size, background: c.bg, border: `3px solid ${c.border}`, color: c.text,
-               fontSize: b.big ? 22 : 15, lineHeight: 1.05, boxShadow: `3px 3px 0 0 ${c.border}` }}
+               fontSize: b.big ? 26 : 17, lineHeight: 1.05, boxShadow: `3px 3px 0 0 ${c.border}` }}
       aria-label={b.label}>
       <span className="relative">
         {b.label}
@@ -61,7 +61,7 @@ const Stick: React.FC<{ axes: '2d' | '3d'; dark?: boolean }> = ({ axes, dark }) 
   const id = useRef<number | null>(null);
   const origin = useRef({ x: 0, y: 0 });
   const [pos, setPos] = useState<{ x: number; y: number; kx: number; ky: number } | null>(null);
-  const R = 56;
+  const R = 66;   // 手机上整体会缩小约 0.7 倍（见 core/landscape.ts），这里按缩小前的尺寸给
   const K = axes === '3d'
     ? { l: 'KeyA', r: 'KeyD', u: 'KeyW', d: 'KeyS' }
     : { l: 'ArrowLeft', r: 'ArrowRight', u: '', d: 'ArrowDown' };
@@ -104,7 +104,7 @@ const Stick: React.FC<{ axes: '2d' | '3d'; dark?: boolean }> = ({ axes, dark }) 
         left: show.x - R - 18, top: show.y < 0 ? undefined : show.y - R - 18, bottom: show.y < 0 ? 'max(14px, env(safe-area-inset-bottom))' : undefined,
         background: dark ? 'rgba(0,0,0,.35)' : 'rgba(255,255,255,.45)', border: `3px dashed ${ring}`, opacity: pos ? 1 : 0.6,
       }}>
-        <div className="absolute left-1/2 top-1/2 w-[58px] h-[58px] -ml-[29px] -mt-[29px] rounded-full"
+        <div className="absolute left-1/2 top-1/2 w-[70px] h-[70px] -ml-[35px] -mt-[35px] rounded-full"
              style={{ transform: `translate(${show.kx}px, ${show.ky}px)`, background: dark ? 'rgba(255,255,255,.85)' : '#fbcfe8', border: `3px solid ${ring}`, boxShadow: `2px 2px 0 0 ${ring}` }} />
         {axes === '2d' && !pos && (
           <div className="absolute inset-0 flex items-center justify-between px-2 text-xs font-bold" style={{ color: ring }}><span>◀</span><span>▶</span></div>
@@ -133,17 +133,17 @@ const TouchControls: React.FC<{
       <Stick axes={layout} dark={dark} />
       {/* 右下：动作。大按钮（跳）在最右下，小按钮排成弧形在它左上方 */}
       <div className="absolute bottom-0 right-0" style={{ padding: 'inherit' }}>
-        <div className="relative" style={{ width: 210, height: 190 }}>
+        <div className="relative" style={{ width: 250, height: 230 }}>
           {big.map(b => (
-            <div key={b.code} className="absolute right-0 bottom-0"><Key b={b} size={86} dark={dark} /></div>
+            <div key={b.code} className="absolute right-0 bottom-0"><Key b={b} size={100} dark={dark} /></div>
           ))}
           {small.map((b, i) => {
             // 从正左到正上，均匀分在一段圆弧上
             const n = small.length, a = Math.PI * (n === 1 ? 0.25 : (i / (n - 1)) * 0.5);
-            const r = 112;
+            const r = 134;
             return (
-              <div key={b.code} className="absolute" style={{ right: 43 + Math.cos(a) * r - 28, bottom: 43 + Math.sin(a) * r - 28 }}>
-                <Key b={b} size={56} dark={dark} />
+              <div key={b.code} className="absolute" style={{ right: 50 + Math.cos(a) * r - 33, bottom: 50 + Math.sin(a) * r - 33 }}>
+                <Key b={b} size={66} dark={dark} />
               </div>
             );
           })}

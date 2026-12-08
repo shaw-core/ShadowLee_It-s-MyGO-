@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useSyncExternalStore } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { BookHeart, Star, X, ImageOff, Sparkles, Shirt, Camera, Music, ChevronLeft, ChevronRight, AlertTriangle, Settings as Cog, Play, Headphones } from 'lucide-react';
 import { SPECIAL_CG_URL } from '../constants';
 import { GAME_VERSION } from '../version';
@@ -309,8 +309,25 @@ const MainMenu: React.FC<MainMenuProps> = ({
   const hasSpecialCG = save.inventory.includes(SPECIAL_CG_ID);
   const wm = useSyncExternalStore(walkman.subscribe, walkman.getSnapshot);
 
+  // 标题页不滚动：内容放不下时整体等比缩小，铺在剩下的空间里
+  const fitBox = useRef<HTMLDivElement>(null);
+  const fitContent = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(1);
+  useLayoutEffect(() => {
+    const box = fitBox.current, el = fitContent.current;
+    if (!box || !el) return;
+    const measure = () => {
+      const k = Math.min(1, box.clientHeight / Math.max(1, el.offsetHeight), box.clientWidth / Math.max(1, el.offsetWidth));
+      setFit(f => Math.abs(f - k) > 0.005 ? Math.max(0.45, k) : f);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(box); ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   return (
-    <div className="w-full h-[100dvh] flex flex-col items-center bg-paper text-ink relative overflow-y-auto overflow-x-hidden scroll-thin">
+    <div className="w-full h-[100dvh] flex flex-col items-center bg-paper text-ink relative overflow-hidden">
       <style>{`
         @keyframes anomaly-glitch {
           0%, 86%, 100% { transform: translate(0, 0) skewX(0); opacity: 1; filter: none; }
@@ -340,7 +357,8 @@ const MainMenu: React.FC<MainMenuProps> = ({
       <div className="absolute -top-24 -left-24 w-[420px] h-[420px] pointer-events-none opacity-60" style={{ background: 'repeating-conic-gradient(from 10deg at 0 0, #bfdbfe 0deg 3deg, transparent 3deg 11deg)', maskImage: 'radial-gradient(circle at 0 0, #000 30%, transparent 70%)' }} />
       <div className="absolute -bottom-24 -right-24 w-[420px] h-[420px] pointer-events-none opacity-60" style={{ background: 'repeating-conic-gradient(from 10deg at 100% 100%, #fbcfe8 0deg 3deg, transparent 3deg 11deg)', maskImage: 'radial-gradient(circle at 100% 100%, #000 30%, transparent 70%)' }} />
 
-      <div className="z-10 flex flex-col items-center my-auto py-8 short:py-3 w-full max-w-3xl px-5">
+      <div ref={fitBox} className="z-10 flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
+      <div ref={fitContent} className="flex flex-col items-center py-8 short:py-3 w-full max-w-3xl px-5 shrink-0" style={{ transform: fit < 1 ? `scale(${fit})` : undefined }}>
         {/* 大标题 */}
         <div className="text-center select-none">
           <h1 onClick={handleTitleClick}
@@ -389,6 +407,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
           <span>{wm.playing ? `随身听 · ${(walkman.tracks[wm.idx] ?? walkman.tracks[0])?.name ?? ''}` : '掏出随身听'}</span>
           <kbd className="ml-1 px-1 border border-ink/30 rounded text-[10px] text-ink/50">M</kbd>
         </button>
+      </div>
       </div>
 
       {/* 底栏 */}

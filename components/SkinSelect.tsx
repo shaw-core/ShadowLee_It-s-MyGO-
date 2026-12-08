@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { ArrowLeft, ChevronLeft, ChevronRight, Check, Mic } from 'lucide-react';
 import { SKINS, SkinId, buildCharacter, buildPandaWitch, buildYua } from '../game3d/characters3d';
 import { isTouch } from '../core/touch';
+import ChantInput from './ChantInput';
 
 interface SkinSelectProps {
   currentSkin: SkinId;
@@ -49,6 +50,7 @@ const SkinSelect: React.FC<SkinSelectProps> = ({ currentSkin, novusUnlocked, rec
   const isPanda = skin.id === 'panda';
   const isYua = skin.id === 'yua';
   const [micOn, setMicOn] = useState(false);
+  const [chantCard, setChantCard] = useState(false);   // 麦克风用不了时的填空喊话
   const [chantCount, setChantCount] = useState(0);
   const micOnRef = useRef(false);
   const recognitionRef = useRef<any>(null);
@@ -64,7 +66,7 @@ const SkinSelect: React.FC<SkinSelectProps> = ({ currentSkin, novusUnlocked, rec
       return;
     }
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SR) return;
+    if (!SR || isTouch) { setChantCard(true); return; }
     try {
       const rec = new SR();
       rec.lang = 'zh-CN';
@@ -100,13 +102,14 @@ const SkinSelect: React.FC<SkinSelectProps> = ({ currentSkin, novusUnlocked, rec
         if (ev?.error === 'not-allowed' || ev?.error === 'service-not-allowed') {
           micOnRef.current = false;
           setMicOn(false);
+          setChantCard(true);
         }
       };
       rec.start();
       recognitionRef.current = rec;
       micOnRef.current = true;
       setMicOn(true);
-    } catch { /* ignore */ }
+    } catch { setChantCard(true); }
   };
   useEffect(() => () => {
     micOnRef.current = false;
@@ -117,6 +120,7 @@ const SkinSelect: React.FC<SkinSelectProps> = ({ currentSkin, novusUnlocked, rec
   useEffect(() => {
     let typed = '';
     const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement) return;
       if (!/^[a-z]$/i.test(e.key)) return;
       typed = (typed + e.key.toLowerCase()).slice(-6);
       if (typed === 'shadow') {
@@ -268,8 +272,12 @@ const SkinSelect: React.FC<SkinSelectProps> = ({ currentSkin, novusUnlocked, rec
         }`}
         title={micOn ? '正在聆听……对这里说出那句话' : '这里好像也能听到声音……'}
       >
-        <Mic size={13} className="mr-1.5" /> {micOn ? `聆听中…${chantCount > 0 ? ` ${chantCount}/3` : ''}` : '语音'}
+        <Mic size={13} className="mr-1.5" /> {micOn ? `聆听中…${chantCount > 0 ? ` ${chantCount}/3` : ''}` : isTouch ? '喊话' : '语音'}
       </button>
+      {chantCard && (
+        <ChantInput onClose={() => setChantCard(false)}
+          onComplete={() => { setYuaRevealed(true); setIndex(SKINS.length + (pandaRevealed ? 1 : 0)); }} />
+      )}
 
       {/* 触屏：手机打不了 shadow，给一个按钮直接翻出魔法熊猫的档案 */}
       {isTouch && (

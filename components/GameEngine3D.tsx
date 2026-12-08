@@ -30,7 +30,8 @@ import { BARKS_CH2, BarkEvent } from '../story/barks';
 import { getSave, updateSave, addFlag, hasSeen, hasFlag } from '../core/save';
 import { sfx, enterUauaPresence, leaveUauaPresence } from '../core/audio';
 import { score } from '../core/score';
-import { useChant } from '../core/voice';
+import { useChant, speechSupported } from '../core/voice';
+import ChantInput from './ChantInput';
 import PauseMenu from './ui/PauseMenu';
 import TouchControls, { type TouchButton } from './TouchControls';
 import { isTouch, touchText } from '../core/touch';
@@ -227,7 +228,10 @@ const GameEngine3D: React.FC<Props> = ({ level, skin, cleared, paused, onFinish,
   }, []);
 
   const chant = useChant(() => toggleYuaRef.current());
-  useEffect(() => { if (chant.error) showToast(chant.error, 3000); }, [chant.error, showToast]);
+  // 麦克风用不了（手机 / Toy 里被拒 / 不支持）就改成填空喊话
+  const [chantCard, setChantCard] = useState(false);
+  useEffect(() => { if (chant.error) { showToast(chant.error + '，可以改用喊话卡片', 3000); setChantCard(true); } }, [chant.error, showToast]);
+  const onChantButton = () => { if (isTouch || !speechSupported()) setChantCard(true); else chant.toggle(); };
 
   const dizzyEnabled = skin !== 'skinNovus';
   const dizzyMul = skin === 'skin1' ? 0.5 : 1;
@@ -848,6 +852,7 @@ const GameEngine3D: React.FC<Props> = ({ level, skin, cleared, paused, onFinish,
     // ---- 输入 ----
     const kd = (e: KeyboardEvent) => {
       if (menuRef.current || pausedRef.current) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;   // 在喊话卡片里打字
       if (s.intro < 1 && s.intro > 0.05) s.intro = Math.max(s.intro, 0.9); // 任意键跳过开场镜头
       if (/^[a-z]$/i.test(e.key)) {
         s.typed = (s.typed + e.key.toLowerCase()).slice(-6);
@@ -1646,10 +1651,10 @@ const GameEngine3D: React.FC<Props> = ({ level, skin, cleared, paused, onFinish,
           ✨ {pandaMode ? '变回来' : '变身'}
         </button>
       )}
-      <button onClick={chant.toggle}
+      <button onClick={(e) => { e.currentTarget.blur(); onChantButton(); }} onPointerDown={e => e.stopPropagation()}
         className={`absolute right-3 ${isTouch ? 'top-14' : 'bottom-12'} z-20 text-xs font-bold px-3 py-1.5 border-2 flex items-center gap-1 ${chant.on ? 'bg-pink-100 border-pink-400 text-pink-600 animate-pulse' : 'bg-white/85 border-[#c4b5fd] text-[#7c3aed] hover:border-pink-400'}`}
         title={chant.on ? '正在聆听…（点击关闭）' : '开启麦克风'}>
-        <Mic size={13} />{chant.on ? `聆听中${chant.count > 0 ? ` ${chant.count}/3` : '…'}` : '语音'}
+        <Mic size={13} />{chant.on ? `聆听中${chant.count > 0 ? ` ${chant.count}/3` : '…'}` : isTouch ? '喊话' : '语音'}
       </button>
       {chant.on && chant.heard && (
         <div className={`absolute right-3 ${isTouch ? 'top-[12rem]' : 'bottom-[8.5rem]'} z-20 max-w-[280px] pointer-events-none text-[11px] text-[#6d28d9] bg-white/90 border-2 border-[#c4b5fd] px-2.5 py-1.5`}>听到：「{chant.heard}」</div>
@@ -1669,7 +1674,12 @@ const GameEngine3D: React.FC<Props> = ({ level, skin, cleared, paused, onFinish,
 
       {flash && <div className="absolute inset-0 z-40 bg-white anim-fade" />}
 
-      <TouchControls layout="3d" hidden={menu || paused} dark={wire}
+      {chantCard && (
+        <ChantInput onComplete={() => toggleYuaRef.current()} onClose={() => setChantCard(false)}
+          note={isTouch ? undefined : '电脑上点「语音」可以直接对着麦克风喊。'} />
+      )}
+
+      <TouchControls layout="3d" hidden={menu || paused || chantCard} dark={wire}
         buttons={[
           { code: 'Space', label: pandaMode ? '上升' : '跳', big: true, color: 'pink' },
           ...(pandaMode ? [{ code: 'ShiftLeft', label: '下降', color: 'pink' } as TouchButton] : []),
