@@ -264,7 +264,7 @@ const SkinSelect: React.FC<SkinSelectProps> = ({ currentSkin, novusUnlocked, rec
       </div>
 
       <button
-        onClick={toggleMic}
+        onClick={() => { if (micOn) toggleMic(); else setChantCard(true); }}
         className={`mt-3 flex items-center px-3 py-1.5 border-2 font-bold text-xs transition-colors ${
           micOn
             ? 'bg-pink-100 border-pink-400 text-pink-600 animate-pulse'
@@ -272,10 +272,11 @@ const SkinSelect: React.FC<SkinSelectProps> = ({ currentSkin, novusUnlocked, rec
         }`}
         title={micOn ? '正在聆听……对这里说出那句话' : '这里好像也能听到声音……'}
       >
-        <Mic size={13} className="mr-1.5" /> {micOn ? `聆听中…${chantCount > 0 ? ` ${chantCount}/3` : ''}` : isTouch ? '喊话' : '语音'}
+        <Mic size={13} className="mr-1.5" /> {micOn ? `聆听中…${chantCount > 0 ? ` ${chantCount}/3` : ''}` : '喊话'}
       </button>
       {chantCard && (
         <ChantInput onClose={() => setChantCard(false)}
+          onMic={!isTouch && ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition) ? toggleMic : undefined}
           onComplete={() => { setYuaRevealed(true); setIndex(SKINS.length + (pandaRevealed ? 1 : 0)); }} />
       )}
 

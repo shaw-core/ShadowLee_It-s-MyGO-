@@ -230,8 +230,9 @@ const GameEngine3D: React.FC<Props> = ({ level, skin, cleared, paused, onFinish,
   const chant = useChant(() => toggleYuaRef.current());
   // 麦克风用不了（手机 / Toy 里被拒 / 不支持）就改成填空喊话
   const [chantCard, setChantCard] = useState(false);
-  useEffect(() => { if (chant.error) { showToast(chant.error + '，可以改用喊话卡片', 3000); setChantCard(true); } }, [chant.error, showToast]);
-  const onChantButton = () => { if (isTouch || !speechSupported()) setChantCard(true); else chant.toggle(); };
+  useEffect(() => { if (chant.error) { showToast(chant.error + '，改用喊话卡片吧', 3000); setChantCard(true); } }, [chant.error, showToast]);
+  // 「喊话」：正在用麦克风听就停下，否则打开选择卡片（电脑上卡片里可以改用麦克风）
+  const onChantButton = () => { if (chant.on) chant.toggle(); else setChantCard(true); };
 
   const dizzyEnabled = skin !== 'skinNovus';
   const dizzyMul = skin === 'skin1' ? 0.5 : 1;
@@ -1653,8 +1654,8 @@ const GameEngine3D: React.FC<Props> = ({ level, skin, cleared, paused, onFinish,
       )}
       <button onClick={(e) => { e.currentTarget.blur(); onChantButton(); }} onPointerDown={e => e.stopPropagation()}
         className={`absolute right-3 ${isTouch ? 'top-14' : 'bottom-12'} z-20 text-xs font-bold px-3 py-1.5 border-2 flex items-center gap-1 ${chant.on ? 'bg-pink-100 border-pink-400 text-pink-600 animate-pulse' : 'bg-white/85 border-[#c4b5fd] text-[#7c3aed] hover:border-pink-400'}`}
-        title={chant.on ? '正在聆听…（点击关闭）' : '开启麦克风'}>
-        <Mic size={13} />{chant.on ? `聆听中${chant.count > 0 ? ` ${chant.count}/3` : '…'}` : isTouch ? '喊话' : '语音'}
+        title={chant.on ? '正在聆听…（点击关闭）' : '喊出那句咒语'}>
+        <Mic size={13} />{chant.on ? `聆听中${chant.count > 0 ? ` ${chant.count}/3` : '…'}` : '喊话'}
       </button>
       {chant.on && chant.heard && (
         <div className={`absolute right-3 ${isTouch ? 'top-[12rem]' : 'bottom-[8.5rem]'} z-20 max-w-[280px] pointer-events-none text-[11px] text-[#6d28d9] bg-white/90 border-2 border-[#c4b5fd] px-2.5 py-1.5`}>听到：「{chant.heard}」</div>
@@ -1676,7 +1677,7 @@ const GameEngine3D: React.FC<Props> = ({ level, skin, cleared, paused, onFinish,
 
       {chantCard && (
         <ChantInput onComplete={() => toggleYuaRef.current()} onClose={() => setChantCard(false)}
-          note={isTouch ? undefined : '电脑上点「语音」可以直接对着麦克风喊。'} />
+          onMic={!isTouch && speechSupported() && !chant.error ? chant.toggle : undefined} />
       )}
 
       <TouchControls layout="3d" hidden={menu || paused || chantCard} dark={wire}
