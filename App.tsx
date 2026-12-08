@@ -30,6 +30,7 @@ import TrueEnding from './components/TrueEnding';
 import SpecialCG3D from './components/SpecialCG3D';
 import MatrixEnding from './components/MatrixEnding';
 import Walkman from './components/Walkman';
+import RotateHint from './components/RotateHint';
 import AudioNotice from './components/AudioNotice';
 import UauaWakeupCutscene from './components/UauaWakeupCutscene';
 
@@ -373,6 +374,7 @@ const App: React.FC = () => {
 
       {storyNode}
       <Walkman hidden={screen.k === 'matrix' || screen.k === 'wakeup' || anomalyVisible} />
+      <RotateHint />
       <AudioNotice />
     </div>
   );

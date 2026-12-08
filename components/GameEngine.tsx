@@ -16,6 +16,8 @@ import { sfx } from '../core/audio';
 import { score } from '../core/score';
 import { getSave, hasSeen } from '../core/save';
 import PauseMenu from './ui/PauseMenu';
+import TouchControls from './TouchControls';
+import { touchText } from '../core/touch';
 
 interface Props {
   level: Level2D;
@@ -133,7 +135,7 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
     const mkEl = (cls: string, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; overlay.appendChild(d); return d; };
     const promptEl = mkEl('absolute pointer-events-none px-2 py-0.5 text-[11px] font-bold bg-white border-2 border-ink text-ink whitespace-nowrap hidden');
     const bubbleEl = mkEl('absolute pointer-events-none max-w-[220px] px-3 py-1.5 text-sm font-bold bg-white border-2 border-ink-black text-ink-black rounded-xl hidden');
-    const hintEls = hints.map(h => mkEl('absolute pointer-events-none px-2 py-1 text-xs font-bold text-white bg-ink/80 rounded hidden', h.text));
+    const hintEls = hints.map(h => mkEl('absolute pointer-events-none px-2 py-1 text-xs font-bold text-white bg-ink/80 rounded hidden', touchText(h.text)));
     const moverLabels = world.movers.map(m => {
       const e = level.ents[m.i] as any;
       if (!e.text) return null;
@@ -665,6 +667,13 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
           <div className="absolute inset-0 bg-paper pointer-events-none" style={{ animation: 'ink-wipe .7s ease-in forwards' }} />
         )}
       </div>
+
+      <TouchControls layout="2d" hidden={menu || paused || finishing} dark={layer === 'M'}
+        buttons={[
+          { code: 'Space', label: '跳', big: true, color: 'blue' },
+          { code: 'KeyQ', label: '图层', color: 'ink' },
+          { code: 'KeyE', label: '查看', color: 'pink' },
+        ]} />
 
       {menu && (
         <PauseMenu

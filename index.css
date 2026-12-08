@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* 矮屏（手机横屏）：short:xxx */
+@custom-variant short (@media (max-height: 500px));
+
 @theme {
   --color-paper: #FEF7CD;
   --color-paper-2: #fffbe6;
@@ -157,3 +160,8 @@ canvas.pixel { image-rendering: pixelated; image-rendering: crisp-edges; }
   background: #fff; border-right: 2.5px solid #3b2318; border-bottom: 2.5px solid #3b2318;
   transform: translateX(-50%) rotate(45deg);
 }
+
+/* ---------- 触屏（html.touch 由 core/touch.ts 加上） ---------- */
+html.touch, html.touch body { touch-action: manipulation; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+.touch-key { touch-action: none; transition: transform .06s ease, filter .06s ease; }
+.touch-key[data-on='1'] { transform: translate(2px, 2px) scale(.96); filter: brightness(.9); }

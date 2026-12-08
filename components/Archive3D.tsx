@@ -20,6 +20,8 @@ import { buildCharacter, buildCheckpointPanda, CharacterRig } from '../game3d/ch
 import { LEVELS3D } from '../game3d/levels3d';
 import { Vox } from '../game3d/voxel';
 import { getSave } from '../core/save';
+import TouchControls from './TouchControls';
+import { isTouch } from '../core/touch';
 import { buildCosmos, softSprite } from '../game3d/archiveWorld';
 import { buildArchiveZones, walkable, SPAWN, STATIONS, TRAIL, KIMO_POS, CRACK_POS } from '../game3d/archiveLayout';
 
@@ -909,8 +911,10 @@ const Archive3D: React.FC<Props> = ({ files, pageCipher, collectedPages, sealedC
         <div className="absolute bottom-20 left-1/2 -translate-x-1/2 px-4 py-1.5 text-sm border pointer-events-none" style={{ color: G, borderColor: G, background: 'rgba(2,8,5,.8)', boxShadow: `0 0 14px rgba(54,224,122,.25)` }}>{prompt}</div>
       )}
       <div className="absolute bottom-3 left-0 right-0 text-center text-[11px] pointer-events-none" style={{ color: 'rgba(54,224,122,.45)' }}>
-        WASD 移动 · 空格 跳 · 拖动鼠标转视角 · F 读取 · Esc 关闭 · 离开请走南边的门
+        {isTouch ? '左下摇杆移动 · 拖动屏幕转视角 · F 读取 · 离开请走南边的门' : 'WASD 移动 · 空格 跳 · 拖动鼠标转视角 · F 读取 · Esc 关闭 · 离开请走南边的门'}
       </div>
+      <TouchControls layout="3d" dark hidden={!!open || !!talk}
+        buttons={[{ code: 'Space', label: '跳', big: true }, { code: 'KeyF', label: '读取' }]} />
 
       {/* 和 Kimo 说话 */}
       {talk && (
@@ -936,7 +940,7 @@ const Archive3D: React.FC<Props> = ({ files, pageCipher, collectedPages, sealedC
              style={{ borderColor: open.kind === 'sealed' || open.kind === 'password' ? 'rgba(245,196,81,.5)' : open.kind === 'denied' ? 'rgba(255,93,108,.5)' : 'rgba(54,224,122,.35)', background: 'rgba(2,10,6,.86)', backdropFilter: 'blur(3px)', animation: 'arc-in .25s ease-out', boxShadow: '0 0 40px rgba(0,0,0,.6)' }}>
           <div className="px-4 py-2 text-[11px] border-b flex justify-between" style={{ borderColor: 'rgba(54,224,122,.18)', color: AMBER }}>
             <span>{open.kind === 'password' ? 'root@shadowlee:/SYSTEM_HIDDEN$  decrypt sealed_truth.enc' : `root@shadowlee:/SYSTEM_HIDDEN$  cat ${open.name}`}</span>
-            <button onClick={() => setOpen(null)} style={{ color: DIM }}>[Esc]</button>
+            <button onClick={() => setOpen(null)} style={{ color: DIM }}>{isTouch ? '[关闭]' : '[Esc]'}</button>
           </div>
           <div className="flex-1 overflow-y-auto term-scroll px-5 py-4 text-[12px] md:text-[13px]" style={{ color: G }}>
             {open.kind === 'view' && cur && (

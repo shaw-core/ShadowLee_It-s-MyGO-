@@ -32,6 +32,8 @@ import { sfx, enterUauaPresence, leaveUauaPresence } from '../core/audio';
 import { score } from '../core/score';
 import { useChant } from '../core/voice';
 import PauseMenu from './ui/PauseMenu';
+import TouchControls, { type TouchButton } from './TouchControls';
+import { isTouch, touchText } from '../core/touch';
 
 interface Props {
   level: Level3D;
@@ -580,7 +582,7 @@ const GameEngine3D: React.FC<Props> = ({ level, skin, cleared, paused, onFinish,
       } else if (e.type === 'TRIGGER') {
         push(e, g, { hw: (e.w ?? 3) / 2, hh: (e.h ?? 3) / 2, hd: (e.d ?? 3) / 2 });
       } else if (e.type === 'TEXT') {
-        const label = mkLabel(e.text || '', 'note-label');
+        const label = mkLabel(touchText(e.text || ''), 'note-label');
         g.add(label);
         push(e, g, { hw: 0, hh: 0, hd: 0 }, { label, animate: t => { g.position.y = e.y + Math.sin(t * 1.2 + e.x) * 0.1; } });
       }
@@ -883,14 +885,34 @@ const GameEngine3D: React.FC<Props> = ({ level, skin, cleared, paused, onFinish,
     // ---- 相机拖动 ----
     const sens = settings.camSens || 1;
     let dragging = false, lastPX = 0, lastPY = 0;
-    const onPD = (e: PointerEvent) => { dragging = true; lastPX = e.clientX; lastPY = e.clientY; canvas.setPointerCapture(e.pointerId); };
+    // 触屏：一根手指拖动转视角，两根手指捏合缩放
+    canvas.style.touchAction = 'none';
+    const fingers = new Map<number, { x: number; y: number }>();
+    let pinch0 = 0, dist0 = 0;
+    const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+    const onPD = (e: PointerEvent) => {
+      dragging = true; lastPX = e.clientX; lastPY = e.clientY; canvas.setPointerCapture(e.pointerId);
+      if (e.pointerType === 'touch') {
+        fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (fingers.size === 2) { pinch0 = spread(); dist0 = s.cam.dist; }
+      }
+    };
     const onPM = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' && fingers.has(e.pointerId)) {
+        fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (fingers.size >= 2) {
+          if (pinch0 > 0) s.cam.dist = Math.min(15, Math.max(5, dist0 * pinch0 / Math.max(1, spread())));
+          return;
+        }
+      }
       if (!dragging) return;
       s.cam.yaw -= (e.clientX - lastPX) * 0.006 * sens;
       s.cam.pitch = Math.min(1.25, Math.max(0.1, s.cam.pitch + (e.clientY - lastPY) * 0.004 * sens));
       lastPX = e.clientX; lastPY = e.clientY;
     };
-    const onPU = (e: PointerEvent) => { dragging = false; try { canvas.releasePointerCapture(e.pointerId); } catch { /* ignore */ } };
+    const onPU = (e: PointerEvent) => {
+      if (fingers.delete(e.pointerId) && fingers.size === 1) { const [f] = [...fingers.values()]; lastPX = f.x; lastPY = f.y; pinch0 = 0; return; }
+      dragging = false; try { canvas.releasePointerCapture(e.pointerId); } catch { /* ignore */ } };
     const onWheel = (e: WheelEvent) => { e.preventDefault(); s.cam.dist = Math.min(15, Math.max(5, s.cam.dist + e.deltaY * 0.008)); };
     canvas.addEventListener('pointerdown', onPD);
     canvas.addEventListener('pointermove', onPM);
@@ -1611,31 +1633,40 @@ const GameEngine3D: React.FC<Props> = ({ level, skin, cleared, paused, onFinish,
       {/* 咏唱 */}
       {hasFlag('yua') && (
         <button onClick={(e) => { e.currentTarget.blur(); toggleYuaRef.current(); }} onPointerDown={e => e.stopPropagation()}
-          className={`absolute right-24 bottom-12 z-20 text-xs font-bold px-3 py-1.5 border-2 ${yuaMode ? 'bg-pink-100 border-pink-400 text-pink-600' : 'bg-white/85 border-[#c4b5fd] text-[#7c3aed] hover:border-pink-400'}`}
+          className={`absolute ${isTouch ? 'right-24 top-14' : 'right-24 bottom-12'} z-20 text-xs font-bold px-3 py-1.5 border-2 ${yuaMode ? 'bg-pink-100 border-pink-400 text-pink-600' : 'bg-white/85 border-[#c4b5fd] text-[#7c3aed] hover:border-pink-400'}`}
           title="悠亚（Y）">⟡ 悠亚 · Y</button>
       )}
       <button onClick={chant.toggle}
-        className={`absolute right-3 bottom-12 z-20 text-xs font-bold px-3 py-1.5 border-2 flex items-center gap-1 ${chant.on ? 'bg-pink-100 border-pink-400 text-pink-600 animate-pulse' : 'bg-white/85 border-[#c4b5fd] text-[#7c3aed] hover:border-pink-400'}`}
+        className={`absolute right-3 ${isTouch ? 'top-14' : 'bottom-12'} z-20 text-xs font-bold px-3 py-1.5 border-2 flex items-center gap-1 ${chant.on ? 'bg-pink-100 border-pink-400 text-pink-600 animate-pulse' : 'bg-white/85 border-[#c4b5fd] text-[#7c3aed] hover:border-pink-400'}`}
         title={chant.on ? '正在聆听…（点击关闭）' : '开启麦克风'}>
         <Mic size={13} />{chant.on ? `聆听中${chant.count > 0 ? ` ${chant.count}/3` : '…'}` : '语音'}
       </button>
       {chant.on && chant.heard && (
-        <div className="absolute right-3 bottom-[8.5rem] z-20 max-w-[280px] pointer-events-none text-[11px] text-[#6d28d9] bg-white/90 border-2 border-[#c4b5fd] px-2.5 py-1.5">听到：「{chant.heard}」</div>
+        <div className={`absolute right-3 ${isTouch ? 'top-[12rem]' : 'bottom-[8.5rem]'} z-20 max-w-[280px] pointer-events-none text-[11px] text-[#6d28d9] bg-white/90 border-2 border-[#c4b5fd] px-2.5 py-1.5`}>听到：「{chant.heard}」</div>
       )}
       {chant.on && (
-        <div className="absolute right-3 bottom-[5.3rem] z-20 w-[240px] pointer-events-none bg-white/95 border-2 border-[#c4b5fd] px-3 py-2 flex items-start gap-2">
+        <div className={`absolute right-3 ${isTouch ? 'top-24' : 'bottom-[5.3rem]'} z-20 w-[240px] pointer-events-none bg-white/95 border-2 border-[#c4b5fd] px-3 py-2 flex items-start gap-2`}>
           <span className="text-2xl leading-none">🐧</span>
           <span className="text-[11px] leading-relaxed text-[#6d28d9] font-bold">大喊三声<br />「我要和<span className="inline-block w-10 border-b-2 border-[#a78bfa] mx-0.5" />结婚！」<br />她就会穿越次元，降临这个世界！</span>
         </div>
       )}
 
-      {hints && (
+      {hints && !isTouch && (
         <div className={`absolute bottom-3 left-3 text-[11px] px-2 py-1 z-10 pointer-events-none ${wire ? 'text-white/60 bg-black/50' : 'text-[#6d28d9] bg-white/70'}`}>
           WASD 移动 · 空格 跳 · {yuaMode ? 'F 摸企鹅 ·' : 'Q 切换线框层 · R 和小室说话 · F 摸熊猫 ·'}{skin === 'skin2' ? ' E 缓存锚点 ·' : ''} 拖动鼠标转视角 · 滚轮缩放 · M 随身听 · Esc 暂停
         </div>
       )}
 
       {flash && <div className="absolute inset-0 z-40 bg-white anim-fade" />}
+
+      <TouchControls layout="3d" hidden={menu || paused} dark={wire}
+        buttons={[
+          { code: 'Space', label: pandaMode ? '上升' : '跳', big: true, color: 'pink' },
+          ...(pandaMode ? [{ code: 'ShiftLeft', label: '下降', color: 'pink' } as TouchButton] : []),
+          ...(yuaMode ? [] : [{ code: 'KeyQ', label: '图层', color: 'ink' } as TouchButton, { code: 'KeyR', label: '说话', color: 'violet' } as TouchButton]),
+          { code: 'KeyF', label: '摸摸', color: 'pink' },
+          ...(skin === 'skin2' ? [{ code: 'KeyE', label: '锚点', color: 'blue' } as TouchButton] : []),
+        ]} />
 
       {menu && (
         <PauseMenu chapterLabel="第二章 · 多边形的世界" title={level.name}

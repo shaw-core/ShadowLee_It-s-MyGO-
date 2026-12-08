@@ -37,7 +37,7 @@ const PauseMenu: React.FC<Props> = ({ chapterLabel, title, stats, onResume, onRe
 
   return (
     <div className={`absolute inset-0 z-[90] flex items-center justify-center p-4 anim-fade ${dark ? 'bg-black/60' : 'bg-ink-black/45'}`}>
-      <div className="panel w-full max-w-xs p-5 anim-pop">
+      <div className="panel w-full max-w-xs p-5 short:p-3 anim-pop max-h-[calc(100dvh-2rem)] overflow-y-auto scroll-thin">
         <p className="text-xs font-bold text-sakura">{chapterLabel}</p>
         <h2 className="font-display text-2xl text-ink mb-1 leading-tight">{title}</h2>
         {stats && <div className="text-xs text-ink/70 mb-4">{stats}</div>}

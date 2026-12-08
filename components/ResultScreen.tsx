@@ -38,7 +38,7 @@ const ResultScreen: React.FC<Props> = ({ result, title, allItems, newBest, story
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 anim-fade"
          style={{ background: ch2 ? 'linear-gradient(160deg,#c4b5fd,#93c5fd 50%,#fbcfe8)' : '#2a2c3d' }}>
       <div className="absolute inset-0 pointer-events-none opacity-40" style={{ backgroundImage: 'radial-gradient(rgba(255,255,255,.35) 1.2px, transparent 1.4px)', backgroundSize: '12px 12px' }} />
-      <div className="relative w-full max-w-md bg-paper-2 border-[3px] border-ink-black px-7 pt-8 pb-6 anim-pop" style={{ boxShadow: `8px 8px 0 0 ${accent}` }}>
+      <div className="relative w-full max-w-md bg-paper-2 border-[3px] border-ink-black px-7 pt-8 pb-6 short:pt-4 short:pb-3 anim-pop max-h-[calc(100dvh-2rem)] overflow-y-auto scroll-thin" style={{ boxShadow: `8px 8px 0 0 ${accent}` }}>
         {/* 印章 */}
         <div className="absolute -top-7 right-5 rotate-[10deg] border-[4px] px-3 py-1 font-display text-3xl bg-white"
              style={{ color: accent, borderColor: accent, animation: 'pop-in .4s .15s cubic-bezier(.2,.9,.3,1.4) both' }}>

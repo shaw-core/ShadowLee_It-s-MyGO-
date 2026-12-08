@@ -5,6 +5,7 @@ import { GAME_VERSION } from '../version';
 import { useSave } from '../core/save';
 import { walkman, sfx } from '../core/audio';
 import { openWalkman } from './Walkman';
+import { isTouch } from '../core/touch';
 import { count2D, count3D, ALL_2D_ITEMS, ALL_3D_ITEMS, SPECIAL_CG_ID } from '../core/progress';
 import { LEVELS2D } from '../game2d/levels';
 import { LEVELS3D } from '../game3d/levels3d';
@@ -339,26 +340,26 @@ const MainMenu: React.FC<MainMenuProps> = ({
       <div className="absolute -top-24 -left-24 w-[420px] h-[420px] pointer-events-none opacity-60" style={{ background: 'repeating-conic-gradient(from 10deg at 0 0, #bfdbfe 0deg 3deg, transparent 3deg 11deg)', maskImage: 'radial-gradient(circle at 0 0, #000 30%, transparent 70%)' }} />
       <div className="absolute -bottom-24 -right-24 w-[420px] h-[420px] pointer-events-none opacity-60" style={{ background: 'repeating-conic-gradient(from 10deg at 100% 100%, #fbcfe8 0deg 3deg, transparent 3deg 11deg)', maskImage: 'radial-gradient(circle at 100% 100%, #000 30%, transparent 70%)' }} />
 
-      <div className="z-10 flex flex-col items-center my-auto py-8 w-full max-w-3xl px-5">
+      <div className="z-10 flex flex-col items-center my-auto py-8 short:py-3 w-full max-w-3xl px-5">
         {/* 大标题 */}
         <div className="text-center select-none">
           <h1 onClick={handleTitleClick}
-              className="font-display text-5xl md:text-7xl text-dou cursor-pointer active:scale-95 transition-transform leading-none"
+              className="font-display text-5xl md:text-7xl short:text-4xl text-dou cursor-pointer active:scale-95 transition-transform leading-none"
               style={{ WebkitTextStroke: '10px #fff', paintOrder: 'stroke fill', filter: 'drop-shadow(5px 5px 0 #f9a8d4)' }}>
             李豆沙的次元冲刺
           </h1>
-          <p className="mt-3 inline-block bg-white border-[3px] border-ink px-5 py-1 font-display text-lg md:text-xl text-ink -rotate-1" style={{ boxShadow: '3px 3px 0 0 #1e3a8a' }}>
+          <p className="mt-3 short:mt-2 inline-block bg-white border-[3px] border-ink px-5 py-1 short:py-0 font-display text-lg md:text-xl short:text-base text-ink -rotate-1" style={{ boxShadow: '3px 3px 0 0 #1e3a8a' }}>
             秘密百合漫画册
           </p>
         </div>
 
         {/* 小舞台 */}
-        <div className="w-full max-w-md mt-6 border-[3px] border-ink-black bg-white p-1 rotate-[0.6deg]" style={{ boxShadow: '4px 4px 0 0 rgba(22,24,42,.25)' }}>
+        <div className="w-full max-w-md mt-6 short:hidden border-[3px] border-ink-black bg-white p-1 rotate-[0.6deg]" style={{ boxShadow: '4px 4px 0 0 rgba(22,24,42,.25)' }}>
           <MenuStage />
         </div>
 
         {/* 章节 */}
-        <div className="grid md:grid-cols-2 gap-6 w-full mt-8">
+        <div className="grid md:grid-cols-2 short:grid-cols-2 gap-6 short:gap-4 w-full mt-8 short:mt-4">
           <ChapterCard no="壹" title="第一章 · 漫画的世界" sub="被封印在分镜里的两个人"
             cleared={save.cleared1} done={done1} total={LEVELS2D.length} got={count2D(save)} gotTotal={ALL_2D_ITEMS.length}
             onClick={() => onChapter(1)} />
@@ -368,7 +369,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
         </div>
 
         {/* 次级功能 */}
-        <div className="flex flex-wrap justify-center gap-3 mt-7">
+        <div className="flex flex-wrap justify-center gap-3 mt-7 short:mt-4">
           <button className="btn px-4 py-2 text-sm" onClick={() => { sfx('click'); onCodex(); }}><BookHeart size={16} />豆沙的手账</button>
           <button className="btn px-4 py-2 text-sm" onClick={() => { sfx('click'); onSkinSelect(); }}><Shirt size={16} />外观</button>
           <button className="btn px-4 py-2 text-sm" onClick={() => { sfx('click'); setSettingsOpen(true); }}><Cog size={16} />设置</button>
@@ -383,7 +384,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
 
         {/* 随身听：原来的 BGM 选择换成了一个小道具 */}
         <button onClick={() => openWalkman()}
-                className="flex items-center gap-2 mt-6 px-3 py-1.5 bg-white/80 border-2 border-ink/30 hover:border-ink text-xs font-bold rounded-full transition-colors">
+                className="flex items-center gap-2 mt-6 short:mt-3 px-3 py-1.5 bg-white/80 border-2 border-ink/30 hover:border-ink text-xs font-bold rounded-full transition-colors">
           <Headphones size={14} className="text-sakura" />
           <span>{wm.playing ? `随身听 · ${(walkman.tracks[wm.idx] ?? walkman.tracks[0])?.name ?? ''}` : '掏出随身听'}</span>
           <kbd className="ml-1 px-1 border border-ink/30 rounded text-[10px] text-ink/50">M</kbd>
@@ -393,7 +394,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
       {/* 底栏 */}
       <div className="z-10 w-full flex items-center justify-between px-6 pb-4 text-[10px] md:text-xs text-ink/50">
         <span>{GAME_VERSION}</span>
-        <span>方向键移动 · 空格跳 · Q 切换图层</span>
+        <span>{isTouch ? '建议横屏 · 屏幕按键操作' : '方向键移动 · 空格跳 · Q 切换图层'}</span>
         <span>© ShadowLee</span>
       </div>
 

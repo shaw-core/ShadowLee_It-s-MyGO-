@@ -8,6 +8,7 @@ import { Scene, Line, Mood, Choice, SPEAKER_NAME, SPEAKER_COLOR, Face } from '..
 import { portrait } from '../game2d/portraits';
 import { sfx, voiceBlip } from '../core/audio';
 import { getSave, hasSeen } from '../core/save';
+import { isTouch } from '../core/touch';
 
 export interface DialogueResult {
   aff: number;
@@ -302,7 +303,7 @@ const DialogueSystem: React.FC<Props> = ({ scene, ngPlus, onEnd, overlay }) => {
         </div>
       )}
 
-      <div className={`absolute bottom-1 right-3 text-[10px] ${dark ? 'text-white/30' : 'text-ink/35'}`}>空格 / 点击 继续 · 按住 Ctrl 快进 · L 回看</div>
+      <div className={`absolute bottom-1 right-3 text-[10px] ${dark ? 'text-white/30' : 'text-ink/35'}`}>{isTouch ? '点击 继续' : '空格 / 点击 继续 · 按住 Ctrl 快进 · L 回看'}</div>
     </div>
   );
 };

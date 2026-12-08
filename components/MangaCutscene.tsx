@@ -9,6 +9,7 @@ import { renderShot } from '../game3d/mangaShots';
 import { getSave } from '../core/save';
 import { SPEAKER_NAME } from '../story/types';
 import { sfx } from '../core/audio';
+import { isTouch } from '../core/touch';
 
 interface Props { page: MangaPage; onEnd: () => void }
 
@@ -103,14 +104,15 @@ const MangaCutscene: React.FC<Props> = ({ page, onEnd }) => {
     setTimeout(onEnd, page.outro === 'fade' ? 600 : 1100);
   }, [n, total, out, onEnd, page.outro]);
 
+  const skip = useCallback(() => { setN(total); setTimeout(() => { setOut(true); setTimeout(onEnd, 500); }, 50); }, [total, onEnd]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (['Space', 'Enter', 'KeyE', 'ArrowRight'].includes(e.code)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) next(); }
-      if (e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); setN(total); setTimeout(() => { setOut(true); setTimeout(onEnd, 500); }, 50); }
+      if (e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); skip(); }
     };
     window.addEventListener('keydown', k, true);
     return () => window.removeEventListener('keydown', k, true);
-  }, [next, total, onEnd]);
+  }, [next, skip]);
 
   // 碎片：把页面切成三角形
   const shards = useMemo(() => {
@@ -179,8 +181,12 @@ const MangaCutscene: React.FC<Props> = ({ page, onEnd }) => {
       </div>
       {!out && (
         <div className="absolute bottom-3 left-0 right-0 text-center text-xs text-white/50">
-          {n < total ? '点击 / 空格 翻到下一格' : '点击 / 空格 继续'} · Esc 跳过
+          {isTouch ? (n < total ? '点击 翻到下一格' : '点击 继续') : <>{n < total ? '点击 / 空格 翻到下一格' : '点击 / 空格 继续'} · Esc 跳过</>}
         </div>
+      )}
+      {!out && isTouch && (
+        <button className="absolute top-3 right-3 px-3 py-1.5 text-xs font-bold text-white/80 border-2 border-white/50 bg-black/40 rounded-full"
+                onClick={e => { e.stopPropagation(); skip(); }}>跳过 ▸▸</button>
       )}
     </div>
   );
