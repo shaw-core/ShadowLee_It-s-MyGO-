@@ -25,5 +25,7 @@ export default defineConfig({
   resolve: {
     alias: isToy ? [{ find: /^\.\/music\.bgm$/, replacement: fileURLToPath(new URL('./music.bgm.toy.ts', import.meta.url)) }] : [],
   },
+  // Toy 包在主菜单左下角显示打包时间，方便确认 Toy 上跑的是哪一版
+  define: { __TOY_BUILD__: JSON.stringify(isToy ? new Date(Date.now() + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' ') : '') },
   build: { chunkSizeWarningLimit: 2000, ...(isToy ? { outDir: 'dist-toy', emptyOutDir: true } : {}) },
 });

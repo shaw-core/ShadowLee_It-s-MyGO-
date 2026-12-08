@@ -3,6 +3,7 @@ import { X, Music, Volume2, Monitor, Hand, Trash2, ChevronLeft, ChevronRight, He
 import { useSave, setSettings, resetSave, Quality } from '../../core/save';
 import { music, sfx } from '../../core/audio';
 import { openWalkman } from '../Walkman';
+import { getTouchMode, setTouchMode, isTouch, TouchMode } from '../../core/touch';
 
 interface Props { onClose: () => void; inGame?: boolean }
 
@@ -63,6 +64,20 @@ const Settings: React.FC<Props> = ({ onClose, inGame }) => {
                 <button key={q} onClick={() => { setSettings({ quality: q }); sfx('click'); }}
                   className={`px-3 py-1 text-xs font-bold border-2 border-ink -ml-0.5 ${s.quality === q ? 'bg-ink text-white' : 'bg-white'}`}>
                   {q === 'low' ? '流畅' : q === 'medium' ? '均衡' : '精致'}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex items-center justify-between py-2">
+            <span>
+              <span className="text-sm font-bold block">触屏按键</span>
+              <span className="text-xs opacity-60">{isTouch ? '现在：显示屏幕按键' : '现在：键盘操作'} · 切换后会重新载入</span>
+            </span>
+            <div className="flex shrink-0">
+              {([['auto', '自动'], ['on', '开'], ['off', '关']] as [TouchMode, string][]).map(([m, label]) => (
+                <button key={m} onClick={() => { if (m !== getTouchMode()) { sfx('click'); setTouchMode(m); } }}
+                  className={`px-3 py-1 text-xs font-bold border-2 border-ink -ml-0.5 ${getTouchMode() === m ? 'bg-ink text-white' : 'bg-white'}`}>
+                  {label}
                 </button>
               ))}
             </div>

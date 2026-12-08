@@ -393,7 +393,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
 
       {/* 底栏 */}
       <div className="z-10 w-full flex items-center justify-between px-6 pb-4 text-[10px] md:text-xs text-ink/50">
-        <span>{GAME_VERSION}</span>
+        <span>{GAME_VERSION}{__TOY_BUILD__ && ` · ${__TOY_BUILD__}`}{isTouch && ' · 触屏'}</span>
         <span>{isTouch ? '建议横屏 · 屏幕按键操作' : '方向键移动 · 空格跳 · Q 切换图层'}</span>
         <span>© ShadowLee</span>
       </div>
