@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { ArrowLeft, ChevronLeft, ChevronRight, Check, Mic } from 'lucide-react';
 import { SKINS, SkinId, buildCharacter, buildPandaWitch, buildYua } from '../game3d/characters3d';
+import { isTouch } from '../core/touch';
 
 interface SkinSelectProps {
   currentSkin: SkinId;
@@ -269,6 +270,14 @@ const SkinSelect: React.FC<SkinSelectProps> = ({ currentSkin, novusUnlocked, rec
       >
         <Mic size={13} className="mr-1.5" /> {micOn ? `聆听中…${chantCount > 0 ? ` ${chantCount}/3` : ''}` : '语音'}
       </button>
+
+      {/* 触屏：手机打不了 shadow，给一个按钮直接翻出魔法熊猫的档案 */}
+      {isTouch && (
+        <button onClick={() => { setPandaRevealed(true); setIndex(SKINS.length); }}
+          className="mt-2 flex items-center px-3 py-1.5 border-2 font-bold text-xs bg-white border-[#c4b5fd] text-[#7c3aed]">
+          ✨ 魔法熊猫
+        </button>
+      )}
 
       <button onClick={() => !isLocked && !isPanda && !isYua && onConfirm(skin.id as SkinId)} disabled={isLocked || isPanda || isYua}
         className={`mt-7 flex items-center px-8 py-3 font-display text-2xl border-[3px] ${
