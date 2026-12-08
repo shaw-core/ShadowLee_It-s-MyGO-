@@ -56,13 +56,14 @@ class Walkman {
     a.ontimeupdate = () => this.emit();
     a.onloadedmetadata = () => this.emit();
     this.el = a;
-    this.load(this.st().idx);
+    if (this.tracks.length) this.load(this.st().idx);
     this.applyVolume();
     return a;
   }
   private load(idx: number) {
     const a = this.el!;
     const list = this.tracks; const n = list.length;
+    if (!n) return;   // Toy 版一开始曲单是空的（解锁追加曲之后才有）
     const i = ((idx % n) + n) % n;
     if (a.src !== absUrl(list[i].url)) a.src = list[i].url;
     if (i !== this.st().idx) this.set({ idx: i });
@@ -77,10 +78,11 @@ class Walkman {
     if (this.started) return;
     this.started = true;
     this.ensure();
-    if (this.st().on && !this.suppressed) this.el!.play().catch(() => {});
+    if (this.st().on && !this.suppressed && this.tracks.length) this.el!.play().catch(() => {});
     this.emit();
   }
   play(idx?: number) {
+    if (!this.tracks.length) return;
     const a = this.ensure();
     if (idx !== undefined) this.load(idx);
     this.set({ on: true });
@@ -93,10 +95,11 @@ class Walkman {
   next() {
     const st = this.st();
     const n = this.tracks.length;
-    const i = st.mode === 'shuffle' ? (st.idx + 1 + Math.floor(Math.random() * (n - 1))) % n : (st.idx + 1) % n;
+    if (!n) return;
+    const i = st.mode === 'shuffle' && n > 1 ? (st.idx + 1 + Math.floor(Math.random() * (n - 1))) % n : (st.idx + 1) % n;
     this.play(i);
   }
-  prev() { const a = this.ensure(); if (a.currentTime > 3) { a.currentTime = 0; return; } this.play(this.st().idx - 1); }
+  prev() { if (!this.tracks.length) return; const a = this.ensure(); if (a.currentTime > 3) { a.currentTime = 0; return; } this.play(this.st().idx - 1); }
   seek(frac: number) { const a = this.ensure(); if (isFinite(a.duration)) a.currentTime = a.duration * frac; }
   setMode(mode: PlayerState['mode']) { this.set({ mode }); this.emit(); }
   /** 演出期间（终端结局 / 异常警告）暂时静音，结束后按原状态恢复 */
@@ -104,7 +107,7 @@ class Walkman {
     this.suppressed = on;
     if (!this.el) return;
     if (on) { this.el.pause(); this.set({ on: this.st().on }); }
-    else if (this.started && this.st().on) this.el.play().catch(() => {});
+    else if (this.started && this.st().on && this.tracks.length) this.el.play().catch(() => {});
     this.fireActive();
   }
 }

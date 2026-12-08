@@ -59,13 +59,14 @@ const Walkman: React.FC<{ hidden?: boolean }> = ({ hidden }) => {
   if (hidden) return null;
   const tracks = walkman.tracks;
   const track = tracks[st.idx] ?? tracks[0];
+  const empty = tracks.length === 0;   // Toy 版：还没解锁任何曲目
   const mode = MODES.find(m => m.id === st.mode) ?? MODES[0];
   const sceneTitle = uauaOn ? UAUA_TRACK.name : sceneId && TRACKS[sceneId] ? TRACKS[sceneId].title : '';
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
   // 收起状态：只在放歌时留一个小标签
   if (!open) {
-    if (!st.playing) return null;
+    if (!st.playing || !track) return null;
     return (
       <button onClick={(e) => { e.currentTarget.blur(); setOpen(true); sfx('click'); }} onPointerDown={stop}
               className="fixed left-3 bottom-3 z-[95] flex items-center gap-2 pl-2 pr-3 py-1.5 bg-ink text-paper border-2 border-paper rounded-full text-xs font-bold shadow-lg max-w-[60vw]"
@@ -84,6 +85,7 @@ const Walkman: React.FC<{ hidden?: boolean }> = ({ hidden }) => {
       {list && (
         <div className="mb-2 bg-paper border-[3px] border-ink rounded-xl overflow-hidden" style={{ boxShadow: '4px 4px 0 0 #1e3a8a' }}>
           <div className="max-h-[38vh] overflow-y-auto scroll-thin py-1">
+            {empty && <div className="px-3 py-2 text-xs text-ink/50">还没有曲目</div>}
             {tracks.map((t, i) => (
               <button key={t.url} onClick={() => { walkman.play(i); sfx('click'); }}
                       className={`w-full flex items-center gap-2 px-3 py-1.5 text-left text-sm ${i === st.idx ? 'bg-sakura-soft/60 font-bold text-ink' : 'text-ink/80 hover:bg-ink/5'}`}>
@@ -105,7 +107,7 @@ const Walkman: React.FC<{ hidden?: boolean }> = ({ hidden }) => {
 
         {/* 屏幕 */}
         <div className="mt-1 bg-ink text-paper rounded-lg px-3 py-2 border-2 border-ink" style={{ boxShadow: 'inset 0 0 0 2px rgba(254,247,205,.12)' }}>
-          {st.playing || st.t > 0 ? (
+          {track && (st.playing || st.t > 0) ? (
             <>
               <div className="flex items-center justify-between text-[10px] text-paper/60 tabular-nums">
                 <span>{String(st.idx + 1).padStart(2, '0')} / {String(tracks.length).padStart(2, '0')}</span>
@@ -126,7 +128,7 @@ const Walkman: React.FC<{ hidden?: boolean }> = ({ hidden }) => {
             <div className="py-1">
               <div className="text-[10px] text-paper/60">耳机没戴上 · 正在听这里的声音</div>
               <div className="text-sm font-bold mt-0.5 truncate">{sceneTitle ? `♪ ${sceneTitle}` : '……'}</div>
-              <div className="text-[10px] text-paper/60 mt-1">按 ▶ 放随身听里的歌</div>
+              <div className="text-[10px] text-paper/60 mt-1">{empty ? '随身听里还没有歌' : '按 ▶ 放随身听里的歌'}</div>
             </div>
           )}
         </div>

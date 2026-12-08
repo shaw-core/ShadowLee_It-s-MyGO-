@@ -385,7 +385,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
         <button onClick={() => openWalkman()}
                 className="flex items-center gap-2 mt-6 px-3 py-1.5 bg-white/80 border-2 border-ink/30 hover:border-ink text-xs font-bold rounded-full transition-colors">
           <Headphones size={14} className="text-sakura" />
-          <span>{wm.playing ? `随身听 · ${walkman.tracks[wm.idx].name}` : '掏出随身听'}</span>
+          <span>{wm.playing ? `随身听 · ${(walkman.tracks[wm.idx] ?? walkman.tracks[0])?.name ?? ''}` : '掏出随身听'}</span>
           <kbd className="ml-1 px-1 border border-ink/30 rounded text-[10px] text-ink/50">M</kbd>
         </button>
       </div>
