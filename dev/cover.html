@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8" />
+<!-- Toy 封面 / 图标（1200×900、500×500）。?icon=1 出图标。截图：见 scripts/toy-promo.sh -->
+<link rel="stylesheet" href="../toy/fonts.css" />
+<style>
+  :root { --paper:#FEF7CD; --ink:#1e3a8a; --black:#16182a; --dou:#2563eb; --sakura:#ec4899; --sakura-soft:#fbcfe8; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; width:1200px; height:900px; overflow:hidden; background:var(--paper); font-family:"Noto Sans SC", sans-serif; color:var(--ink); }
+  .dots { position:absolute; inset:0; background-image:radial-gradient(rgba(30,58,138,.10) 1.6px, transparent 1.9px); background-size:18px 18px; }
+  .rays { position:absolute; width:760px; height:760px; opacity:.7; }
+  .rays.tl { top:-170px; left:-170px; background:repeating-conic-gradient(from 10deg at 0 0, #bfdbfe 0deg 3deg, transparent 3deg 11deg); -webkit-mask-image:radial-gradient(circle at 0 0,#000 30%,transparent 70%); mask-image:radial-gradient(circle at 0 0,#000 30%,transparent 70%); }
+  .rays.br { bottom:-170px; right:-170px; background:repeating-conic-gradient(from 10deg at 100% 100%, #fbcfe8 0deg 3deg, transparent 3deg 11deg); -webkit-mask-image:radial-gradient(circle at 100% 100%,#000 30%,transparent 70%); mask-image:radial-gradient(circle at 100% 100%,#000 30%,transparent 70%); }
+
+  .title { position:absolute; top:40px; left:0; right:0; text-align:center; }
+  .title h1 { margin:0; font-family:"ZCOOL KuaiLe"; font-weight:400; font-size:128px; line-height:1; color:var(--dou);
+              -webkit-text-stroke:16px #fff; paint-order:stroke fill; filter:drop-shadow(7px 7px 0 #f9a8d4); letter-spacing:2px; }
+  .title .tag { display:inline-block; margin-top:14px; background:#fff; border:4px solid var(--ink); padding:4px 26px; font-family:"ZCOOL KuaiLe"; font-size:32px; transform:rotate(-1.5deg); box-shadow:4px 4px 0 0 var(--ink); }
+
+  .panel { position:absolute; top:300px; width:530px; height:440px; background:#fff; border:5px solid var(--black); box-shadow:8px 8px 0 0 var(--black); overflow:hidden; }
+  .p1 { left:48px; transform:rotate(-1.8deg); }
+  .p2 { right:48px; transform:rotate(1.6deg); border-color:#9d174d; box-shadow:8px 8px 0 0 #9d174d; }
+  .p1 canvas, .p2 canvas { position:absolute; inset:0; width:100%; height:100%; }
+  .badge { position:absolute; z-index:5; width:68px; height:68px; display:grid; place-items:center; font-family:"ZCOOL KuaiLe"; font-size:40px; color:#fff; border:4px solid #fff; box-shadow:4px 4px 0 0 var(--black); }
+  .label { position:absolute; z-index:5; background:#fff; border:4px solid currentColor; padding:4px 16px; font-family:"ZCOOL KuaiLe"; font-size:30px; white-space:nowrap; }
+  .b1 { top:268px; left:30px; background:var(--dou); transform:rotate(-8deg); }
+  .l1 { top:282px; left:110px; color:var(--ink); transform:rotate(-1.8deg); box-shadow:4px 4px 0 0 var(--ink); }
+  .b2 { top:268px; left:632px; background:var(--sakura); transform:rotate(7deg); }
+  .l2 { top:282px; left:712px; color:#9d174d; transform:rotate(1.6deg); box-shadow:4px 4px 0 0 #9d174d; }
+  .qkey { position:absolute; z-index:6; top:610px; left:268px; display:flex; align-items:center; gap:10px; transform:rotate(-6deg); }
+  .qkey b { width:58px; height:58px; display:grid; place-items:center; background:#fff; border:4px solid var(--black); border-bottom-width:9px; border-radius:10px; font:700 30px "JetBrains Mono", monospace; color:var(--black); }
+  .qkey span { font-family:"Long Cang"; font-size:34px; color:var(--black); background:rgba(255,255,255,.85); padding:0 8px; }
+  .foot { position:absolute; bottom:34px; left:0; right:0; text-align:center; }
+  .foot .hand { font-family:"Long Cang"; font-size:42px; color:var(--ink); }
+  .foot .chips { margin-top:6px; display:flex; justify-content:center; gap:14px; }
+  .foot .chips span { font:700 20px "Noto Sans SC"; padding:4px 14px; border:3px solid var(--ink); background:#fff; box-shadow:3px 3px 0 0 var(--ink); }
+  .foot .chips span:nth-child(even) { border-color:#9d174d; color:#9d174d; box-shadow:3px 3px 0 0 #9d174d; }
+  .sparkle { position:absolute; font-size:34px; color:var(--sakura); z-index:7; }
+
+  /* 图标模式 */
+  body.icon { width:500px; height:500px; }
+  body.icon .cover { display:none; }
+  .iconbox { display:none; }
+  body.icon .iconbox { display:block; position:absolute; inset:0; }
+  .iconbox canvas { position:absolute; inset:0; width:500px; height:500px; }
+</style></head>
+<body>
+  <div class="cover">
+    <div class="dots"></div><div class="rays tl"></div><div class="rays br"></div>
+    <div class="title"><h1>李豆沙的次元冲刺</h1><div class="tag">秘密百合漫画册</div></div>
+
+    <div class="badge b1">壹</div><div class="label l1">漫画的世界</div>
+    <div class="panel p1"><canvas id="c2d" width="1060" height="880"></canvas></div>
+    <div class="qkey"><b>Q</b><span>切换图层</span></div>
+
+    <div class="badge b2">贰</div><div class="label l2">多边形的世界</div>
+    <div class="panel p2"><canvas id="c3d" width="1060" height="880"></canvas></div>
+
+    <div class="sparkle" style="top:250px;left:590px">✦</div>
+    <div class="sparkle" style="top:756px;left:1140px;color:var(--dou);font-size:30px">✦</div>
+
+    <div class="foot">
+      <div class="hand">在现实与漫画、多边形与线框之间穿行</div>
+      <div class="chips"><span>2D 平台跳跃</span><span>3D 探索</span><span>剧情 · 解谜</span><span>隐藏结局</span></div>
+    </div>
+  </div>
+  <div class="iconbox"><canvas id="cicon" width="1000" height="1000"></canvas></div>
+  <script type="module" src="./cover.ts"></script>
+  <script>if (location.search.includes('wait=1')) document.write('<img src="http://127.0.0.1:8766/delay" style="position:absolute;width:1px;height:1px;opacity:0">');</script>
+</body></html>
