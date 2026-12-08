@@ -748,7 +748,7 @@ const GameEngine3D: React.FC<Props> = ({ level, skin, cleared, paused, onFinish,
       if (!s.isDead) { rig.group.visible = !on; pandaRig.group.visible = on; }
       setPandaMode(on);
       if (on) addFlag('shadow');
-      showToast(on ? '✨ 变身魔法熊猫！空格上升 · Shift 下降 · 再输入 shadow 变回' : '变回来了！', 2800);
+      showToast(on ? (isTouch ? '✨ 变身魔法熊猫！「上升」「下降」飞行 · 再按「变身」变回' : '✨ 变身魔法熊猫！空格上升 · Shift 下降 · 再输入 shadow 变回') : '变回来了！', 2800);
       sfx('transform');
       particles.burst(new THREE.Vector3(s.p.x, s.p.y + 0.5, s.p.z), on ? 0x8db8f5 : 0xf6d76b, 40, 3, 3.5);
       applyLayer(s.layer);
@@ -881,6 +881,9 @@ const GameEngine3D: React.FC<Props> = ({ level, skin, cleared, paused, onFinish,
     };
     window.addEventListener('keydown', kd);
     window.addEventListener('keyup', ku);
+    // 触屏的「变身」按钮（键盘上是输入 shadow）
+    const onPandaToggle = () => { if (!menuRef.current && !pausedRef.current && !s.isDead) setPanda(!s.panda); };
+    window.addEventListener('panda:toggle', onPandaToggle);
 
     // ---- 相机拖动 ----
     const sens = settings.camSens || 1;
@@ -1542,6 +1545,7 @@ const GameEngine3D: React.FC<Props> = ({ level, skin, cleared, paused, onFinish,
       ro.disconnect();
       window.removeEventListener('keydown', kd);
       window.removeEventListener('keyup', ku);
+      window.removeEventListener('panda:toggle', onPandaToggle);
       canvas.removeEventListener('pointerdown', onPD);
       canvas.removeEventListener('pointermove', onPM);
       canvas.removeEventListener('pointerup', onPU);
@@ -1635,6 +1639,12 @@ const GameEngine3D: React.FC<Props> = ({ level, skin, cleared, paused, onFinish,
         <button onClick={(e) => { e.currentTarget.blur(); toggleYuaRef.current(); }} onPointerDown={e => e.stopPropagation()}
           className={`absolute ${isTouch ? 'right-24 top-14' : 'right-24 bottom-12'} z-20 text-xs font-bold px-3 py-1.5 border-2 ${yuaMode ? 'bg-pink-100 border-pink-400 text-pink-600' : 'bg-white/85 border-[#c4b5fd] text-[#7c3aed] hover:border-pink-400'}`}
           title="悠亚（Y）">⟡ 悠亚 · Y</button>
+      )}
+      {isTouch && (
+        <button onClick={(e) => { e.currentTarget.blur(); window.dispatchEvent(new Event('panda:toggle')); }} onPointerDown={e => e.stopPropagation()}
+          className={`absolute ${hasFlag('yua') ? 'right-[11.5rem]' : 'right-24'} top-14 z-20 text-xs font-bold px-3 py-1.5 border-2 ${pandaMode ? 'bg-pink-100 border-pink-400 text-pink-600' : 'bg-white/85 border-[#c4b5fd] text-[#7c3aed]'}`}>
+          ✨ {pandaMode ? '变回来' : '变身'}
+        </button>
       )}
       <button onClick={chant.toggle}
         className={`absolute right-3 ${isTouch ? 'top-14' : 'bottom-12'} z-20 text-xs font-bold px-3 py-1.5 border-2 flex items-center gap-1 ${chant.on ? 'bg-pink-100 border-pink-400 text-pink-600 animate-pulse' : 'bg-white/85 border-[#c4b5fd] text-[#7c3aed] hover:border-pink-400'}`}
