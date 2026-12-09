@@ -49,7 +49,29 @@ export const showCrash = (err: unknown, where: string) => {
   (document.body || document.documentElement).appendChild(box);
 };
 
+// ---- 「死在哪一步」：iOS 内存超限时会直接杀掉网页进程（整屏变白），JS 来不及报错。
+// 关键步骤开始前往 localStorage 写一笔（同步写入，进程被杀也留得住），顺利走完再擦掉；
+// 下次打开游戏时如果还留着，就说明上次是在这一步被系统关掉的。
+const STAGE_KEY = 'dsh:stage';
+export const markStage = (s: string) => { try { localStorage.setItem(STAGE_KEY, JSON.stringify({ s, t: Date.now() })); } catch { /* ignore */ } };
+export const clearStage = (only?: string) => {
+  try {
+    if (only) { const v = JSON.parse(localStorage.getItem(STAGE_KEY) || 'null'); if (!v || v.s !== only) return; }
+    localStorage.removeItem(STAGE_KEY);
+  } catch { /* ignore */ }
+};
+
 export const installCrashReporter = () => {
+  try {
+    const v = JSON.parse(localStorage.getItem(STAGE_KEY) || 'null');
+    if (v && v.s) {
+      localStorage.removeItem(STAGE_KEY);
+      const when = new Date(v.t);
+      const hhmm = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`;
+      const show = () => showCrash(`上次游戏在「${v.s}」这一步被系统强制关闭（${hhmm}，多半是内存不够）`, 'last-run');
+      if (document.body) setTimeout(show, 1500); else window.addEventListener('DOMContentLoaded', () => setTimeout(show, 1500));
+    }
+  } catch { /* ignore */ }
   window.addEventListener('error', e => showCrash(e.error ?? e.message, 'error'));
   window.addEventListener('unhandledrejection', e => showCrash(e.reason, 'promise'));
 };

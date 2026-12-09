@@ -332,6 +332,13 @@ const MatrixEnding: React.FC<MatrixEndingProps> = ({ onExit, hackAccess, collect
   const [diving, setDiving] = useState(false);   // 入侵成功后「钻进屏幕」
   // 第一次进来：先看一页 3D 分镜（电视头小豆穿过世界线）
   const [prologue, setPrologue] = useState(() => !direct && !hasSeen('page:arc_open'));
+  // 分镜结束后先黑屏停一下再建档案馆：等碎裂动画的图层被浏览器回收，免得两大块显存叠在一起（iPhone 会直接杀掉网页）
+  const [archiveReady, setArchiveReady] = useState(!prologue);
+  useEffect(() => {
+    if (prologue || archiveReady) return;
+    const t = setTimeout(() => setArchiveReady(true), 600);
+    return () => clearTimeout(t);
+  }, [prologue, archiveReady]);
   // 首通伏笔：只在第一次通关看到这块终端时播放（开发页 ?fx 可强制重放）
   const fxOn = useRef(!direct && (!hasSeen(FX_SEEN) || (import.meta.env.DEV && new URLSearchParams(location.search).has('fx'))));
   const [feed, setFeed] = useState<FeedStage | null>(null);
@@ -607,7 +614,7 @@ const MatrixEnding: React.FC<MatrixEndingProps> = ({ onExit, hackAccess, collect
         {phase === 'files' && prologue && (
           <MangaCutscene page={PAGES.arc_open} onEnd={() => { markSeen('page:arc_open'); setPrologue(false); }} />
         )}
-        {phase === 'files' && !prologue && (
+        {phase === 'files' && !prologue && archiveReady && (
           <Archive3D files={files} pageCipher={PAGE_CIPHER} collectedPages={collectedPages} sealedContent={SEALED_CONTENT}
             checkPassword={checkPassword} onRead={onRead} onExit={handleExitWorld} blip={blip} />
         )}

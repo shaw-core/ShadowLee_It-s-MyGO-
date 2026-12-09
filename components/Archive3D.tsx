@@ -23,6 +23,7 @@ import { getSave } from '../core/save';
 import TouchControls from './TouchControls';
 import { isTouch } from '../core/touch';
 import { releaseMangaRenderer } from '../game3d/mangaShots';
+import { markStage, clearStage } from '../core/crash';
 import { buildCosmos, softSprite } from '../game3d/archiveWorld';
 import { buildArchiveZones, walkable, SPAWN, STATIONS, TRAIL, KIMO_POS, CRACK_POS } from '../game3d/archiveLayout';
 
@@ -142,6 +143,7 @@ const Archive3D: React.FC<Props> = ({ files, pageCipher, collectedPages, sealedC
   useEffect(() => {
     const mount = mountRef.current!;
     const W = () => mount.clientWidth, H = () => mount.clientHeight;
+    markStage('档案馆加载');
     const st0 = getSave().settings;
     // 手机：一律按低画质渲染。默认画质是「精致」，全分辨率 + 抗锯齿 + 全屏泛光在手机上会把 GPU 撑爆（黑屏 / 闪退）
     const lite = isTouch || st0.quality === 'low';
@@ -687,7 +689,7 @@ const Archive3D: React.FC<Props> = ({ files, pageCipher, collectedPages, sealedC
     };
 
     // ---- 主循环 ----
-    let raf = 0, last = performance.now();
+    let raf = 0, last = performance.now(), framesDrawn = 0;
     const camPos = new THREE.Vector3(SPAWN.x, 4, SPAWN.z + 7), look = new THREE.Vector3(SPAWN.x, 1, SPAWN.z - 4);
     camera.position.copy(camPos);
     let promptCache: string | null = null;
@@ -843,6 +845,8 @@ const Archive3D: React.FC<Props> = ({ files, pageCipher, collectedPages, sealedC
       if (viewShift > 0.002) camera.setViewOffset(W(), H(), W() * viewShift, 0, W(), H()); else camera.clearViewOffset();
 
       if (composer) composer.render(); else renderer.render(scene, camera);
+      if (++framesDrawn === 1) markStage('档案馆运行（第一帧之后）');
+      else if (framesDrawn === 300) clearStage();   // 稳定跑了几秒：算顺利进来了
       labels.render(scene, camera);
       raf = requestAnimationFrame(loop);
     };
@@ -866,6 +870,7 @@ const Archive3D: React.FC<Props> = ({ files, pageCipher, collectedPages, sealedC
       });
       mats.forEach(m => { for (const v of Object.values(m)) if (v && (v as THREE.Texture).isTexture) (v as THREE.Texture).dispose(); m.dispose(); });
       composer?.dispose(); renderer.dispose();
+      clearStage();
       renderer.domElement.remove();
       if (labelRef.current) labelRef.current.innerHTML = '';
     };
