@@ -38,12 +38,14 @@ const ResultScreen: React.FC<Props> = ({ result, title, allItems, newBest, story
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 anim-fade"
          style={{ background: ch2 ? 'linear-gradient(160deg,#c4b5fd,#93c5fd 50%,#fbcfe8)' : '#2a2c3d' }}>
       <div className="absolute inset-0 pointer-events-none opacity-40" style={{ backgroundImage: 'radial-gradient(rgba(255,255,255,.35) 1.2px, transparent 1.4px)', backgroundSize: '12px 12px' }} />
-      <div className="relative w-full max-w-md bg-paper-2 border-[3px] border-ink-black px-7 pt-8 pb-6 short:pt-4 short:pb-3 anim-pop max-h-[calc(100dvh-2rem)] overflow-y-auto scroll-thin" style={{ boxShadow: `8px 8px 0 0 ${accent}` }}>
+      {/* 外层只负责定位：印章要探出卡片上沿，不能放进会滚动（overflow 会裁切）的卡片里 */}
+      <div className="relative w-full max-w-md mt-6 anim-pop">
         {/* 印章 */}
-        <div className="absolute -top-7 right-5 rotate-[10deg] border-[4px] px-3 py-1 font-display text-3xl bg-white"
+        <div className="absolute -top-7 right-5 z-10 rotate-[10deg] border-[4px] px-3 py-1 font-display text-3xl bg-white"
              style={{ color: accent, borderColor: accent, animation: 'pop-in .4s .15s cubic-bezier(.2,.9,.3,1.4) both' }}>
           完成！
         </div>
+      <div className="bg-paper-2 border-[3px] border-ink-black px-7 pt-8 pb-6 short:pt-4 short:pb-3 max-h-[calc(100dvh-3.5rem)] overflow-y-auto scroll-thin" style={{ boxShadow: `8px 8px 0 0 ${accent}` }}>
         <p className="text-xs font-bold opacity-60" style={{ color: accent }}>{ch2 ? '第二章 · 多边形的世界' : '第一章 · 漫画的世界'}</p>
         <h2 className="font-display text-3xl leading-tight" style={{ color: accent }}>{title}</h2>
         {result.skipped && <p className="text-xs text-ink/60 mt-1">（二周目跳过）</p>}
@@ -90,6 +92,7 @@ const ResultScreen: React.FC<Props> = ({ result, title, allItems, newBest, story
             继续 <ArrowRight size={18} />
           </button>
         </div>
+      </div>
       </div>
     </div>
   );
