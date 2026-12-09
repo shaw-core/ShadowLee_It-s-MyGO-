@@ -7,14 +7,16 @@
 // ============================================================
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Home, Box, Square, X, ExternalLink, Play, Power } from 'lucide-react';
+import { Home, Box, Square, X, ExternalLink, Play, Power, ArrowLeft } from 'lucide-react';
 import { PROPS } from '../game2d/props';
 import { getSprites } from '../game2d/sprites';
 import { portrait } from '../game2d/portraits';
 import { buildCharacter, SkinId, CharacterRig } from '../game3d/characters3d';
 import { Vox } from '../game3d/voxel';
 import { SPECIAL_CG_URL } from '../constants';
-import { sfx } from '../core/audio';
+import { sfx, music } from '../core/audio';
+import { createPortal } from 'react-dom';
+import { setShellFullscreen } from '../core/landscape';
 import { isTouch } from '../core/touch';
 
 // ---------------- 真结局的原文（不改） ----------------
@@ -545,6 +547,14 @@ const EndingPage: React.FC<{ who: 'dousha' | 'novus'; onClose: () => void }> = (
   const faces = useMemo(() => ({ d: portrait('dousha', 'smile').toDataURL(), n: portrait('novus', 'smile').toDataURL() }), []);
   const show = (n: number): React.CSSProperties => ({ opacity: step >= n ? 1 : 0, transform: step >= n ? 'none' : 'translateY(10px)', transition: 'opacity .6s, transform .6s' });
   const thumbs = ROOM_PHOTOS.slice(0, 3);
+  // 视频不跳出去：游戏已经在 B 站 Toy 里了，跳到视频页就回不来。改成在这个「浏览器窗口」里用 B 站官方嵌入播放器播放
+  const [playing, setPlaying] = useState<{ bvid: string; text: string } | null>(null);
+  useEffect(() => {
+    if (!playing) return;
+    music.suppress(true);        // 看视频时游戏的配乐先停一下
+    setShellFullscreen(true);    // 手机：去掉外壳留边，视频尽量大
+    return () => { music.suppress(false); setShellFullscreen(false); };
+  }, [playing]);
   return (
     <div className="absolute inset-x-2 md:inset-x-10 top-3 md:top-6 bottom-12 bg-white rounded-xl shadow-2xl overflow-hidden flex flex-col anim-pop" onClick={e => e.stopPropagation()}>
       {/* 浏览器顶栏 */}
@@ -554,6 +564,20 @@ const EndingPage: React.FC<{ who: 'dousha' | 'novus'; onClose: () => void }> = (
         <span className="flex-1 mx-2 px-3 py-1 bg-white rounded-full text-[12px] text-ink/60 border border-[#d7dcea] truncate">dousha://our-room/ending</span>
         <button onClick={onClose} className="w-7 h-7 grid place-items-center rounded-md hover:bg-black/5 text-ink" aria-label="关闭网页"><X size={15} /></button>
       </div>
+      {/* 游戏里播放 B 站视频（盖在网页上，「返回」回到结局页） */}
+      {playing && createPortal(
+        // 挂到 body 上：外面几层窗口有 transform 动画，fixed 会被困在窗口里
+        <div className="fixed inset-0 z-[120] flex flex-col bg-black anim-fade">
+          <div className="flex items-center gap-2 px-2 py-1.5 bg-[#16182a] text-white text-xs">
+            <button onClick={() => { sfx('back'); setPlaying(null); }} className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-white/15 hover:bg-white/25 font-bold shrink-0"><ArrowLeft size={14} />返回</button>
+            <span className="truncate opacity-80">{playing.text}</span>
+          </div>
+          <iframe key={playing.bvid} title={playing.text} className="flex-1 w-full border-0 bg-black"
+            src={`https://player.bilibili.com/player.html?bvid=${playing.bvid}&page=1&autoplay=1&high_quality=1&danmaku=0`}
+            allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowFullScreen referrerPolicy="no-referrer-when-downgrade" />
+        </div>,
+        document.body,
+      )}
       {/* 页面 */}
       <div className="flex-1 overflow-y-auto" style={{ background: '#FEF7CD' }}>
         {/* 头图 */}
@@ -571,6 +595,7 @@ const EndingPage: React.FC<{ who: 'dousha' | 'novus'; onClose: () => void }> = (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {ENDING_LINES.videos.map((v, i) => (
               <a key={v.link} href={v.link} target="_blank" rel="noopener noreferrer"
+                 onClick={e => { const m = v.link.match(/BV[0-9A-Za-z]+/); if (!m) return; e.preventDefault(); sfx('confirm'); setPlaying({ bvid: m[0], text: v.text }); }}
                  className="group block bg-white rounded-xl border-2 border-ink/15 hover:border-ink overflow-hidden shadow-sm hover:shadow-[4px_4px_0_0_#1e3a8a] transition-all"
                  style={show(3 + i)}>
                 <div className="relative aspect-video bg-[#cfe3ff]">
@@ -595,6 +620,7 @@ const EndingPage: React.FC<{ who: 'dousha' | 'novus'; onClose: () => void }> = (
             <span className="text-sm md:text-base font-bold text-ink break-all">{ENDING_LINES.more.text}</span>
             <ExternalLink size={16} className="ml-auto shrink-0 text-ink/50" />
           </a>
+          <p className="mt-2 text-[11px] text-ink/45 text-right" style={show(6)}>（这个会打开 B 站的个人空间，离开游戏；进度已经自动保存）</p>
         </section>
         <footer className="px-6 md:px-12 pb-14 pt-4 text-center" style={show(7)}>
           <p className="font-display text-2xl md:text-3xl text-sakura">{ENDING_LINES.thanks}</p>
