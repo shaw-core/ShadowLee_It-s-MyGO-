@@ -15,6 +15,7 @@ import { buildCharacter, SkinId, CharacterRig } from '../game3d/characters3d';
 import { Vox } from '../game3d/voxel';
 import { SPECIAL_CG_URL } from '../constants';
 import { sfx } from '../core/audio';
+import { isTouch } from '../core/touch';
 
 // ---------------- 真结局的原文（不改） ----------------
 export const ENDING_LINES = {
@@ -489,8 +490,15 @@ const Desktop: React.FC<{ onOpen: (who: 'dousha' | 'novus') => void; onClose: ()
   const [sel, setSel] = useState<string | null>(null);
   const [tip, setTip] = useState<string | null>(null);
   const icons = useMemo(() => ({ dousha: portrait('dousha', 'smile').toDataURL(), novus: portrait('novus', 'smile').toDataURL() }), []);
-  const Icon: React.FC<{ id: string; label: string; img?: string; glyph?: string; onDouble: () => void }> = ({ id, label, img, glyph, onDouble }) => (
-    <button onClick={e => { e.stopPropagation(); setSel(id); sfx('click'); }} onDoubleClick={e => { e.stopPropagation(); onDouble(); }}
+  // 普通函数而不是组件：点一下 setSel 会让父组件重渲染，写成组件的话按钮会被卸载重建，双击接不上。
+  // 触屏上没有可靠的双击：点一下直接打开；鼠标上再点一次已选中的图标也算打开。
+  const icon = (id: string, label: string, onDouble: () => void, img?: string, glyph?: string) => (
+    <button key={id} onClick={e => {
+              e.stopPropagation();
+              if (isTouch || sel === id) { onDouble(); return; }
+              setSel(id); sfx('click');
+            }}
+            onDoubleClick={e => { e.stopPropagation(); if (!isTouch) onDouble(); }}
             className="w-24 flex flex-col items-center gap-1 p-2 rounded-lg outline-none"
             style={{ background: sel === id ? 'rgba(30,58,138,.18)' : 'transparent', boxShadow: sel === id ? 'inset 0 0 0 1px rgba(30,58,138,.35)' : 'none' }}>
       {img ? <img src={img} alt="" className="w-16 h-16 rounded-xl bg-white/80 border-2 border-white shadow" style={{ imageRendering: 'pixelated' }} />
@@ -508,11 +516,11 @@ const Desktop: React.FC<{ onOpen: (who: 'dousha' | 'novus') => void; onClose: ()
         <div className="absolute right-8 bottom-16 font-display text-5xl md:text-7xl text-white/70 select-none pointer-events-none" style={{ WebkitTextStroke: '2px rgba(30,58,138,.15)' }}>♥</div>
         {/* 图标 */}
         <div className="absolute left-4 top-4 grid gap-1">
-          <Icon id="dousha" label="小李" img={icons.dousha} onDouble={() => onOpen('dousha')} />
-          <Icon id="novus" label="小室" img={icons.novus} onDouble={() => onOpen('novus')} />
-          <Icon id="bin" label="回收站" glyph="🗑" onDouble={() => { setTip('回收站是空的。'); setTimeout(() => setTip(null), 1800); }} />
+          {icon('dousha', '小李', () => onOpen('dousha'), icons.dousha)}
+          {icon('novus', '小室', () => onOpen('novus'), icons.novus)}
+          {icon('bin', '回收站', () => { setTip('回收站是空的。'); setTimeout(() => setTip(null), 1800); }, undefined, '🗑')}
         </div>
-        {!children && <div className="absolute left-1/2 top-6 -translate-x-1/2 text-xs font-bold text-ink/60 bg-white/60 px-3 py-1 rounded-full">双击图标打开</div>}
+        {!children && <div className="absolute left-1/2 top-6 -translate-x-1/2 text-xs font-bold text-ink/60 bg-white/60 px-3 py-1 rounded-full">{isTouch ? '点图标打开' : '双击图标打开'}</div>}
         {tip && <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-white border-2 border-ink px-4 py-2 text-sm font-bold text-ink rounded-lg shadow">{tip}</div>}
         {children}
         {/* 任务栏 */}
@@ -635,7 +643,7 @@ const TrueEnding: React.FC<Props> = ({ cleared2, skin, onExit }) => {
           </div>
         </div>
       )}
-      {view === 'room' && <div className="absolute bottom-3 inset-x-0 text-center text-[11px] text-white/50 pointer-events-none z-10">{mode === '2d' ? 'A / D 走动 · 点地板走过去 · E 打开电脑' : 'WASD 走动 · 点地板走过去 · E 打开电脑 · 点大照片看看'}</div>}
+      {view === 'room' && <div className="absolute bottom-3 inset-x-0 text-center text-[11px] text-white/50 pointer-events-none z-10">{isTouch ? (mode === '2d' ? '点地板走过去 · 点电脑打开' : '点地板走过去 · 点电脑屏幕打开 · 点大照片看看') : mode === '2d' ? 'A / D 走动 · 点地板走过去 · E 打开电脑' : 'WASD 走动 · 点地板走过去 · E 打开电脑 · 点大照片看看'}</div>}
 
       {view === 'pc' && (
         <Desktop onOpen={w => { sfx('confirm'); setPage(w); }} onClose={() => { setPage(null); setView('room'); }}>

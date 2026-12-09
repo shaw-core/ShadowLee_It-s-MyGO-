@@ -972,13 +972,21 @@ const Archive3D: React.FC<Props> = ({ files, pageCipher, collectedPages, sealedC
                       </span>
                     ))}
                     <input autoFocus inputMode="numeric" aria-label="密钥" value={pw}
-                      onChange={ev => { setPw(ev.target.value.replace(/[^0-9]/g, '').slice(0, 8)); setPwErr(false); blip(1500, 0.02, 'square', 0.03); }}
+                      onChange={ev => {
+                        const v = ev.target.value.replace(/[^0-9]/g, '').slice(0, 8);
+                        setPw(v); setPwErr(false); blip(1500, 0.02, 'square', 0.03);
+                        // 手机数字键盘（iOS）没有回车键：输满 8 位自动校验
+                        if (v.length === 8 && v !== pw) tryPw(v);
+                      }}
                       onKeyDown={ev => {
                         if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); tryPw(pw); }
                         else if (ev.key === 'Escape') { ev.preventDefault(); setOpen(null); }
                       }}
                       className="absolute inset-0 opacity-0" />
                   </label>
+                  <button data-ui onClick={() => tryPw(pw)} disabled={pw.length === 0}
+                    className="px-3 py-1.5 border text-[12px] font-bold disabled:opacity-40"
+                    style={{ color: AMBER, borderColor: AMBER, background: 'rgba(245,196,81,.08)' }}>[ 解密 ]</button>
                 </div>
                 {pwErr && <div className="mt-4 font-bold" style={{ color: RED }}>{'> DECRYPT FAILED —— 密钥校验不通过'}</div>}
               </div>
