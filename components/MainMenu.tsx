@@ -6,6 +6,7 @@ import { useSave } from '../core/save';
 import { walkman, sfx } from '../core/audio';
 import { openWalkman } from './Walkman';
 import { isTouch } from '../core/touch';
+import { setShellFullscreen } from '../core/landscape';
 import { count2D, count3D, ALL_2D_ITEMS, ALL_3D_ITEMS, SPECIAL_CG_ID } from '../core/progress';
 import { LEVELS2D } from '../game2d/levels';
 import { LEVELS3D } from '../game3d/levels3d';
@@ -168,6 +169,20 @@ const MainMenu: React.FC<MainMenuProps> = ({
     'root@panda:~# gatekeeper --revoke access_ban --auth TVHEAD_ADMIN',
   ];
   const [hackProgress, setHackProgress] = useState<number | null>(null);
+
+  // 手机：警告 → 禁止进入 → 电视头终端，整段铺满屏幕（去掉手机外壳的留边和描边）
+  const fullStage = (!!systemAnomaly && seq === 'idle') || seq !== 'idle';
+  useEffect(() => { setShellFullscreen(fullStage); }, [fullStage]);
+  useEffect(() => () => setShellFullscreen(false), []);
+  // 矮屏（手机横屏）：电视头放左边、终端放右边，终端自己滚到最新一行
+  const [shortScreen, setShortScreen] = useState(() => typeof window !== 'undefined' && window.innerHeight < 500);
+  useEffect(() => {
+    const on = () => setShortScreen(window.innerHeight < 500);
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  const termRef = React.useRef<HTMLDivElement>(null);
+  useEffect(() => { const el = termRef.current; if (el) el.scrollTop = el.scrollHeight; }, [hackTyped, hackCur, hackProgress]);
 
   // 禁止进入：停留超过 10 秒自动推进
   useEffect(() => {
@@ -499,21 +514,21 @@ const MainMenu: React.FC<MainMenuProps> = ({
       )}
 
       {seq === 'tvhead' && (
-        <div className="fixed inset-0 z-[95] bg-[#02040a] flex flex-col items-center justify-center select-none overflow-hidden px-4 gap-2">
+        <div className={`fixed inset-0 z-[95] bg-[#02040a] flex ${shortScreen ? 'flex-row gap-4 px-6' : 'flex-col gap-2 px-4'} items-center justify-center select-none overflow-hidden`}>
           <Static color="125,180,255" alpha={0.025} />
           <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(ellipse at 50% 35%, rgba(60,110,200,.22) 0%, transparent 55%)' }} />
           {/* 电视头：第二章的体素模型，亮起后轻轻呼吸 */}
           <div className="relative shrink-0" style={{ animation: 'tv-on 0.7s ease-out forwards, tv-breathe 3s ease-in-out 0.7s infinite' }}>
-            <TvHead3D size={240} />
+            <TvHead3D size={shortScreen ? Math.min(200, Math.round(window.innerHeight * 0.6)) : 240} />
           </div>
           {/* 小豆的蓝色终端 */}
-          <div className="relative w-full max-w-xl border border-[#7db4ff]/40 bg-[#040a18]/85"
+          <div className={`relative ${shortScreen ? 'flex-1 min-w-0' : 'w-full'} max-w-xl border border-[#7db4ff]/40 bg-[#040a18]/85 flex flex-col`}
                style={{ boxShadow: '0 0 40px rgba(125,180,255,.18), inset 0 0 30px rgba(125,180,255,.06)' }}>
             <div className="flex items-center gap-2 px-3 py-1.5 border-b border-[#7db4ff]/30 font-mono text-[11px] text-[#7db4ff]/70">
               <span className="w-2 h-2 rounded-full bg-[#7db4ff]/70" />tvhead@panda-gatekeeper<span className="ml-auto">tty1</span>
             </div>
-            <div className="px-4 py-3 font-mono text-[12px] md:text-sm leading-relaxed text-[#9cc6ff] min-h-[14rem]"
-                 style={{ textShadow: '0 0 8px rgba(125,180,255,0.5)' }}>
+            <div ref={termRef} className={`px-4 py-3 font-mono text-[12px] md:text-sm leading-relaxed text-[#9cc6ff] overflow-y-auto ${shortScreen ? '' : 'min-h-[14rem]'}`}
+                 style={{ textShadow: '0 0 8px rgba(125,180,255,0.5)', maxHeight: shortScreen ? 'calc(100vh - 5rem)' : 'calc(100vh - 340px)', scrollbarWidth: 'none' }}>
               {hackTyped.map((line, i) => (
                 <div key={i} className="whitespace-pre-wrap min-h-[1.4em]"
                      style={{ color: line.includes('ACCESS BAN LIFTED') ? '#e6f1ff' : line.startsWith('  ●') ? '#ffb3bb' : line.includes('OK') ? '#b7f5d0' : undefined, fontWeight: line.includes('ACCESS BAN LIFTED') ? 700 : undefined }}>

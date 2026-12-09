@@ -34,11 +34,15 @@ export const mountLandscapeShell = () => {
   // 留边 + 整体缩小：Toy 页面自己的按钮会盖在屏幕四角，游戏画面缩进中间，不铺满
   const PAD_X = 0.075, PAD_Y = 0.11;   // 占横屏宽 / 高的比例
   const DESIGN_H = 440;                // 游戏里按这个高度排版（不够就整体缩小），手机上看起来更从容
+  let full = false;   // 全屏演出：不留边、不描边，铺满整个手机屏幕
   const layout = () => {
     const W = window.innerWidth, H = window.innerHeight;
     const rotated = H > W;
     const LW = Math.max(W, H), LH = Math.min(W, H);           // 横过来看的宽高
-    const px = Math.round(LW * PAD_X), py = Math.round(LH * PAD_Y);
+    const px = full ? 0 : Math.round(LW * PAD_X), py = full ? 0 : Math.round(LH * PAD_Y);
+    f.style.borderRadius = full ? '0' : '14px';
+    f.style.boxShadow = full ? 'none' : '0 0 0 3px #1e3a8a, 6px 6px 0 3px rgba(30,58,138,.35)';
+    document.body.style.backgroundColor = full ? '#000' : '#FEF7CD';
     const aw = LW - px * 2, ah = LH - py * 2;
     const k = Math.min(1, ah / DESIGN_H);
     f.style.width = `${Math.round(aw / k)}px`; f.style.height = `${Math.round(ah / k)}px`;
@@ -46,7 +50,15 @@ export const mountLandscapeShell = () => {
   };
   layout();
   window.addEventListener('resize', layout);
+  // 给 iframe 里的游戏用（同源）：标题页的警告 / 禁止进入 / 电视头终端演出要铺满整个屏幕
+  (window as any).__lsShell = { setFull: (on: boolean) => { if (full === on) return; full = on; layout(); } };
   window.addEventListener('orientationchange', () => setTimeout(layout, 120));
   // 让 iframe 拿到焦点，声音和按键都在里面
   f.addEventListener('load', () => { try { f.contentWindow?.focus(); } catch { /* ignore */ } });
+};
+
+/** 游戏里调用：让手机外壳把游戏画面铺满整个屏幕（去掉留边和描边）/ 恢复。电脑上什么都不做 */
+export const setShellFullscreen = (on: boolean) => {
+  if (!IN_FRAME) return;
+  try { (window.parent as any).__lsShell?.setFull(on); } catch { /* 跨域：忽略 */ }
 };

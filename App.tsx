@@ -254,7 +254,8 @@ const App: React.FC = () => {
   useEffect(() => {
     if (!import.meta.env.DEV) return;
     (window as any).__app = { play: (ch: Ch, idx: number) => { setStory(null); play(ch, idx); }, menu: () => { setStory(null); setScreen({ k: 'menu' }); }, screen: () => screenRef.current,
-      finish2: () => finishChapter(2), advanceLast2: () => advance(2, LEVELS3D.length - 1) };
+      finish2: () => finishChapter(2), advanceLast2: () => advance(2, LEVELS3D.length - 1),
+      anomaly: () => { setStory(null); setAnomaly(true); setAnomalyAcked(false); setScreen({ k: 'menu' }); } };
   }, [play, finishChapter, advance]);
   const screenRef = useRef(screen); screenRef.current = screen;
 
