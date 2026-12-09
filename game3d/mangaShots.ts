@@ -258,6 +258,13 @@ const getRenderer = () => {
   return renderer;
 };
 
+/** 释放离屏渲染器（手机上进档案馆前调用，免得两个 WebGL 同时占着显卡）；下次要用时会自动重建 */
+export const releaseMangaRenderer = () => {
+  if (!renderer) return;
+  try { renderer.dispose(); renderer.forceContextLoss(); } catch { /* ignore */ }
+  renderer = null;
+};
+
 const cache = new Map<string, string>();
 
 const buildScene = (shot: Shot, skin: SkinId) => {

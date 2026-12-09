@@ -22,6 +22,7 @@ import { Vox } from '../game3d/voxel';
 import { getSave } from '../core/save';
 import TouchControls from './TouchControls';
 import { isTouch } from '../core/touch';
+import { releaseMangaRenderer } from '../game3d/mangaShots';
 import { buildCosmos, softSprite } from '../game3d/archiveWorld';
 import { buildArchiveZones, walkable, SPAWN, STATIONS, TRAIL, KIMO_POS, CRACK_POS } from '../game3d/archiveLayout';
 
@@ -129,6 +130,7 @@ const Archive3D: React.FC<Props> = ({ files, pageCipher, collectedPages, sealedC
   const [pw, setPw] = useState('');
   const [pwErr, setPwErr] = useState(false);
   const [readCount, setReadCount] = useState(0);
+  const [glLost, setGlLost] = useState(false);   // 显卡撑不住（WebGL 上下文丢失）
   const [talk, setTalk] = useState<{ lines: TalkLine[]; i: number } | null>(null);
   const talkRef = useRef(talk); talkRef.current = talk;
   const api = useRef<{ trigger: (name: string, kind?: string) => void; unlock: () => void } | null>(null);
@@ -140,11 +142,15 @@ const Archive3D: React.FC<Props> = ({ files, pageCipher, collectedPages, sealedC
   useEffect(() => {
     const mount = mountRef.current!;
     const W = () => mount.clientWidth, H = () => mount.clientHeight;
-    let renderer: THREE.WebGLRenderer;
-    try { renderer = new THREE.WebGLRenderer({ antialias: true }); } catch { return; }
     const st0 = getSave().settings;
-    const zoneOpts = { low: st0.quality === 'low', reduce: st0.reduceMotion };
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, zoneOpts.low ? 1 : st0.quality === 'medium' ? 1.4 : 1.75));
+    // 手机：一律按低画质渲染。默认画质是「精致」，全分辨率 + 抗锯齿 + 全屏泛光在手机上会把 GPU 撑爆（黑屏 / 闪退）
+    const lite = isTouch || st0.quality === 'low';
+    if (isTouch) releaseMangaRenderer();
+    const zoneOpts = { low: lite, reduce: st0.reduceMotion };
+    let renderer: THREE.WebGLRenderer;
+    try { renderer = new THREE.WebGLRenderer({ antialias: !lite, powerPreference: 'high-performance' }); } catch { setGlLost(true); return; }
+    renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); setGlLost(true); });
+    renderer.setPixelRatio(lite ? 1 : Math.min(window.devicePixelRatio, st0.quality === 'medium' ? 1.4 : 1.75));
     renderer.setSize(W(), H());
     renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.shadowMap.enabled = false;
@@ -159,12 +165,14 @@ const Archive3D: React.FC<Props> = ({ files, pageCipher, collectedPages, sealedC
     scene.add(new THREE.HemisphereLight(0x5a6aa8, 0x05060c, 0.55));
     const key = new THREE.DirectionalLight(0xbfd2ff, 0.35); key.position.set(-6, 10, 4); scene.add(key);
 
-    const composer = new EffectComposer(renderer);
-    composer.addPass(new RenderPass(scene, camera));
-    const bloom = new UnrealBloomPass(new THREE.Vector2(W(), H()), 0.6, 0.55, 0.72);
-    bloom.enabled = !zoneOpts.low;   // 低画质：关掉泛光，几何一件不少
-    composer.addPass(bloom);
-    composer.addPass(new OutputPass());
+    // 低画质 / 手机：不走后期（连离屏缓冲都不建），直接渲染；几何一件不少
+    let composer: EffectComposer | null = null;
+    if (!lite) {
+      composer = new EffectComposer(renderer);
+      composer.addPass(new RenderPass(scene, camera));
+      composer.addPass(new UnrealBloomPass(new THREE.Vector2(W(), H()), 0.6, 0.55, 0.72));
+      composer.addPass(new OutputPass());
+    }
 
     // 整个档案馆放在一个根节点里（「变薄」的时候一起压扁）
     const world = new THREE.Group();
@@ -834,13 +842,13 @@ const Archive3D: React.FC<Props> = ({ files, pageCipher, collectedPages, sealedC
       viewShift += ((reading && W() > 700 ? 0.2 : 0) - viewShift) * Math.min(1, dt * 6);
       if (viewShift > 0.002) camera.setViewOffset(W(), H(), W() * viewShift, 0, W(), H()); else camera.clearViewOffset();
 
-      composer.render();
+      if (composer) composer.render(); else renderer.render(scene, camera);
       labels.render(scene, camera);
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
 
-    const onResize = () => { renderer.setSize(W(), H()); composer.setSize(W(), H()); labels.setSize(W(), H()); camera.aspect = W() / H(); camera.updateProjectionMatrix(); };
+    const onResize = () => { renderer.setSize(W(), H()); composer?.setSize(W(), H()); labels.setSize(W(), H()); camera.aspect = W() / H(); camera.updateProjectionMatrix(); };
     window.addEventListener('resize', onResize);
     if (import.meta.env.DEV) (window as any).__arc = { P, stations, devCam, renderer, scene, camera, boxes, colliders, walkable, world, zoneStats: Z.stats, setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; } };
 
@@ -857,7 +865,7 @@ const Archive3D: React.FC<Props> = ({ files, pageCipher, collectedPages, sealedC
         if (Array.isArray(mm)) mm.forEach(x => mats.add(x)); else if (mm) mats.add(mm);
       });
       mats.forEach(m => { for (const v of Object.values(m)) if (v && (v as THREE.Texture).isTexture) (v as THREE.Texture).dispose(); m.dispose(); });
-      composer.dispose(); renderer.dispose();
+      composer?.dispose(); renderer.dispose();
       renderer.domElement.remove();
       if (labelRef.current) labelRef.current.innerHTML = '';
     };
@@ -888,6 +896,13 @@ const Archive3D: React.FC<Props> = ({ files, pageCipher, collectedPages, sealedC
         @keyframes arc-decode { from { filter: blur(3px); opacity: .2; } to { filter: none; opacity: 1; } }
       `}</style>
       <div ref={mountRef} className="absolute inset-0" />
+      {glLost && (
+        <div data-ui className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 text-center px-6" style={{ background: '#03040b', color: G }}>
+          <div className="text-lg font-bold" style={{ color: AMBER }}>{'> RENDER LOST —— 这台设备的显卡撑不住档案馆了'}</div>
+          <div className="text-xs" style={{ color: DIM }}>可以在「设置」里把画质调成「流畅」，关掉其他网页后再进来。</div>
+          <button className="px-4 py-2 border font-bold" style={{ borderColor: G, color: G }} onClick={onExit}>[ 离开档案馆 ]</button>
+        </div>
+      )}
       <div ref={labelRef} className="absolute inset-0 pointer-events-none" style={{ zIndex: 1, isolation: 'isolate' }} />
 
       {/* 进入时的标题 */}
