@@ -5,7 +5,7 @@
 // 播着播着，别墅里到处出状况：锅溢了、闹钟响了、窗被吹开、网线松了、卷纸用完、
 // 阁楼的熊猫掉下窗台、小室想吃橘子……图标会穿过楼板告诉你在哪层。
 // 站起来就去处理，处理完赶回王座；没人在镜头前热度会掉，状况拖久了也会掉。
-// 七点开播，指针走半圈下播，观众峰值决定星星。
+// 进度环走满一圈下播，观众峰值决定星星。
 // 下播以后去阁楼，和小室坐在窗边拍一张合照。
 //
 // 整段没有字：提示是图标，只有「查看」物品时有一两句说明。
@@ -24,6 +24,7 @@ import {
 } from './props';
 import { iconSprite, iconURL, keycap, IconKind } from './icons';
 import { RhythmLane, ensureStyles, CROWN_SVG } from './stream';
+import { CardGame } from './cards';
 import { synthTone, synthNoise, sfx } from '../../core/audio';
 
 const BASE = import.meta.env.BASE_URL + 'interlude/';
@@ -575,7 +576,11 @@ export class Villa {
     const s = this.shitsu.object; s.position.copy(sp.p); s.rotation.y = sp.ry;
     if (sp.clip === 'Sitting_Idle_Loop' && i === 0) s.position.add(V3(0.08, 0, 0));
     this.shitsu.play(sp.clip, { fade: 0 }); this.shitsu.settle();
+    // 坐着的时候怀里抱一只熊猫（裙子坐下会张开，熊猫正好挡在腿上）
+    if (!this.lapPanda) { this.lapPanda = pandaDoll(0.17); this.lapPanda.position.set(0, 0.6, 0.3); this.shitsu.object.add(this.lapPanda); }
+    this.lapPanda.visible = sp.clip === 'Sitting_Idle_Loop';
   }
+  private lapPanda!: THREE.Group;
   private setupCrown() {
     let head: THREE.Object3D | null = null;
     this.dousha.body.traverse(o => { if (!head && o.name === 'Head') head = o; });
@@ -700,11 +705,21 @@ export class Villa {
     this.inters.push(anyGive);
     this.extraTick.push(() => anyGive.pos.copy(this.shitsu.object.position));
 
+    // ---- 二楼走廊矮桌：和小室打牌 ----
+    this.inter(V3(1.6, LY(1), 2.85), 0.9, 'cards', () => !this.carry && !this.seated && !this.cards && this.phase === 'play' || this.phase === 'after' && !this.cards && !this.carry, () => {
+      if (this.shitsuSpot !== 3) { this.puff(this.shitsu.object.position.clone().add(V3(0, 0.8, 0))); this.placeShitsu(3); }
+      this.face(V3(1.6, LY(1), 2.2)); this.goal = null; this.keys.clear();
+      this.cards = new CardGame(this.host, won => {
+        this.cards = null; this.bubble(won ? 'heart' : 'note', 2.5);
+        if (this.streamOn && !this.streamDone) this.hype = Math.min(100, this.hype + (won ? 8 : 3));
+      });
+    });
     // ---- 下播以后：阁楼合照 ----
     this.inter(V3(-2.8, LY(3), 0.45), 0.8, 'camera', () => this.phase === 'after' && !this.carry, () => this.sitDown());
     this.atticHint = iconSprite('camera', '#ffd25a', 0.5); this.atticHint.position.set(-3.5, LY(3) + 1.9, 0); this.atticHint.visible = false; this.scene.add(this.atticHint);
   }
   private extraTick: ((dt: number) => void)[] = [];
+  private cards: CardGame | null = null;
 
   private makeOrange() { const g = new THREE.Group(); const o = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12), toon(0xf08a24)); o.scale.y = 0.85; g.add(o); const lf = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 4), toon(0x4f9a4a)); lf.position.y = 0.045; lf.scale.set(1.6, 0.5, 0.8); g.add(lf); return g; }
   private pickUp(kind: Carry, obj: THREE.Object3D) {
@@ -794,7 +809,7 @@ export class Villa {
     this.viewersEl.textContent = String(Math.round(this.viewers));
     this.hypeBar.style.width = `${this.hype}%`;
     this.hypeBar.style.background = this.hype > 70 ? '#ff6b8b' : this.hype > 40 ? '#ffd25a' : '#8aa0c0';
-    this.clockHand.style.transform = `rotate(${Math.min(1, this.streamT / STREAM_LEN) * 180}deg)`;
+    this.clockHand.style.background = `conic-gradient(#ff6b8b ${Math.min(1, this.streamT / STREAM_LEN) * 360}deg,rgba(255,255,255,.25) 0deg)`; // 这一场直播还剩多久（不对应具体几点）
     if (this.streamT >= STREAM_LEN) this.endStream();
   }
   private onHit(perfect: boolean, combo: number) { this.hype = Math.min(100, this.hype + (perfect ? 4.5 : 2.5) + Math.min(3, combo * 0.1)); if (this.hype >= 100) this.viewers += 3; }
@@ -823,8 +838,7 @@ export class Villa {
       this.puff(this.shitsu.object.position.clone().add(V3(0, 0.8, 0)));
       this.shitsu.object.position.copy(this.seats.s); this.shitsu.object.rotation.y = -Math.PI / 2; this.shitsu.settle();
       this.shitsu.play('Sitting_Idle_Loop', { fade: 0 });
-      // 小室怀里抱着一只熊猫
-      const hug = pandaDoll(0.17); hug.position.copy(this.seats.s).add(V3(-0.3, 0.6, 0.02)); hug.rotation.y = -Math.PI / 2; this.lv[3].add(hug);
+      this.lapPanda.visible = true;
       this.bubble('heart', 3);
       this.phase = 'after'; this.atticHint.visible = true;
       // 楼梯口到窗边，一路亮起小光点（MV 里门缝的金光）
@@ -898,11 +912,11 @@ export class Villa {
     h.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:25;font-family:system-ui,sans-serif';
     this.host.appendChild(h);
     const el = (style: string, html = '') => { const d = document.createElement('div'); d.style.cssText = style; d.innerHTML = html; h.appendChild(d); return d; };
-    // 直播状态：红点 + 眼睛 + 观众数 / 热度条 / 七点到七点半的表
+    // 直播状态：红点 + 眼睛 + 观众数 / 热度条 / 这场直播的进度环
     this.liveEl = el('position:absolute;left:16px;top:14px;display:none;align-items:center;gap:10px');
     this.liveEl.innerHTML = `<div style="display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.45);padding:6px 12px;border-radius:999px;color:#fff;font-weight:800;font-size:18px"><div style="width:12px;height:12px;border-radius:50%;background:#ff4d5e;animation:vpulse 1s infinite"></div><img src="${iconURL('eye', 'none')}" style="width:22px;filter:invert(1)"/><span class="v">7</span></div>`
       + `<div style="display:flex;align-items:center;gap:6px;background:rgba(0,0,0,.35);padding:6px 10px;border-radius:999px"><img src="${iconURL('heart', 'none')}" style="width:20px"/><div style="width:120px;height:10px;border-radius:5px;background:rgba(255,255,255,.2);overflow:hidden"><div class="h" style="height:100%;width:50%;background:#ffd25a;transition:width .2s"></div></div></div>`
-      + `<div style="position:relative;width:40px;height:40px;border-radius:50%;background:#fffaf0;box-shadow:0 0 0 3px rgba(0,0,0,.25)"><div style="position:absolute;left:19px;top:9px;width:3px;height:12px;background:#4a3b33;border-radius:2px;transform-origin:50% 100%;transform:rotate(210deg)"></div><div class="m" style="position:absolute;left:19px;top:4px;width:2px;height:16px;background:#d94a4a;border-radius:2px;transform-origin:50% 100%"></div></div>`;
+      + `<div class="m" style="width:34px;height:34px;border-radius:50%;background:conic-gradient(#ff6b8b 0deg,rgba(255,255,255,.25) 0deg);box-shadow:0 0 0 3px rgba(0,0,0,.25);display:grid;place-items:center"><div style="width:22px;height:22px;border-radius:50%;background:#2a2230"></div></div>`;
     this.viewersEl = this.liveEl.querySelector('.v')!; this.hypeBar = this.liveEl.querySelector('.h')!; this.clockHand = this.liveEl.querySelector('.m')!;
     this.incCol = el('position:absolute;left:16px;top:70px;display:flex;flex-direction:column;gap:8px');
     // 离开
@@ -936,6 +950,7 @@ export class Villa {
   private bindInput() {
     const el = this.renderer.domElement;
     const kd = (e: KeyboardEvent) => {
+      if (this.cards) return;
       this.keys.add(e.code);
       if (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); this.press(); }
       if (e.code === 'Escape') { if (this.seated) this.standUp(); else this.hooks.exit(); }
@@ -1180,7 +1195,7 @@ export class Villa {
 
   dispose() {
     cancelAnimationFrame(this.raf); this.unbind();
-    this.lane?.dispose(); this.hud?.remove();
+    this.lane?.dispose(); this.hud?.remove(); this.cards?.dispose();
     this.scene.traverse(o => { const m = o as THREE.Mesh; m.geometry?.dispose(); });
     this.composer?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove();
   }

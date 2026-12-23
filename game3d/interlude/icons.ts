@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 
 export type IconKind = 'pot' | 'alarm' | 'window' | 'wifi' | 'paper' | 'panda' | 'orange' | 'crown' | 'hand'
-  | 'eye' | 'heart' | 'note' | 'seat' | 'camera' | 'bang' | 'bed' | 'fridge';
+  | 'eye' | 'heart' | 'note' | 'seat' | 'camera' | 'bang' | 'bed' | 'fridge' | 'cards';
 
 const INK = '#4a3b33';
 function draw(c: CanvasRenderingContext2D, kind: IconKind) {
@@ -91,6 +91,11 @@ function draw(c: CanvasRenderingContext2D, kind: IconKind) {
       c.fillStyle = '#a8c6f0'; c.fillRect(20, 66, 88, 22); c.strokeRect(20, 66, 88, 22);
       c.fillStyle = '#fff'; c.fillRect(24, 54, 28, 14); c.strokeRect(24, 54, 28, 14);
       c.lineWidth = 6; c.beginPath(); c.moveTo(64, 46); c.lineTo(64, 20); c.moveTo(52, 30); c.lineTo(64, 18); c.lineTo(76, 30); c.stroke();
+      break;
+    case 'cards':
+      c.save(); c.translate(52, 66); c.rotate(-0.25); c.fillStyle = '#2b3d7a'; c.beginPath(); c.roundRect(-20, -30, 40, 58, 6); c.fill(); c.restore();
+      c.save(); c.translate(76, 62); c.rotate(0.2); c.fillStyle = '#fffaf0'; c.beginPath(); c.roundRect(-20, -30, 40, 58, 6); c.fill(); c.lineWidth = 4; c.stroke();
+      c.fillStyle = '#ff5a7a'; c.beginPath(); c.moveTo(0, 14); c.bezierCurveTo(-16, 2, -10, -12, 0, -4); c.bezierCurveTo(10, -12, 16, 2, 0, 14); c.fill(); c.restore();
       break;
     case 'fridge':
       c.fillStyle = '#eef3f6'; c.beginPath(); c.roundRect(36, 18, 56, 94, 8); c.fill(); c.stroke();

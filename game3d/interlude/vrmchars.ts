@@ -7,7 +7,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { VRM, VRMLoaderPlugin, VRMUtils, VRMExpression, VRMExpressionMorphTargetBind } from '@pixiv/three-vrm';
+import { VRM, VRMLoaderPlugin, VRMUtils, VRMExpression, VRMExpressionMorphTargetBind, VRMSpringBoneCollider, VRMSpringBoneColliderShapeCapsule } from '@pixiv/three-vrm';
 
 const loader = new GLTFLoader();
 loader.register(p => new VRMLoaderPlugin(p));
@@ -310,7 +310,7 @@ const character = (vrm: VRM, extra: VRM[], face?: string): Character => {
   if (face) vrm.expressionManager?.setValue(face, 1);
   const c: Character = {
     vrm, extra,
-    update(dt) { blink(dt); vrm.update(dt); for (const e of extra) e.springBoneManager?.update(dt); },
+    update(dt) { blink(dt); lapUpdaters.get(vrm)?.(); vrm.update(dt); for (const e of extra) e.springBoneManager?.update(dt); },
     settle() {
       vrm.update(0); vrm.scene.updateMatrixWorld(true);
       vrm.springBoneManager?.reset(); for (const e of extra) e.springBoneManager?.reset();
@@ -321,8 +321,47 @@ const character = (vrm: VRM, extra: VRM[], face?: string): Character => {
   return c;
 };
 
+/** 见 buildShitsu：裙子前片的权重从胯骨 / 腰转到左右前片摆动骨骼 */
+function reweightSkirtFront(m: THREE.SkinnedMesh) {
+  const bones = m.skeleton.bones, idx = (n: string) => bones.findIndex(b => b.name === n);
+  const L = idx('J_Sec_L_SkirtFront_01'), R = idx('J_Sec_R_SkirtFront_01'), H = idx('J_Bip_C_Hips'), Sp = idx('J_Bip_C_Spine');
+  if (L < 0 || R < 0) return;
+  const g = m.geometry, P = g.attributes.position, SI = g.attributes.skinIndex as THREE.BufferAttribute, SW = g.attributes.skinWeight as THREE.BufferAttribute;
+  const mats = Array.isArray(m.material) ? m.material : [m.material];
+  const verts = new Set<number>();
+  for (const gr of g.groups) {
+    const mat = mats[gr.materialIndex ?? 0]; if (!mat || !mat.visible || !/Bottoms/.test(mat.name)) continue;
+    for (let i = gr.start; i < gr.start + gr.count; i++) verts.add(g.index ? g.index.getX(i) : i);
+  }
+  for (const v of verts) {
+    const x = P.getX(v), y = P.getY(v), z = P.getZ(v);
+    if (z < 0.0) continue;
+    const t = THREE.MathUtils.smoothstep(0.87 - y, 0.0, 0.07) * THREE.MathUtils.smoothstep(z, -0.01, 0.03) * THREE.MathUtils.smoothstep(0.2 - Math.abs(x), 0, 0.06);
+    if (t <= 0) continue;
+    const inf: [number, number][] = [];
+    for (let k = 0; k < 4; k++) inf.push([SI.getComponent(v, k), SW.getComponent(v, k)]);
+    let moved = 0;
+    for (const e of inf) if (e[0] === H || e[0] === Sp) { const d = e[1] * t; e[1] -= d; moved += d; }
+    if (moved <= 0) continue;
+    const fL = THREE.MathUtils.clamp(0.5 + x / 0.08, 0, 1);
+    const add = (b: number, w: number) => {
+      const e = inf.find(q => q[0] === b && q[1] > 0) ?? inf.find(q => q[1] <= 1e-4) ?? inf.reduce((a, q) => (q[1] < a[1] ? q : a));
+      if (e[0] !== b) { moved += e[1] * 0; e[0] = b; e[1] = 0; }
+      e[1] += w;
+    };
+    add(L, moved * fL); add(R, moved * (1 - fL));
+    const sum = inf.reduce((a, q) => a + q[1], 0) || 1;
+    inf.forEach((q, k) => { SI.setComponent(v, k, q[0]); SW.setComponent(v, k, q[1] / sum); });
+  }
+  SI.needsUpdate = SW.needsUpdate = true;
+}
+
 // ---------- 小室 ----------
 const HAIR = (n: string) => n.includes('_HAIR');
+const THIGH_R = 0.082;
+/** 每帧要更新的膝盖胶囊（buildShitsu 注册，character().update 里调用） */
+const lapUpdaters = new Map<VRM, () => void>();
+export const updateLap = (vrm: VRM) => lapUpdaters.get(vrm)?.();
 export interface ShitsuFiles { base: string; hair: string; skirt: string; legs: string; }
 const SAMPLE_FILES: ShitsuFiles = { base: 'AvatarSample_A.vrm', hair: 'AvatarSample_J.vrm', skirt: 'AvatarSample_Y.vrm', legs: 'AvatarSample_S.vrm' };
 export async function buildShitsu(base: string, files: ShitsuFiles = SAMPLE_FILES): Promise<Character> {
@@ -360,6 +399,11 @@ export async function buildShitsu(base: string, files: ShitsuFiles = SAMPLE_FILE
   recolor(body, n => n.includes('Body_00_SKIN'), 'ssBlouse', (r, g, b, a, u, v) => {
     const l = lum(r, g, b);
     const torso = u > 0.236 && u < 0.764 && v < 0.455, shoulder = (u < 0.236 || u > 0.764) && v < 0.09;
+    // 胯部原来是黑丝裤袜的上沿：改成藏青色的安全短裤（坐下时裙子里看到的是短裤）
+    if (u > 0.236 && u < 0.764 && v >= 0.455 && v < 0.6 && a > 0 && lum(r, g, b) < 0.45) {
+      const k = 0.75 + lum(r, g, b) * 0.6;
+      return [38 * k, 48 * k, 86 * k];
+    }
     if (!(torso || shoulder) || a === 0) return [r, g, b];
     const neck = 0.122 + 0.3 * (u - 0.5) ** 2;           // 圆领线
     const chest = torso && u > 0.34 && u < 0.66 && v > neck; // 原来露出来的胸口也盖上
@@ -385,6 +429,35 @@ export async function buildShitsu(base: string, files: ShitsuFiles = SAMPLE_FILE
     const k = 1 - 0.13 * t;
     p.x *= k; p.z = 0.004 + (p.z - 0.004) * k;
   });
+  // 裙子前片中间原本主要绑在胯骨上（不会动），坐下时会垂在两腿之间露出来；
+  // 把前片下半部分的权重逐渐转给左右前片的摆动骨骼，让整片跟着被大腿顶起来
+  for (const m of skirt) reweightSkirtFront(m);
+  // 大腿碰撞胶囊：坐下、抬腿时裙摆盖在大腿上面，不会被腿穿过去
+  const thigh: VRMSpringBoneCollider[] = [];
+  for (const side of ['L', 'R']) {
+    const up = body.scene.getObjectByName(`J_Bip_${side}_UpperLeg`), low = body.scene.getObjectByName(`J_Bip_${side}_LowerLeg`);
+    if (!up || !low) continue;
+    const shape = new VRMSpringBoneColliderShapeCapsule({ offset: new THREE.Vector3(0, -0.02, 0), tail: low.position.clone().multiplyScalar(0.9), radius: THIGH_R });
+    const col = new VRMSpringBoneCollider(shape); up.add(col); thigh.push(col);
+  }
+  // 两条大腿中段之间再连一根胶囊（每帧更新两端）：坐下时裙子前片整片铺在腿上，中间不会垂下去
+  const lu = body.scene.getObjectByName('J_Bip_L_UpperLeg'), ru = body.scene.getObjectByName('J_Bip_R_UpperLeg');
+  const lk = body.scene.getObjectByName('J_Bip_L_LowerLeg'), rk = body.scene.getObjectByName('J_Bip_R_LowerLeg');
+  if (lu && ru && lk && rk) {
+    const lap = new VRMSpringBoneColliderShapeCapsule({ offset: lk.position.clone().multiplyScalar(0.4), tail: new THREE.Vector3(), radius: 0.0001 });
+    const col = new VRMSpringBoneCollider(lap); lu.add(col); thigh.push(col);
+    const a1 = new THREE.Vector3(), a2 = new THREE.Vector3(), hp = new THREE.Vector3(), kp = new THREE.Vector3();
+    const hip = body.scene.getObjectByName('J_Bip_C_Hips')!;
+    lapUpdaters.set(body, () => {
+      // 右腿中段换算到左大腿的局部坐标
+      rk.getWorldPosition(a1); ru.getWorldPosition(a2); a2.lerp(a1, 0.4); lu.worldToLocal(a2); lap.tail.copy(a2);
+      // 只在坐着（膝盖抬到快和胯一样高）时起作用，走路时不顶裙子
+      hip.getWorldPosition(hp); lk.getWorldPosition(kp);
+      lap.radius = kp.y > hp.y - 0.2 ? 0.085 : 0.0001;
+    });
+  }
+  const thighGroup = { colliders: thigh, name: 'ssThigh' };
+  for (const j of skirtSrc.springBoneManager?.joints ?? []) if (/Skirt/.test(j.bone.name)) j.colliderGroups = [...j.colliderGroups, thighGroup];
   relaxPose(body, 1.15); // 裙摆比较蓬，手臂稍微张开一点，手不插进裙子
   // 表情：小室温柔一点，微笑、眼神放松但不耷拉
   defineFace(body, 'ssDefault', FACE_OVERRIDE ?? { Fcl_MTH_Fun: 0.4, Fcl_EYE_Surprised: 0.15, Fcl_BRW_Joy: 0.45 });

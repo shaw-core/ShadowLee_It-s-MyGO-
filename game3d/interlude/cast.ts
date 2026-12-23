@@ -11,7 +11,7 @@ import {
   VRM, VRMSpringBoneManager, VRMSpringBoneJoint, VRMSpringBoneCollider, VRMSpringBoneColliderShapeSphere,
 } from '@pixiv/three-vrm';
 import { Retargeter, UE_TO_DOUSHA } from './retarget';
-import { buildShitsu, makeBlinker } from './vrmchars';
+import { buildShitsu, makeBlinker, updateLap } from './vrmchars';
 
 const BASE = import.meta.env.BASE_URL + 'interlude/';
 const gltf = new GLTFLoader();
@@ -225,11 +225,13 @@ export async function loadShitsu(): Promise<Actor> {
   vrm.humanoid.resetRawPose();
   toonifyTree(vrm.scene);
   const actor = new Actor(vrm.scene, lib, UE_TO_VROID);
+  (actor as any).char = c;
   const blink = makeBlinker(vrm);
   actor.extraUpdate.push(dt => {
     blink(dt);
     vrm.expressionManager?.update();
     vrm.springBoneManager?.update(dt);
+    updateLap(vrm);
     for (const e of c.extra) e.springBoneManager?.update(dt);
   });
   actor.play('Idle_Loop', { fade: 0 });
