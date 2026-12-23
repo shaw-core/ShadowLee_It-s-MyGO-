@@ -16,7 +16,7 @@ export type WeaponId = 'star' | 'laser' | 'wave';
 export const WEAPONS: Record<WeaponId, { name: string; icon: IconKind; text: string; evo: string; evoRelic: string; evoText: string; tag: Tag }> = {
   star: { name: '星星', icon: 'star', tag: '星星', text: '往前散射蓝色星星。升级多一列、射得更快。', evo: '流星群', evoRelic: 'chaser', evoText: '星星打中敌人后裂成三颗追踪星。' },
   laser: { name: '激光', icon: 'bolt', tag: '激光', text: '一直往前照的光束，穿透一路上所有敌人。升级更粗更痛。', evo: '七色棱镜', evoRelic: 'prism', evoText: '光束分成三道扇形。' },
-  wave: { name: '音波', icon: 'mic', tag: '音波', text: '往前推出一道道音波，碰到弹幕就把它震碎。射程短，伤害高。', evo: '全场开麦', evoRelic: 'goldmic', evoText: '每 3 秒一次全屏音波，震碎所有弹幕。' },
+  wave: { name: '音波', icon: 'mic', tag: '音波', text: '往前推出一道道扇形音波，一道能打中一排敌人。射程短，伤害高。', evo: '全场开麦', evoRelic: 'goldmic', evoText: '每 3 秒一次全屏音波，震碎所有弹幕。' },
 };
 
 export interface ItemDef { id: string; name: string; icon: IconKind; text: string; tags: Tag[]; kind: 'item' | 'relic'; rarity: 1 | 2 | 3; max?: number; weapon?: WeaponId; }

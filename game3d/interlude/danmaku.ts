@@ -652,7 +652,7 @@ export class StreamRun {
     if (burn) this.bullets = this.bullets.filter(b => !(b.ghost <= 0 && this.onLine(x, y, a, w, b.x, b.y, (b.r || b.h / 2) + 2)));
   }
   /** 三把主武器共用的单体 DPS 曲线（伤害倍率 1、攻速 1 时每秒伤害）：1 级 9 → 5 级 22，双声道每层 +25%。
-   *  各自的特点只体现在「怎么打」：星星有散射副弹，激光穿透一条线，音波近身扇形 + 震碎弹幕 */
+   *  各自的特点只体现在「怎么打」：星星有散射副弹，激光穿透一条线，音波近身扇形、一道打中一排（只有进化后的全场开麦能震碎弹幕） */
   private weaponDps() { return (9 + 3.25 * (this.wlv - 1)) * (1 + 0.25 * this.multi); }
   private fireMain(dt: number) {
     const focus = this.focus, rate = this.fireRate(), m = this.dmgMul('main'), dps = this.weaponDps();
@@ -677,7 +677,7 @@ export class StreamRun {
         if (tickNow) this.laserHit(this.px, this.py - 10, a, w, m * dps * 0.08 * 0.95, this.wlv >= 4);
       }
     } else {
-      // 音波：往前推的弧，碰到弹幕震碎，伤害高、射程短
+      // 音波：往前推的弧，一道能打中弧上所有敌人，伤害高、射程短（普通音波不碎弹幕）
       this.waveT = Math.max(this.waveT - dt * rate, -0.32);
       if (this.waveT <= 0) {
         this.waveT += 0.32;
@@ -695,7 +695,8 @@ export class StreamRun {
       const inArc = (x: number, y: number, pad: number) => { const dx = x - w.x, dy = y - w.y, d = Math.hypot(dx, dy); if (Math.abs(d - w.r) > 22 + pad) return false; if (w.full) return true; let da = Math.atan2(dy, dx) - FWD; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) < w.arc / 2; };
       for (const f of this.foes) if (!w.hit.has(f) && inArc(f.x, f.y, f.r)) { w.hit.add(f); f.hp -= m * hitDmg * (w.full ? 0.6 : 0.85 - w.t / w.life * 0.3); f.hitT = 0.12; }
       const b = this.boss; if (b && !b.entering && !w.hit.has(b) && inArc(b.x, b.y, this.bossR())) { w.hit.add(b); this.damageBoss(m * hitDmg * (w.full ? 0.6 : 1)); }
-      this.bullets = this.bullets.filter(x => !(x.ghost <= 0 && inArc(x.x, x.y, 6)));
+      // 只有进化后的全屏音波（全场开麦，每 3 秒一次）震碎弹幕；普通音波挡弹太超模
+      if (w.full) this.bullets = this.bullets.filter(x => !(x.ghost <= 0 && inArc(x.x, x.y, 6)));
     }
     this.waves = this.waves.filter(w => w.t < w.life);
   }
