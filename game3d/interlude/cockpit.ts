@@ -3,7 +3,7 @@
 //   马桶 = 船头操控台（盖子上放着笔记本，旁边是麦克风），粉色电竞椅 = 驾驶座，豆沙本人坐在上面。
 //   平时是第三人称的斜俯视（双摇杆射击），按 V 切到第一人称，从豆沙的眼睛看出去：
 //   前面就是马桶盖 + 笔记本 + 麦克风，四周是驾驶舱骨架，弹幕从舷窗外面飞过来。
-// 弹幕的逻辑还在 danmaku.ts 的平面上算（960×600），这里只负责把它画成 3D。
+// 弹幕的逻辑还在 danmaku.ts 的平面上算（1100×900），这里只负责把它画成 3D。
 // ============================================================
 import * as THREE from 'three';
 import { toon, box, canvasTex, makeCrown } from './props';
@@ -15,7 +15,7 @@ import type { StreamRun } from './danmaku';
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const mesh = (g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); return o; };
 /** 弹幕平面 → 3D：40 像素 = 1 米，画面中心在原点，平面往上（y 变小）= 往前（-z） */
-export const U = 40, PW = 960, PH = 600;
+export const U = 40, PW = 1100, PH = 900;
 const wx = (x: number) => (x - PW / 2) / U, wz = (y: number) => (y - PH / 2) / U;
 const SHIP_S = 0.85;            // 船（含豆沙）整体缩放
 
@@ -41,7 +41,7 @@ export class DoushaShip {
   private leds: THREE.Mesh[] = []; private flames: THREE.Mesh[] = [];
   private kimo!: THREE.Group; private kimoArms: THREE.Object3D[] = []; private kimoBrows!: THREE.Object3D; private kimoMats: THREE.Material[] = [];
   private fanBoss!: THREE.Group; private fanBossHead!: THREE.Group; private fanBossCrown!: THREE.Object3D; private fanPlate!: THREE.Sprite; private plateKey = '';
-  private eBeams!: Pool<THREE.Group>; private plates = new Map<string, THREE.Texture>();
+  private eBeams!: Pool<THREE.Group>; private wavesP!: Pool<THREE.Mesh>; private dronesP!: Pool<THREE.Sprite>; private plates = new Map<string, THREE.Texture>();
   private planets: THREE.Object3D[] = [];
   private shake = 0; private t = 0; private layer = 0; private roll = 0; private lastX = PW / 2;
   // 弹幕的 3D 外观
@@ -76,6 +76,9 @@ export class DoushaShip {
       const hp = new THREE.Mesh(new THREE.BoxGeometry(1, 0.07, 0.07), new THREE.MeshBasicMaterial({ color: 0xff5a7a, toneMapped: false })); hp.name = 'hp'; hp.position.set(0, 0.62, 0.3); g.add(hp);
       return g;
     });
+    // 豆沙的音波（一段弧）、猫爪僚机
+    this.wavesP = new Pool(root, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 48, 1, 0, Math.PI * 2), new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, toneMapped: false, side: THREE.DoubleSide, depthWrite: false })); m.rotation.x = -Math.PI / 2; return m; });
+    this.dronesP = new Pool(root, () => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: iconTex('cat', 'none'), transparent: true, toneMapped: false })); sp.scale.setScalar(0.8); return sp; });
     // 敌人的激光：预警线 + 光柱
     const eGeo = new THREE.BoxGeometry(1, 1, 1); eGeo.translate(0.5, 0, 0);
     this.eBeams = new Pool(root, () => { const g = new THREE.Group(); const o = new THREE.Mesh(eGeo, new THREE.MeshBasicMaterial({ color: 0xff4f86, transparent: true, toneMapped: false, depthWrite: false })); o.name = 'o'; const i = new THREE.Mesh(eGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, toneMapped: false, depthWrite: false })); i.name = 'i'; g.add(o, i); return g; });
@@ -87,9 +90,9 @@ export class DoushaShip {
     this.picks = new Pool(root, () => new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, toneMapped: false })));
     this.puffs = new Pool(root, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, side: THREE.DoubleSide, depthWrite: false })); m.rotation.x = -Math.PI / 2; return m; });
     // 场地：淡淡的网格平面（直播画面的边框）
-    this.grid = mesh(new THREE.PlaneGeometry(PW / U, PH / U), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false, map: canvasTex(960, 600, c => {
-      c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = 2; for (let x = 0; x <= 960; x += 40) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 600); c.stroke(); } for (let y = 0; y <= 600; y += 40) { c.beginPath(); c.moveTo(0, y); c.lineTo(960, y); c.stroke(); }
-      c.strokeStyle = 'rgba(255,170,210,.8)'; c.lineWidth = 6; c.setLineDash([30, 20]); c.strokeRect(4, 4, 952, 592);
+    this.grid = mesh(new THREE.PlaneGeometry(PW / U, PH / U), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false, map: canvasTex(1100, 900, c => {
+      c.strokeStyle = 'rgba(255,255,255,.1)'; c.lineWidth = 2; for (let x = 0; x <= 1100; x += 50) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 900); c.stroke(); } for (let y = 0; y <= 900; y += 50) { c.beginPath(); c.moveTo(0, y); c.lineTo(1100, y); c.stroke(); }
+      c.strokeStyle = 'rgba(255,170,210,.8)'; c.lineWidth = 6; c.setLineDash([30, 20]); c.strokeRect(4, 4, 1092, 892);
     }) }), 0, -0.6, 0);
     this.grid.rotation.x = -Math.PI / 2; this.scene.add(this.grid);
     this.hitDot = mesh(new THREE.SphereGeometry(0.12, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, depthTest: false })); this.hitDot.renderOrder = 30; this.scene.add(this.hitDot);
@@ -314,6 +317,19 @@ export class DoushaShip {
       const hp = g.getObjectByName('hp')!; hp.scale.x = Math.max(0.01, f.hp / f.max); hp.position.x = -(1 - hp.scale.x) / 2;
     }
     this.foes.end();
+    // 音波：按当前半径和张角重建一段环
+    this.wavesP.begin();
+    for (const w of r.waves) {
+      const m = this.wavesP.next(); const R = w.r / U;
+      const key = `${Math.round(w.arc * 100)}`;
+      if (m.userData.key !== key) { m.geometry.dispose(); m.geometry = new THREE.RingGeometry(0.86, 1, 48, 1, Math.PI / 2 - w.arc / 2, w.arc); m.userData.key = key; }
+      m.scale.set(R, R, R); m.position.set(wx(w.x), 0.15, wz(w.y));
+      const mm = m.material as THREE.MeshBasicMaterial; mm.opacity = Math.max(0, 1 - w.t / w.life) * (w.full ? 0.6 : 0.9); mm.color.set(w.full ? 0xffd25a : 0x9fe8ff);
+    }
+    this.wavesP.end();
+    this.dronesP.begin();
+    for (const d of r.drones) { const sp = this.dronesP.next(); sp.position.set(wx(d.x), 0.5, wz(d.y)); }
+    this.dronesP.end();
     // 敌人的激光
     this.eBeams.begin();
     for (const e of r.eBeams) {
@@ -380,7 +396,7 @@ export class DoushaShip {
   private attract(dt: number) {
     this.ship.position.set(0, Math.sin(this.t * 1.5) * 0.15, 2.5); this.ship.rotation.set(0, 0, Math.sin(this.t * 0.7) * 0.08);
     this.kimo.visible = false; this.fanBoss.visible = false;
-    for (const p of [this.bullets, this.bars, this.foes, this.shots, this.beams, this.picks, this.puffs, this.eBeams]) { p.begin(); p.end(); }
+    for (const p of [this.bullets, this.bars, this.foes, this.shots, this.beams, this.picks, this.puffs, this.eBeams, this.wavesP, this.dronesP]) { p.begin(); p.end(); }
     this.hitDot.visible = false; this.shieldBall.visible = false; this.model.visible = true;
     const a = this.t * 0.25;
     this.camera.position.set(Math.sin(a) * 5.5, 2.6, 2.5 + Math.cos(a) * 5.5);
@@ -395,7 +411,7 @@ export class DoushaShip {
     this.cockpitOnly.visible = this.fpK > 0.5; this.seat.visible = this.fpK < 0.5;
     const s = this.ship.position;
     // 第三人称：斜俯视，镜头轻轻跟着船
-    const tp = V3(s.x * 0.4, 12.5, 9.5 + s.z * 0.3), tl = V3(s.x * 0.45, 0, -1.0 + s.z * 0.35);
+    const tp = V3(s.x * 0.35, 17.5, 13.5 + s.z * 0.45), tl = V3(s.x * 0.4, 0, -2.5 + s.z * 0.5);
     // 第一人称：豆沙的眼睛（坐着的头大概 1.15 米高），往前看
     const eye = this.ship.localToWorld(V3(0, 1.22 * SHIP_S, 0.72 * SHIP_S));
     const fl = eye.clone().add(V3(0, -0.9, -6));
