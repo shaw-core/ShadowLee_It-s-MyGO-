@@ -202,7 +202,8 @@ export class CarveGame {
       h.obj.userData.tq = new THREE.Quaternion().setFromEuler(new THREE.Euler(1.0, 0, -off * 0.08));
     });
     // 天平
-    this.beam.userData.tilt = THREE.MathUtils.clamp(this.scale, -5, 5) * 0.09;
+    // 砝码放在被压的一边（豆沙领先 → 小室那头，-z），那头要往下沉：绕 x 轴转负角
+    this.beam.userData.tilt = -THREE.MathUtils.clamp(this.scale, -5, 5) * 0.09;
     const n2 = Math.min(10, Math.abs(this.scale));
     this.weights.forEach((w, i) => { w.visible = i < n2; w.position.set(0, -0.038 + Math.floor(i / 3) * 0.013, (this.scale > 0 ? -0.105 : 0.105) + (i % 3 - 1) * 0.014); });
     // 竹子
