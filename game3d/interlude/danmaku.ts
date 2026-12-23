@@ -76,7 +76,7 @@ export class StreamRun {
   px = W / 2; py = H - 90;
   hp = 3; maxHp = 3; shield = 0; private bombs = 2; inv = 0;
   weapon: WeaponId = 'star'; wlv = 1; evolved = false;
-  private fireT = 0; private waveT = 0; private fullWaveT = 3;
+  private fireT = 0; private waveT = 0; private fullWaveT = 3; waveGuard = 3;
   private skills: (SkillId | null)[] = [null, null]; private skillCd = [0, 0]; private cdMul = 1;
   shieldT = 0; slowT = 0; catT = 0; beamT = 0; private goldT = 0;
   warpCd = 0; warpMax = 8; private warpCharges = 1; private warpStock = 1; private warpDur = 2.6;
@@ -652,7 +652,7 @@ export class StreamRun {
     if (burn) this.bullets = this.bullets.filter(b => !(b.ghost <= 0 && this.onLine(x, y, a, w, b.x, b.y, (b.r || b.h / 2) + 2)));
   }
   /** 三把主武器共用的单体 DPS 曲线（伤害倍率 1、攻速 1 时每秒伤害）：1 级 9 → 5 级 22，双声道每层 +25%。
-   *  各自的特点只体现在「怎么打」：星星有散射副弹，激光穿透一条线，音波近身扇形、一道打中一排（只有进化后的全场开麦能震碎弹幕） */
+   *  各自的特点只体现在「怎么打」：星星有散射副弹，激光穿透一条线，音波近身扇形、一道打中一排、有限量的护音能震碎小弹 */
   private weaponDps() { return (9 + 3.25 * (this.wlv - 1)) * (1 + 0.25 * this.multi); }
   private fireMain(dt: number) {
     const focus = this.focus, rate = this.fireRate(), m = this.dmgMul('main'), dps = this.weaponDps();
@@ -677,26 +677,35 @@ export class StreamRun {
         if (tickNow) this.laserHit(this.px, this.py - 10, a, w, m * dps * 0.08 * 0.95, this.wlv >= 4);
       }
     } else {
-      // 音波：往前推的弧，一道能打中弧上所有敌人，伤害高、射程短（普通音波不碎弹幕）
+      // 音波：往前推的弧，一道能打中弧上所有敌人，伤害高、射程短，护音储量够时能震碎小弹
       this.waveT = Math.max(this.waveT - dt * rate, -0.32);
       if (this.waveT <= 0) {
         this.waveT += 0.32;
-        this.waves.push({ x: this.px, y: this.py - 10, r: 20, t: 0, life: 0.55 + this.wlv * 0.06, arc: 0.9 + this.multi * 0.3 + (focus ? -0.3 : 0), full: false, hit: new Set() });
+        this.waves.push({ x: this.px, y: this.py - 10, r: 20, t: 0, life: 0.75 + this.wlv * 0.05, arc: 0.9 + this.multi * 0.3 + (focus ? -0.3 : 0), full: false, hit: new Set() });
         synthTone(240 + this.wlv * 20, 0.06, 'sine', 0.02);
       }
       if (this.evolved) { this.fullWaveT -= dt; if (this.fullWaveT <= 0) { this.fullWaveT = 3; this.waves.push({ x: this.px, y: this.py, r: 20, t: 0, life: 1.0, arc: Math.PI * 2, full: true, hit: new Set() }); synthNoise(0.3, 0.05, 600, 0.6); } }
     }
   }
   private updateWaves(dt: number) {
+    const gmax = 3 + Math.floor(this.wlv / 2) + this.multi;
+    this.waveGuard = Math.min(gmax, this.waveGuard + dt * 1.0);
     // 一道音波（0.32 秒一发）的伤害：单体比另外两把高 15%（要贴近才打得到）；杂兵随距离稍微衰减
     const m = this.dmgMul('main'), hitDmg = this.weaponDps() * 0.32 * 1.15;
     for (const w of this.waves) {
-      w.t += dt; w.r += (w.full ? 900 : 520) * dt;
+      w.t += dt; w.r += (w.full ? 900 : 620) * dt;   // 射程：1 级约 520px，5 级约 640px（站在下半屏也够得着上半屏的敌人）
       const inArc = (x: number, y: number, pad: number) => { const dx = x - w.x, dy = y - w.y, d = Math.hypot(dx, dy); if (Math.abs(d - w.r) > 22 + pad) return false; if (w.full) return true; let da = Math.atan2(dy, dx) - FWD; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) < w.arc / 2; };
       for (const f of this.foes) if (!w.hit.has(f) && inArc(f.x, f.y, f.r)) { w.hit.add(f); f.hp -= m * hitDmg * (w.full ? 0.6 : 0.85 - w.t / w.life * 0.3); f.hitT = 0.12; }
       const b = this.boss; if (b && !b.entering && !w.hit.has(b) && inArc(b.x, b.y, this.bossR())) { w.hit.add(b); this.damageBoss(m * hitDmg * (w.full ? 0.6 : 1)); }
       // 只有进化后的全屏音波（全场开麦，每 3 秒一次）震碎弹幕；普通音波挡弹太超模
+      // 挡弹：音波有一个「护音」储量（3~5 颗，每秒回 1 颗），每震碎一颗普通小弹（圆弹、问号弹、星星弹）用掉 1 颗；
+      // 长条弹和大弹震不碎。零星的瞄准弹能挡，密集弹幕一下就把储量打空，还是得躲。
+      // 进化后的全屏音波（全场开麦）不限量、什么都碎
       if (w.full) this.bullets = this.bullets.filter(x => !(x.ghost <= 0 && inArc(x.x, x.y, 6)));
+      else if (this.waveGuard >= 1) this.bullets = this.bullets.filter(x => {
+        if (this.waveGuard < 1 || x.ghost > 0 || x.kind === 'bar' || x.kind === 'big' || !inArc(x.x, x.y, 6)) return true;
+        this.waveGuard--; this.puffs.push({ x: x.x, y: x.y, t: 0.35, color: '#9fe8ff', r: 14 }); return false;
+      });
     }
     this.waves = this.waves.filter(w => w.t < w.life);
   }
