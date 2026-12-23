@@ -7,7 +7,7 @@
 // ============================================================
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Home, Box, Square, X, ExternalLink, Play, Power } from 'lucide-react';
+import { Home, Box, Square, X, ExternalLink, Play, Power, Images } from 'lucide-react';
 import { PROPS } from '../game2d/props';
 import { getSprites } from '../game2d/sprites';
 import { portrait } from '../game2d/portraits';
@@ -17,6 +17,7 @@ import { SPECIAL_CG_URL } from '../constants';
 import { sfx } from '../core/audio';
 import { score } from '../core/score';
 import FanBoard from './FanBoard';
+import { MemoryWall, Memory } from './Interlude';
 
 // ---------------- 真结局的原文（不改） ----------------
 export const ENDING_LINES = {
@@ -80,7 +81,7 @@ const useCgImage = () => {
 const VW = 640, VH = 360, FLOOR = 300;
 const DESK = { x: 384, monitorX: 424, monitorY: 187 };
 
-const Room2D: React.FC<{ onComputer: () => void; onPhoto: () => void }> = ({ onComputer, onPhoto }) => {
+const Room2D: React.FC<{ onComputer: () => void; onPhoto: () => void; onMemories: () => void }> = ({ onComputer, onPhoto, onMemories }) => {
   const onComputerRef = useRef(onComputer); onComputerRef.current = onComputer;
   const ref = useRef<HTMLCanvasElement>(null);
   const cg = useCgImage();
@@ -180,6 +181,7 @@ const Room2D: React.FC<{ onComputer: () => void; onPhoto: () => void }> = ({ onC
     }
     const cgF = PHOTOS_2D.find(p => p.cg)!;
     if (x > cgF.x && x < cgF.x + cgF.w && y > cgF.y && y < cgF.y + cgF.h) { onPhoto(); return; }
+    if (PHOTOS_2D.some(p => !p.cg && x > p.x && x < p.x + p.w && y > p.y && y < p.y + p.h)) { onMemories(); return; }
     if (y > FLOOR - 60) goal.current = { x };
   };
 
@@ -647,27 +649,31 @@ const TrueEnding: React.FC<Props> = ({ cleared2, skin, onExit }) => {
   const [view, setView] = useState<'room' | 'pc'>('room');
   const [page, setPage] = useState<'dousha' | 'novus' | null>(null);
   const [cg, setCg] = useState(false);
+  const [memory, setMemory] = useState<'wall' | number | null>(null);
+  const openMemories = useCallback(() => { sfx('page'); setMemory('wall'); }, []);
   const openPc = useCallback(() => { sfx('confirm'); setView('pc'); }, []);
   const openPhoto = useCallback(() => { sfx('page'); setCg(true); }, []);
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (e.code !== 'Escape') return;
+      if (memory !== null) { if (memory === 'wall') setMemory(null); return; }
       if (cg) setCg(false); else if (page) setPage(null); else if (view === 'pc') setView('room');
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, [cg, page, view]);
+  }, [cg, page, view, memory]);
 
   return (
     <div className="fixed inset-0 z-50 bg-[#1b1c2a] overflow-hidden select-none">
-      {mode === '2d' ? <Room2D onComputer={openPc} onPhoto={openPhoto} /> : <Room3D skin={skin} onComputer={openPc} onPhoto={openPhoto} />}
+      {memory === null || memory === 'wall' ? (mode === '2d' ? <Room2D onComputer={openPc} onPhoto={openPhoto} onMemories={() => (cleared2 ? openMemories() : sfx('click'))} /> : <Room3D skin={skin} onComputer={openPc} onPhoto={openPhoto} />) : null}
 
       {/* 顶栏：返回 + 2D/3D 切换 */}
       {view === 'room' && (
         <div className="absolute top-3 inset-x-3 flex items-center gap-2 z-10">
           <button className="btn px-3 py-1.5 text-sm" onClick={() => { sfx('back'); onExit(); }}><Home size={15} />回到标题</button>
           <span className="hidden md:inline text-xs font-bold text-white/80 ml-2 px-2 py-0.5 bg-black/30 rounded">她们的房间 · 走到桌前，点一下电脑</span>
+          {cleared2 && <button className="btn px-3 py-1.5 text-sm" onClick={openMemories}><Images size={15} />墙上的照片</button>}
           <div className="ml-auto flex items-center bg-white border-[3px] border-ink" style={{ boxShadow: '3px 3px 0 0 #1e3a8a' }}>
             <button className={`px-3 py-1 text-sm font-bold flex items-center gap-1 ${mode === '2d' ? 'bg-ink text-white' : 'text-ink'}`} onClick={() => { setMode('2d'); sfx('click'); }}><Square size={13} />2D</button>
             <button disabled={!cleared2} title={cleared2 ? '' : '通关第二章后可以切换到 3D'}
@@ -683,6 +689,9 @@ const TrueEnding: React.FC<Props> = ({ cleared2, skin, onExit }) => {
           {page && <EndingPage who={page} onClose={() => { sfx('back'); setPage(null); }} />}
         </Desktop>
       )}
+
+      {memory === 'wall' && <MemoryWall onPick={i => setMemory(i)} onClose={() => { sfx('back'); setMemory(null); }} />}
+      {typeof memory === 'number' && <Memory index={memory} onExit={() => { sfx('back'); setMemory('wall'); }} />}
 
       {cg && (
         <div className="absolute inset-0 z-30 bg-black/80 flex items-center justify-center p-6 anim-fade" onClick={() => setCg(false)}>

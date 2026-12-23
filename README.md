@@ -253,6 +253,10 @@ npm run preview
 
 真结局房间电脑里的语音与表情包来自粉丝站「沙按钮」（[lu-91015/shadowlee.github.io](https://github.com/lu-91015/shadowlee.github.io)），已获二创授权，来源为李豆沙的直播与 B 站投稿。
 
+间章里豆沙的 3D 模型是 psplive 官方的「熊猫大墨镜」李豆沙（[模之屋](https://www.aplaybox.com/details/model/hgdYl3dKSMjn)），版权归 psplive 所有，模型制作：MoyerWind。仅用于本非商业同人游戏，请勿从本仓库单独取用、再分发或移植该模型。
+
+间章里小室的 3D 模型由 VRoid Studio 官方样例模型（AvatarSample A / J / Y / S，© pixiv，条款允许改造与再分发）拼接改色而成。人物动作来自 Quaternius 的 [Universal Animation Library 1 / 2](https://quaternius.com/)（CC0），房间家具来自 Kay Lousberg 的 [KayKit : Furniture Bits](https://kaylousberg.itch.io/furniture-bits)（CC0）。
+
 人物体素模型的画法参考了 [@Douglath](https://github.com/Douglath) 的开源 skill [voxel-chibi-character](https://github.com/Douglath/voxel-chibi-character)（代码与文档为 Apache-2.0）。本项目只借鉴其中的画法规则，没有复制该仓库或其角色模型包里的任何角色资产。未经许可，请勿将本项目整体或其中的原创内容用于商业用途。
 
 ---
