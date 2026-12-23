@@ -353,7 +353,7 @@ export class StreamRun {
     { keys: ['W', 'A', 'S', 'D'], text: '移到捣乱的 Kimo熊 下面，把它们打下去。' },
     { keys: ['Q'], text: '弹幕压过来了：按 Q（或右键）次元转移，把它们全送去漫画次元。过几秒它们会回来，趁这时候走开。' },
     { keys: ['␣'], text: '弹幕太多就开麦：空格清屏，次数有限。' },
-    { keys: ['Shift', 'V'], text: 'Shift 慢速、看清判定点；V 切第一人称驾驶舱。之后在地图上选路，打完能拿道具和藏品，凑齐同一流派还有加成。' },
+    { keys: ['Shift', 'V'], text: 'Shift 慢速、看清判定点（用音波时变成音墙挡小弹）；V 切第一人称驾驶舱。之后在地图上选路，打完能拿道具和藏品，凑齐同一流派还有加成。' },
   ];
   private startTutorial() {
     this.paused = false;
@@ -1093,7 +1093,7 @@ export function openTitle(host: HTMLElement, meta: Meta, hk: TitleHooks) {
     const row = (keys: string[], text: string) => `<div style="display:flex;align-items:center;gap:12px;width:100%"><span style="display:flex;gap:4px;min-width:150px;justify-content:flex-end">${keys.map(k => keycap(k, 28)).join('')}</span><span>${text}</span></div>`;
     body.innerHTML = row(['W', 'A', 'S', 'D'], '移动豆沙船；主武器一直往前打')
       + row(['Q', '右键'], '次元转移：弹幕全部送去漫画次元，几秒后才回来') + row(['␣'], '开麦：清屏，次数有限')
-      + row(['J', 'K'], '技能') + row(['Shift'], '慢速，显示判定点') + row(['V'], '切换第一人称驾驶舱')
+      + row(['J', 'K'], '技能') + row(['Shift'], '慢速，显示判定点；用音波时变成船头的音墙挡小弹') + row(['V'], '切换第一人称驾驶舱')
       + `<div style="opacity:.85;text-align:center;line-height:1.7">开局选主武器（星星 / 激光 / 音波）和一个技能。<br>一共三幕，每幕在地图上选路：战斗、精英、事件、商店、休息，最后是关底 Boss。<br>战斗后挑道具（能叠加），精英掉藏品（永久被动）。<br><b>主武器满级 + 对应藏品 → 进化</b>；<b>同一标签凑满 3 件 → 流派加成</b>。<br>第三幕的 Boss 是 Kimo熊 本熊。</div>`;
     const again = div(body, 'padding:6px 16px;border-radius:999px;background:#e8e4ff;cursor:pointer;font:700 14px system-ui', '下次开播重新看教学');
     again.addEventListener('click', () => { meta.tut = false; saveMeta(meta); again.textContent = '好的，下次开播会先教学'; });
