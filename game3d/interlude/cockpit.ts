@@ -46,7 +46,7 @@ export class DoushaShip {
   private barGeo = new THREE.CapsuleGeometry(0.5, 1, 4, 10);
   private matCache = new Map<string, THREE.Material>();
   private bullets!: Pool<THREE.Mesh>; private bars!: Pool<THREE.Mesh>; private foes!: Pool<THREE.Group>;
-  private shots!: Pool<THREE.Mesh>; private picks!: Pool<THREE.Sprite>; private puffs!: Pool<THREE.Mesh>;
+  private shots!: Pool<THREE.Mesh>; private beams!: Pool<THREE.Group>; private picks!: Pool<THREE.Sprite>; private puffs!: Pool<THREE.Mesh>;
   private grid!: THREE.Mesh; private aimRing!: THREE.Mesh; private hitDot!: THREE.Mesh; private shieldBall!: THREE.Mesh;
   private ray = new THREE.Raycaster(); private plane = new THREE.Plane(V3(0, 1, 0), 0);
 
@@ -70,9 +70,11 @@ export class DoushaShip {
       const hp = new THREE.Mesh(new THREE.BoxGeometry(1, 0.06, 0.06), new THREE.MeshBasicMaterial({ color: 0xff5a7a, toneMapped: false })); hp.name = 'hp'; g.add(hp);
       return g;
     });
-    const heartShape = new THREE.Shape(); heartShape.moveTo(0, -0.5); heartShape.bezierCurveTo(-0.9, 0.1, -0.4, 0.8, 0, 0.3); heartShape.bezierCurveTo(0.4, 0.8, 0.9, 0.1, 0, -0.5);
-    const heartGeo = new THREE.ShapeGeometry(heartShape); heartGeo.rotateX(-Math.PI / 2); heartGeo.scale(0.35, 0.35, 0.35);
-    this.shots = new Pool(root, () => new THREE.Mesh(heartGeo, mat('#ff6b8b')));
+    // 豆沙的子弹：蓝色菱形星星（拉长的八面体），激光是一道细长的光
+    const gemGeo = new THREE.OctahedronGeometry(0.5, 0); gemGeo.scale(0.22, 0.22, 0.5);
+    this.shots = new Pool(root, () => new THREE.Mesh(gemGeo, mat('#4aa8ff')));
+    const beamGeo = new THREE.BoxGeometry(1, 1, 1); beamGeo.translate(0.5, 0, 0);
+    this.beams = new Pool(root, () => { const g = new THREE.Group(); const outer = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: 0x8fe0ff, transparent: true, toneMapped: false, depthWrite: false })); outer.name = 'o'; const inner = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, toneMapped: false, depthWrite: false })); inner.name = 'i'; g.add(outer, inner); return g; });
     this.picks = new Pool(root, () => new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, toneMapped: false })));
     this.puffs = new Pool(root, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, side: THREE.DoubleSide, depthWrite: false })); m.rotation.x = -Math.PI / 2; return m; });
     // 场地：淡淡的网格平面（直播画面的边框）
@@ -192,8 +194,8 @@ export class DoushaShip {
 
   private buildKimo() {
     this.kimo = pandaDoll(2.6);
-    const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? 0.14 : 0.32; i ? s.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : s.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); }
-    this.kimoStar = mesh(new THREE.ShapeGeometry(s), new THREE.MeshBasicMaterial({ color: 0x4a8bff, toneMapped: false, side: THREE.DoubleSide }), 0.6, 1.9, 1.15);
+    const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? 0.08 : 0.19; i ? s.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : s.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+    this.kimoStar = mesh(new THREE.ShapeGeometry(s), new THREE.MeshBasicMaterial({ color: 0x4a8bff, toneMapped: false, side: THREE.DoubleSide }), 0.58, 1.66, 1.12);
     this.kimoStar.rotation.y = 0.45; this.kimo.add(this.kimoStar);
     this.kimo.visible = false; this.scene.add(this.kimo);
   }
@@ -271,10 +273,20 @@ export class DoushaShip {
       const hp = g.getObjectByName('hp')!; hp.scale.x = Math.max(0.01, len * f.hp / f.max); hp.position.set(-len / 2 + hp.scale.x / 2, 0, 0.45);
     }
     this.foes.end();
-    // 爱心
+    // 星星
     this.shots.begin();
-    for (const s of r.myShots) { const m = this.shots.next(); m.material = mat(r.riftT > 0 ? `hsl(${Math.floor((this.t * 400 + s.x) % 360)},90%,65%)` : r.layer ? '#333333' : '#ff6b8b'); m.position.set(wx(s.x), 0.12, wz(s.y)); m.rotation.y = -Math.atan2(s.vx, -s.vy); }
+    for (const s of r.myShots) { const m = this.shots.next(); m.material = mat(r.riftT > 0 ? `hsl(${Math.floor((this.t * 400 + s.x) % 360)},90%,65%)` : r.layer ? '#333333' : '#4aa8ff'); m.position.set(wx(s.x), 0.12, wz(s.y)); m.rotation.set(0, -Math.atan2(s.vx, -s.vy), this.t * 12); }
     this.shots.end();
+    this.beams.begin();
+    for (const b of r.beams) {
+      const g = this.beams.next(), k = 1 - b.t / 0.35, w = b.w / U;
+      g.position.set(wx(b.x), 0.15, wz(b.y)); g.rotation.set(0, -b.a, 0);
+      const o = g.getObjectByName('o') as THREE.Mesh, i = g.getObjectByName('i') as THREE.Mesh;
+      o.scale.set(40, w * (0.6 + k * 0.4), w * (0.6 + k * 0.4)); i.scale.set(40, w * 0.3, w * 0.3);
+      (o.material as THREE.MeshBasicMaterial).opacity = 0.75 * k; (o.material as THREE.MeshBasicMaterial).color.set(r.layer ? 0x222222 : 0x8fe0ff);
+      (i.material as THREE.MeshBasicMaterial).opacity = k;
+    }
+    this.beams.end();
     // 礼物
     this.picks.begin();
     for (const p of r.picks) {

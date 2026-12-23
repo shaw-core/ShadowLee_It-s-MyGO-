@@ -40,7 +40,8 @@ export class CardTable {
   private hover: string | null = null; private shakeKey: string | null = null; private shakeT = 0;
   private ray = new THREE.Raycaster(); private mouse = new THREE.Vector2(-9, -9); private lookM = new THREE.Vector2(); private mouseY01 = 0.7;
   private look = 0; private keysUp = false; private t = 0;
-  onHand: ((i: number) => void) | null = null;
+  onHand: ((i: number) => void) | null = null; onRules: (() => void) | null = null;
+  private ruleCard!: THREE.Mesh;
   private unbind: () => void;
 
   constructor(private h: TableHost) {
@@ -55,10 +56,19 @@ export class CardTable {
     candle.position.set(-0.47, 0, -0.16); this.root.add(candle);
     // Kimo熊：小室的熊猫玩偶，坐在桌上她的左手边（右脸一颗蓝星星）
     const kimo = pandaDoll(0.1);
-    const st = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? 0.006 : 0.013; i ? st.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : st.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+    const st = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? 0.0042 : 0.0095; i ? st.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : st.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); }
     const star = new THREE.Mesh(new THREE.ShapeGeometry(st), new THREE.MeshBasicMaterial({ color: 0x4a8bff, side: THREE.DoubleSide }));
-    star.position.set(0.024, 0.074, 0.045); star.rotation.y = 0.45; kimo.add(star);
+    star.position.set(0.023, 0.06, 0.045); star.rotation.y = 0.45; kimo.add(star);
     kimo.position.set(0.3, 0.062, -0.34); kimo.rotation.y = -0.35; this.root.add(kimo);
+    // 规则参考卡：放在豆沙左手边，点一下翻开规则
+    this.ruleCard = new THREE.Mesh(new THREE.PlaneGeometry(CW * 1.1, CH * 1.1), new THREE.MeshBasicMaterial({ color: 0xd6d6d6, map: (() => {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 372; const x = c.getContext('2d')!;
+      x.fillStyle = '#fffaf0'; x.fillRect(0, 0, 256, 372); x.strokeStyle = '#c9a77a'; x.lineWidth = 10; x.strokeRect(5, 5, 246, 362);
+      const cols = ['#ff8fa8', '#e8d9b0', '#f29bb5', '#f7c96b', '#b7a6e8', '#f2a07a', '#9fd6c0', '#8fb8e8'];
+      for (let i = 0; i < 8; i++) { x.fillStyle = cols[i]; x.beginPath(); x.arc(46, 40 + i * 41, 15, 0, 7); x.fill(); x.fillStyle = '#fff'; x.font = '900 18px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(8 - i), 46, 41 + i * 41); x.fillStyle = '#c9b8a6'; x.fillRect(76, 36 + i * 41, 140 - (i * 37) % 50, 8); }
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+    })() }));
+    this.ruleCard.rotation.set(-Math.PI / 2, 0, 0.12); this.ruleCard.position.set(-0.36, 0.002, 0.3); this.root.add(this.ruleCard);
     // 心形筹码（各自右手边），护盾（躲）光圈
     const hs = new THREE.Shape(); hs.moveTo(0, -0.5); hs.bezierCurveTo(-0.9, 0.1, -0.4, 0.8, 0, 0.3); hs.bezierCurveTo(0.4, 0.8, 0.9, 0.1, 0, -0.5);
     const hg = new THREE.ExtrudeGeometry(hs, { depth: 0.18, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 2 }); hg.rotateX(-Math.PI / 2); hg.scale(0.035, 0.035, 0.035);
@@ -217,6 +227,7 @@ export class CardTable {
     const i = objs.indexOf(hits[0].object); return keys[i];
   }
   private click() {
+    if (this.cam && !this.picking) { this.ray.setFromCamera(this.mouse, this.cam); if (this.ray.intersectObject(this.ruleCard).length) { this.onRules?.(); return; } }
     const k = this.hover; if (!k) return;
     if (this.picking) { if (this.picking.keys.includes(k)) this.picking.resolve(this.cards.get(k)!.v); return; }
     if (k.startsWith('m') && this.snap?.canPlay) {

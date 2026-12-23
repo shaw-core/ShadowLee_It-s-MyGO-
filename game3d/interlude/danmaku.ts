@@ -2,7 +2,7 @@
 // 厕所直播 · 弹幕对抗（肉鸽）
 //
 // 直播 = 和刷屏的熟客 Kimo熊 的弹幕对抗。评论就是子弹（「弹幕」本来就是这个意思）。
-//   · 豆沙自动发射爱心；WASD / 方向键 移动，Shift 慢速（显示判定点）
+//   · 豆沙自动发射蓝色菱形星星，隔一会儿打一道激光；WASD / 方向键 移动，Shift 慢速（显示判定点）
 //   · Q / 右键：次元切换。弹幕分「现实」（彩色）和「漫画」（黑白网点）两层，
 //     只会被自己所在那层的弹幕砸到，也只能打到同一层的观众；
 //     弹幕快砸到身上时切走 =「次元闪避」，时间会慢一下、热度大涨
@@ -29,22 +29,22 @@ interface Foe { x: number; y: number; vx: number; vy: number; w: number; hp: num
 interface Pick { x: number; y: number; vx: number; vy: number; kind: 'gift' | 'heart' | 'orange' | 'bomb' | 'big'; }
 interface Puff { x: number; y: number; t: number; color: string; r: number; }
 
-type PerkId = 'dmg' | 'double' | 'spread' | 'graze' | 'iframe' | 'orange' | 'pillow' | 'magnet' | 'voice' | 'swift' | 'ink' | 'color' | 'flicker'
+type PerkId = 'dmg' | 'double' | 'spread' | 'graze' | 'iframe' | 'orange' | 'pillow' | 'magnet' | 'voice' | 'swift' | 'ink' | 'color' | 'flicker' | 'laser'
   | 'sk_shield' | 'sk_slow' | 'sk_rally' | 'sk_cat' | 'sk_reflect' | 'sk_rift' | 'sk_flip' | 'sk_up';
 type SkillId = 'shield' | 'slow' | 'rally' | 'cat' | 'reflect' | 'rift' | 'flip';
 const SKILL: Record<SkillId, { icon: IconKind; cd: number; text: string }> = {
   shield: { icon: 'shield', cd: 12, text: '熊猫护盾：两秒内什么弹幕都砸不到你。' },
   slow: { icon: 'alarm', cd: 15, text: '熊猫闹钟：三秒内所有弹幕变慢。' },
-  rally: { icon: 'magnet', cd: 13, text: '拉票：把画面里的礼物和爱心全吸过来。' },
+  rally: { icon: 'magnet', cd: 13, text: '拉票：把画面里的礼物全吸过来。' },
   cat: { icon: 'cat', cd: 20, text: '小室应援：猫耳小助手陪你打八秒。' },
-  reflect: { icon: 'heart', cd: 12, text: '比心：身边的弹幕全变成爱心飞回去。' },
-  rift: { icon: 'spread', cd: 16, text: '次元裂缝：四秒内爱心同时打两个次元。' },
+  reflect: { icon: 'heart', cd: 12, text: '反射：身边的弹幕全变成星星打回去。' },
+  rift: { icon: 'spread', cd: 16, text: '次元裂缝：四秒内星星和激光同时打两个次元。' },
   flip: { icon: 'bolt', cd: 14, text: '次元翻转：画面里所有弹幕换到另一个次元去。' },
 };
 const PERK: Record<PerkId, { icon: IconKind; text: string; skill?: SkillId; tag: 'item' | 'skill' }> = {
-  dmg: { icon: 'mic', tag: 'item', text: '麦克风增益：爱心伤害 +25%。' },
-  double: { icon: 'double', tag: 'item', text: '双声道：多发一列爱心。' },
-  spread: { icon: 'spread', tag: 'item', text: '和声：两侧各多一发斜着的爱心。' },
+  dmg: { icon: 'mic', tag: 'item', text: '麦克风增益：星星和激光伤害 +25%。' },
+  double: { icon: 'double', tag: 'item', text: '双声道：多发一列星星。' },
+  spread: { icon: 'spread', tag: 'item', text: '和声：两侧各多一发斜着的星星。' },
   graze: { icon: 'light', tag: 'item', text: '补光灯：擦弹范围更大，擦弹热度更多。' },
   iframe: { icon: 'phones', tag: 'item', text: '降噪耳机：被砸中后无敌更久。' },
   orange: { icon: 'orange', tag: 'item', text: '小室剥的橘子：回一颗心。' },
@@ -54,7 +54,8 @@ const PERK: Record<PerkId, { icon: IconKind; text: string; skill?: SkillId; tag:
   swift: { icon: 'chair', tag: 'item', text: '电竞椅：移动更快。' },
   ink: { icon: 'eye', tag: 'item', text: '网点纸：在漫画次元里伤害 +40%。' },
   color: { icon: 'light', tag: 'item', text: '彩色滤镜：在现实次元里伤害 +40%。' },
-  flicker: { icon: 'bolt', tag: 'item', text: '次元残影：切换次元后一秒内无敌。' },
+  laser: { icon: 'bolt', tag: 'item', text: '激光：激光打得更勤、更粗，还会烧掉路上的弹幕。' },
+  flicker: { icon: 'play', tag: 'item', text: '次元残影：切换次元后一秒内无敌。' },
   sk_shield: { icon: 'shield', tag: 'skill', skill: 'shield', text: SKILL.shield.text },
   sk_slow: { icon: 'alarm', tag: 'skill', skill: 'slow', text: SKILL.slow.text },
   sk_rally: { icon: 'magnet', tag: 'skill', skill: 'rally', text: SKILL.rally.text },
@@ -103,6 +104,7 @@ export class StreamRun {
   private event: EventId | null = null; private eventT = 0; private shake = 0; private wind = 0; private smoke: { x: number; y: number; r: number; vx: number }[] = [];
   viewers = 7; private peak = 7; private gifts = 0; private diff = 1; private slowmo = 0;
   private time = 0;
+  beams: { x: number; y: number; a: number; t: number; w: number; layer: Layer }[] = []; private laserLv = 1; private laserT = 1.2;
   aimAngle = -Math.PI / 2; focus = false; private aimPt: { x: number; y: number } | null = null; private mouse: { x: number; y: number } | null = null;
   private imgMe = new Image(); private imgCat = new Image();
   private ended = false;
@@ -127,7 +129,7 @@ export class StreamRun {
     this.resize();
     this.wi = -1;
     this.last = performance.now();
-    this.offerPerks(true);
+    if (!meta.tut) this.startTutorial(); else this.offerPerks(true);
     const loop = () => { if (!this.alive) return; this.raf = requestAnimationFrame(loop); const now = performance.now(); const dt = Math.min(0.033, (now - this.last) / 1000); this.last = now; if (!this.paused) this.step(dt); };
     loop();
     (window as any).__run = this;
@@ -216,7 +218,7 @@ export class StreamRun {
   }
   private bomb() {
     if (this.bombs <= 0 || this.ended) return;
-    this.bombs--; this.hooks.react?.('bomb');
+    this.bombs--; this.hooks.react?.('bomb'); if (this.tut) this.tut.bombed = true;
     for (const b of this.bullets) { this.picks.push({ x: b.x, y: b.y, vx: 0, vy: -40, kind: 'heart' }); }
     this.bullets = [];
     for (const f of this.foes) f.hp -= 10;
@@ -244,6 +246,60 @@ export class StreamRun {
     }
   }
   magnetBoost = 0; riftT = 0;
+  // ---------------- 教学（第一次开播时，边打边教） ----------------
+  private tut: { i: number; t: number; moved: number; lx: number; ly: number; bombed: boolean; el: HTMLDivElement; skip: HTMLDivElement } | null = null;
+  private static TUT = [
+    { keys: ['W', 'A', 'S', 'D'], text: '移动豆沙船。' },
+    { keys: ['鼠标'], text: '鼠标指哪，蓝星星就往哪打；激光会自己隔一会儿打一次。把前面的评论打掉。' },
+    { keys: ['Q'], text: '半透明的是另一个次元的弹幕：按 Q（或右键）切过去才打得到它，也只会被那边的弹幕砸到。' },
+    { keys: ['␣'], text: '弹幕太多就开麦：空格清屏，次数有限。' },
+    { keys: ['Shift', 'V'], text: '按住 Shift 慢速走、看清判定点；V 切到第一人称驾驶舱。准备开播。' },
+  ];
+  private startTutorial() {
+    const el = div(this.root, 'position:absolute;left:50%;top:70px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:rgba(251,247,239,.95);color:#4a3b33;padding:10px 18px;border-radius:14px;font:16px/1.5 "Klee One","KaiTi",serif;box-shadow:0 6px 20px rgba(0,0,0,.35);z-index:8;max-width:min(80vw,640px)');
+    const skip = div(this.root, 'position:absolute;right:14px;top:56px;z-index:9;cursor:pointer;pointer-events:auto;opacity:.8', keycap('跳过', 30));
+    skip.addEventListener('click', () => this.endTutorial());
+    this.tut = { i: -1, t: 0, moved: 0, lx: this.px, ly: this.py, bombed: false, el, skip };
+    this.wi = -1; this.between = true;
+    this.tutNext();
+  }
+  private tutNext() {
+    const t = this.tut!; t.i++; t.t = 0;
+    if (t.i >= StreamRun.TUT.length) { this.endTutorial(); return; }
+    const st = StreamRun.TUT[t.i];
+    t.el.innerHTML = `<span style="display:flex;gap:4px;flex-shrink:0">${st.keys.map(k => keycap(k, 30)).join('')}</span><span>${st.text}</span>`;
+    t.el.style.animation = 'none'; void t.el.offsetWidth; t.el.style.animation = 'cin .3s';
+    synthTone(880, 0.1, 'triangle', 0.05);
+    const foe = (x: number, y: number, layer: Layer) => this.foes.push({ x, y, vx: 0, vy: 0, w: 110, hp: 4, max: 4, layer, cd: 99, pattern: 0, color: pick(BAR_COLORS), icon: 0 });
+    if (t.i === 1) { foe(W * 0.3, 140, 0); foe(W * 0.5, 110, 0); foe(W * 0.7, 140, 0); }
+    if (t.i === 2) { foe(W * 0.5, 130, 1); for (let i = 0; i < 8; i++) this.bullets.push(this.dot(W * 0.5, 160, Math.PI / 2 + (i - 3.5) * 0.15, 70, 1)); }
+    if (t.i === 3) { this.bombs = Math.max(this.bombs, 1); for (let i = 0; i < 40; i++) this.bullets.push(this.dot(rand(40, W - 40), rand(-200, 60), Math.PI / 2, 45, this.layer)); }
+  }
+  private tutStep(dt: number) {
+    const t = this.tut!; t.t += dt;
+    t.moved += Math.hypot(this.px - t.lx, this.py - t.ly); t.lx = this.px; t.ly = this.py;
+    const done = [() => t.moved > 260, () => !this.foes.length, () => !this.foes.length, () => t.bombed, () => t.t > 5][t.i];
+    if (done?.() && t.t > 0.8) this.tutNext();
+  }
+  private endTutorial() {
+    if (!this.tut) return;
+    this.tut.el.remove(); this.tut.skip.remove(); this.tut = null;
+    this.meta.tut = true; saveMeta(this.meta);
+    this.foes = []; this.bullets = []; this.bombs = 2; this.layer = 0; this.hooks.layer?.(0);
+    this.offerPerks(true);
+  }
+  /** 激光：沿瞄准方向一道光，路上的观众、Kimo熊都吃伤害，同次元的弹幕被烧掉 */
+  private fireLaser() {
+    const a = this.aimAngle, ca = Math.cos(a), sa = Math.sin(a), w = 10 + this.laserLv * 4;
+    const dmg = 3 * this.dmg * (this.layer ? this.inkMul : this.colorMul) * (1 + this.laserLv * 0.3);
+    const onLine = (x: number, y: number, r: number) => { const dx = x - this.px, dy = y - this.py, t = dx * ca + dy * sa; return t > 0 && Math.abs(-dx * sa + dy * ca) < w / 2 + r; };
+    const hitsLayer = (l: Layer) => l === this.layer || this.riftT > 0;
+    for (const f of this.foes) if (hitsLayer(f.layer) && onLine(f.x, f.y, f.w / 3)) { f.hp -= dmg; this.addViewers(1); }
+    if (this.boss && hitsLayer(this.boss.layer) && onLine(this.boss.x, this.boss.y, 40)) this.damageBoss(dmg * 1.5);
+    if (this.laserLv > 1) this.bullets = this.bullets.filter(b => !(b.layer === this.layer && onLine(b.x, b.y, (b.r || b.h / 2) + 2)));
+    this.beams.push({ x: this.px, y: this.py, a, t: 0, w, layer: this.layer });
+    synthTone(1800, 0.18, 'sawtooth', 0.03, 600); synthNoise(0.15, 0.03, 4000, 0.5, 0, 'highpass');
+  }
 
   // ---------------- 波次 ----------------
   private nextWave() {
@@ -334,7 +390,7 @@ export class StreamRun {
     if (this.mouse && this.hooks.aim) { const p = this.hooks.aim(this.mouse.x, this.mouse.y); if (p) this.aimPt = p; }
     else if (this.mouse) this.aimPt = { x: (this.mouse.x - this.ox) / this.scale, y: (this.mouse.y - this.oy) / this.scale };
     if (this.aimPt && Math.hypot(this.aimPt.x - this.px, this.aimPt.y - this.py) > 20) this.aimAngle = Math.atan2(this.aimPt.y - this.py, this.aimPt.x - this.px);
-    // 发射爱心
+    // 发射星星 + 激光
     this.fireT -= dt;
     if (this.fireT <= 0) {
       this.fireT = 0.11;
@@ -344,9 +400,14 @@ export class StreamRun {
       for (let i = 1; i <= this.side; i++) for (const s of [-1, 1]) { const b = a + s * 0.22 * i; this.myShots.push({ x: this.px, y: this.py, vx: Math.cos(b) * 590, vy: Math.sin(b) * 590, dmg: mul * 0.7, layer: this.layer }); }
       if (this.catT > 0) { const tgt = this.nearestFoe(); const a = tgt ? Math.atan2(tgt.y - (this.py - 30), tgt.x - this.catX) : -Math.PI / 2; this.myShots.push({ x: this.catX, y: this.py - 30, vx: Math.cos(a) * 560, vy: Math.sin(a) * 560, dmg: mul * 0.8, layer: this.layer }); }
     }
+    this.laserT -= dt;
+    if (this.laserT <= 0) { this.laserT = 2.4 / Math.pow(this.laserLv, 0.6); this.fireLaser(); }
+    for (const b of this.beams) b.t += dt;
+    this.beams = this.beams.filter(b => b.t < 0.35);
     this.catX += (this.px + 46 - this.catX) * Math.min(1, dt * 6);
     // 波次推进
-    if (!this.between) {
+    if (this.tut) this.tutStep(dt);
+    else if (!this.between) {
       this.waveT += dt;
       if (this.waves[this.wi] !== 'boss') { if (this.waveT < this.waveLen) this.spawn(dt); else if (!this.foes.length) this.endWave(); }
       else this.bossStep(bdt);
@@ -373,7 +434,7 @@ export class StreamRun {
       }
     }
     this.foes = this.foes.filter(f => f.y < H + 40 && f.hp > 0 || (f.hp <= 0 && this.killFoe(f)));
-    // 我的爱心
+    // 我的星星
     for (const s of this.myShots) { s.x += s.vx * dt; s.y += s.vy * dt; }
     this.myShots = this.myShots.filter(s => {
       if (s.y < -20 || s.y > H + 20 || s.x < -20 || s.x > W + 20) return false;
@@ -387,7 +448,7 @@ export class StreamRun {
     for (const b of this.bullets) {
       if (b.layer !== this.layer) continue;
       const d = this.distTo(b);
-      if (d < 4.5 && this.inv <= 0 && this.shieldT <= 0 && this.flick <= 0) { this.hit(b); break; }
+      if (d < 4.5 && !this.tut && this.inv <= 0 && this.shieldT <= 0 && this.flick <= 0) { this.hit(b); break; }
       if (!b.grazed && d < this.grazeR) { b.grazed = true; this.hooks.react?.('graze'); this.addViewers((3 + this.viewers * 0.004) * this.grazeMul); synthTone(1600, 0.03, 'square', 0.015); this.puffs.push({ x: this.px, y: this.py, t: 0.5, color: '#fff6c8', r: 10 }); }
     }
     // 礼物
@@ -507,7 +568,7 @@ export class StreamRun {
       while (ch.length < 3) ch.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
       this.showChoices(ch); return;
     }
-    const pool: PerkId[] = ['dmg', 'double', 'spread', 'graze', 'iframe', 'orange', 'pillow', 'magnet', 'voice', 'swift', 'ink', 'color'];
+    const pool: PerkId[] = ['dmg', 'double', 'spread', 'graze', 'iframe', 'orange', 'pillow', 'magnet', 'voice', 'swift', 'ink', 'color', 'laser', 'laser'];
     if (!this.flickerOn) pool.push('flicker');
     if (this.shots >= 3) pool.splice(pool.indexOf('double'), 1);
     const freeSlot = this.skills.includes(null);
@@ -545,6 +606,7 @@ export class StreamRun {
       case 'ink': this.inkMul *= 1.4; break;
       case 'color': this.colorMul *= 1.4; break;
       case 'flicker': this.flickerOn = true; break;
+      case 'laser': this.laserLv++; break;
       case 'sk_up': this.cdMul *= 0.75; break;
       default: { const s = PERK[p].skill!; const k = this.skills.indexOf(null); if (k >= 0) this.skills[k] = s; }
     }
@@ -612,8 +674,9 @@ export class StreamRun {
       const img = iconImg(ic as IconKind); const s = p.kind === 'big' ? 46 : p.kind === 'gift' ? 18 : 28;
       if (img.complete) c.drawImage(img, p.x - s / 2, p.y - s / 2, s, s);
     }
-    // 我的爱心
-    for (const s of this.myShots) { c.fillStyle = this.riftT > 0 ? `hsl(${(this.time * 400 + s.x) % 360},90%,65%)` : this.layer ? '#333' : '#ff6b8b'; heart(c, s.x, s.y, 7); c.fill(); }
+    // 我的星星
+    for (const s of this.myShots) { c.fillStyle = this.riftT > 0 ? `hsl(${(this.time * 400 + s.x) % 360},90%,65%)` : this.layer ? '#333' : '#4aa8ff'; c.beginPath(); c.moveTo(s.x, s.y - 9); c.lineTo(s.x + 5, s.y); c.lineTo(s.x, s.y + 9); c.lineTo(s.x - 5, s.y); c.closePath(); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.stroke(); }
+    for (const b of this.beams) { c.save(); c.globalAlpha = 1 - b.t / 0.35; c.translate(b.x, b.y); c.rotate(b.a); c.fillStyle = this.layer ? '#222' : '#8fe0ff'; c.fillRect(0, -b.w / 2, 1400, b.w); c.fillStyle = '#fff'; c.fillRect(0, -b.w / 6, 1400, b.w / 3); c.restore(); }
     // 豆沙
     const blink = this.inv > 0 && Math.floor(this.time * 15) % 2;
     if (!blink) {

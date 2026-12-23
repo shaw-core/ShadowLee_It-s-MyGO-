@@ -18,7 +18,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Line3 } from 'three';
 import { Actor, loadDousha, loadShitsu } from './cast';
 import { pandaDoll } from './doushaAcc';
-import { toon, box, rnd, ease, skyTex, makeBox, makeClock, makeTangerines, makeScissors, makeCrown, makeHeadphones, makeLedStrip, canvasTex } from './props';
+import { toon, box, rnd, ease, skyTex, makeBox, makeClock, makeTangerines, makeCrown, makeHeadphones, makeLedStrip, canvasTex } from './props';
 import { iconSprite, iconURL, keycap, IconKind } from './icons';
 import { RhythmLane, ensureStyles, CROWN_SVG } from './stream';
 import { CardGame, COLOR as CARD_COLOR, EMOTE as CARD_EMOTE, ICON as CARD_ICON, COUNTS as CARD_COUNTS } from './cards';
@@ -93,7 +93,7 @@ export class Villa {
   private sofaHint!: THREE.Sprite; private thronHint!: THREE.Sprite;
   private examined = new Set<string>();
   private extraTick: ((dt: number) => void)[] = [];
-  private cards: CardGame | null = null; private cardTable: CardTable | null = null;
+  private cards: CardGame | null = null; private cardTable: CardTable | null = null; private cardHead: (() => void) | null = null;
   private run: StreamRun | null = null; private studioOpen = false; private meta: Meta = loadMeta();
   private lapPanda!: THREE.Group;
 
@@ -241,7 +241,6 @@ export class Villa {
     }
     // ---- 餐桌：一碗橘子、剪刀 ----
     this.bowl = makeTangerines(); this.put(this.bowl, 11.85, -4.05, 0.3);
-    this.put(makeScissors(), 12.0, -3.85, 0.6, F + 1.2, 0.005);
     // ---- 熊猫闹钟（停在七点）挂在厨房墙上 ----
     const clock = makeClock(); clock.position.set(10.6, F + 1.95, -7.6); this.scene.add(clock);
     // ---- 东墙柜子上：闹钟（会响的那只） ----
@@ -546,7 +545,6 @@ export class Villa {
   private buildIncidents() {
     // ---- 查看（唯一出现文字的地方）----
     this.examine('clock', V3(10.6, F, -6.9), 0.7, '熊猫闹钟。指针一直停在七点。');
-    this.examine('scissors', V3(12.45, F, -3.3), 0.55, '橘色柄的小剪刀。剪纸用的。');
     this.examine('boxes', V3(7.9, F, -3.0), 0.7, '纸箱上按着一个爪印。谁按的？');
     this.examine('tv', V3(8.3, F, -4.1), 0.6, '电视还没插电。');
     this.examine('stairs', P.stairs, 0.8, '二楼还在收拾，先别上去。');
@@ -757,6 +755,8 @@ export class Villa {
     const table = new CardTable({ scene: this.scene, dom: this.renderer.domElement, center: V3(11.6, top + 0.001, -4.05), oppHead,
       colors: CARD_COLOR, emote: CARD_EMOTE, icons: CARD_ICON, counts: CARD_COUNTS, tip: v => game?.showTipPublic(v) });
     this.cardTable = table;
+    // 坐下以后头的位置才对：每帧跟着头骨更新
+    this.cardHead = headNode ? () => headNode.getWorldPosition(oppHead).add(V3(0, 0.03, 0)) : null;
     const em = vrm?.expressionManager;
     const mood = (who: 0 | 1, m: 'idle' | 'happy' | 'sad' | 'think') => {
       if (who !== 1 || !em) return;
@@ -1002,7 +1002,7 @@ export class Villa {
     }
     this.streamTick(dt); this.manga.uniforms.time.value += dt;
     if (this.run && this.ship) this.ship.update(dt, this.run);
-    this.cardTable?.update(dt);
+    if (this.cardTable) { this.cardHead?.(); this.cardTable.update(dt); }
     if (!this.noRender) this.composer.render();
   }
   private noRender = false;

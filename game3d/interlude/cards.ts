@@ -17,6 +17,7 @@ import { emoteUrl } from '../../core/fanAssets';
 import { synthTone, synthNoise } from '../../core/audio';
 import { ensureStyles } from './stream';
 import type { CardTable } from './cardTable';
+import { keycap } from './icons';
 
 type V = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 export const COUNTS: Record<V, number> = { 1: 5, 2: 2, 3: 2, 4: 2, 5: 2, 6: 1, 7: 1, 8: 1 };
@@ -94,6 +95,17 @@ export class CardGame {
   private resolveChoice: ((x: any) => void) | null = null;
   private tip!: HTMLDivElement;
   static readonly GOAL = 3;
+  private rulesEl!: HTMLDivElement; private offRules = () => {};
+  toggleRules() { const on = this.rulesEl.style.display === 'none'; this.rulesEl.style.display = on ? 'flex' : 'none'; synthTone(on ? 740 : 560, 0.06, 'triangle', 0.04); }
+  // 教学：第一次打牌时，前两局边打边说
+  private coachEl!: HTMLDivElement; private coachRounds = 0;
+  private get coaching() { return this.coachRounds > 0; }
+  private coach(html: string | null) {
+    if (!this.coaching || !html) { this.coachEl.style.display = 'none'; return; }
+    this.coachEl.innerHTML = html; this.coachEl.style.display = 'flex';
+    this.coachEl.style.animation = 'none'; void this.coachEl.offsetWidth; this.coachEl.style.animation = 'cin .3s';
+  }
+  private badge(v: V) { return `<span style="display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:${COLOR[v]};color:#fff;font:900 14px system-ui;flex-shrink:0">${v}</span>`; }
 
   constructor(host: HTMLElement, private onEnd: (won: boolean) => void, private table: CardTable | null = null, private moodHook?: (who: 0 | 1, m: 'idle' | 'happy' | 'sad' | 'think') => void) {
     ensureStyles();
@@ -133,6 +145,19 @@ export class CardGame {
       this.tip.style.bottom = '8%';
       table.onHand = i => this.clickCard(i, null);
     }
+    this.coachEl = div(this.root, 'position:absolute;left:50%;top:64px;transform:translateX(-50%);display:none;flex-direction:column;gap:6px;background:rgba(251,247,239,.95);color:#4a3b33;padding:10px 18px;border-radius:14px;font:16px/1.55 "Klee One","KaiTi",serif;box-shadow:0 6px 20px rgba(0,0,0,.35);z-index:7;max-width:min(86vw,620px);pointer-events:none');
+    try { if (!localStorage.getItem('shadowlee.cards.tut')) this.coachRounds = 2; } catch { this.coachRounds = 2; }
+    // 规则卡：随时可以看（像平时桌上放的那张参考卡）
+    this.rulesEl = div(this.root, 'position:absolute;left:16px;top:50%;transform:translateY(-50%);display:none;flex-direction:column;gap:5px;background:rgba(251,247,239,.97);color:#4a3b33;padding:14px 16px;border-radius:16px;font:14px/1.5 "Klee One","KaiTi",serif;box-shadow:0 8px 28px rgba(0,0,0,.45);z-index:9;width:min(86vw,380px);pointer-events:auto;animation:cin .25s');
+    this.rulesEl.innerHTML = `<div style="font-size:15px">每人一张手牌。轮到你：摸一张，再从两张里打出一张。<br>有人出局，或牌堆摸完时手牌大的人，赢下这一局，拿一颗心；先拿到 ${CardGame.GOAL} 颗心的人赢。</div>`
+      + ([8, 7, 6, 5, 4, 3, 2, 1] as V[]).map(v => `<div style="display:flex;align-items:center;gap:8px">${this.badge(v)}<span style="flex:1">${CARD_TEXT[v]}</span><span style="opacity:.6">×${COUNTS[v]}</span></div>`).join('')
+      + '<div style="opacity:.65;font-size:13px">一局开始时，牌堆里有一张暗着拿掉、三张明着放在桌上。</div>';
+    const rb = div(this.root, 'position:absolute;left:16px;top:12px;height:36px;padding:0 10px;border-radius:18px;background:rgba(0,0,0,.4);display:flex;align-items:center;gap:6px;cursor:pointer;z-index:9;pointer-events:auto;color:#fff;font:700 14px system-ui',
+      `<svg viewBox="0 0 24 24" width="18"><path d="M5 4h10l4 4v12H5z" fill="#fffaf0"/><path d="M8 11h8M8 14h8M8 17h5" stroke="#4a3b33" stroke-width="1.6"/></svg>${keycap('R', 22)}`);
+    rb.addEventListener('click', () => this.toggleRules());
+    const kr = (e: KeyboardEvent) => { if (e.code === 'KeyR' && !this.ended) this.toggleRules(); };
+    window.addEventListener('keydown', kr); this.offRules = () => window.removeEventListener('keydown', kr);
+    if (table) table.onRules = () => this.toggleRules();
     this.face(0, 'idle'); this.face(1, 'idle');
     this.newRound(0);
   }
@@ -186,7 +211,7 @@ export class CardGame {
       el.style.boxShadow = pl.prot ? '0 0 0 4px #fff,0 0 0 9px #b7a6e8,0 4px 12px rgba(0,0,0,.4)' : '0 0 0 4px #fff,0 4px 12px rgba(0,0,0,.4)';
     }
   }
-  private showTip(v: V) { this.tip.textContent = CARD_TEXT[v]; this.tip.style.display = ''; }
+  private showTip(v: V) { this.tip.innerHTML = `<span style="display:flex;align-items:center;gap:8px">${this.badge(v)}<span>${CARD_TEXT[v]}</span><span style="opacity:.6;font-size:13px">这种牌一共 ${COUNTS[v]} 张</span></span>`; this.tip.style.display = ''; }
   /** 打出的牌在桌子中间放大停一下 */
   private async showPlay(who: 0 | 1, v: V) {
     if (this.table) { synthTone(who === 0 ? 660 : 520, 0.12, 'triangle', 0.06); synthNoise(0.08, 0.05, 2500, 1); await this.table.showPlay(who); return; }
@@ -208,6 +233,7 @@ export class CardGame {
 
   // ---------------- 流程 ----------------
   private newRound(first: 0 | 1) {
+    if (this.coachEl && this.coaching) this.coach('<div>每人先拿一张牌。轮流摸一张、打一张；有人出局，或者牌堆摸完时手里的牌大，就赢这一局。</div>');
     const all: V[] = []; (Object.keys(COUNTS) as unknown as V[]).forEach(k => { for (let i = 0; i < COUNTS[k]; i++) all.push(+k as V); });
     this.deck = shuffle(all);
     this.aside = this.deck.pop()!;
@@ -224,6 +250,14 @@ export class CardGame {
     this.turn = k; this.p[k].prot = false;
     this.draw(k); this.render();
     if (k === 1) { this.face(1, 'think'); setTimeout(() => this.aiTurn(), 900); }
+    else if (this.coaching) {
+      const [a, b] = this.p[0].hand;
+      const rows = `<div style="display:flex;align-items:center;gap:8px">${this.badge(a)}<span>${CARD_TEXT[a]}</span></div><div style="display:flex;align-items:center;gap:8px">${this.badge(b)}<span>${CARD_TEXT[b]}</span></div>`;
+      const tip = this.mustCountess(this.p[0].hand) ? '手里有 5 或 6，这回合只能打出 7。'
+        : this.p[0].hand.includes(8) ? '8 一定要留在手里：打出去就输了。'
+        : '摸了一张，现在手里两张：点一张打出去，留下的那张就是你的手牌。牌堆摸完时手里大的赢，所以大的牌值得留着。';
+      this.coach(`<div>${tip}</div>${rows}<div style="opacity:.7;font-size:14px">鼠标停在牌上也能看效果；R 或左上角随时翻规则；按 W 抬头看小室。</div>`);
+    }
   }
   private mustCountess(hand: V[]) { return hand.includes(7) && (hand.includes(5) || hand.includes(6)); }
 
@@ -252,6 +286,7 @@ export class CardGame {
   private async play(k: 0 | 1, v: V) {
     const me = this.p[k], o = (1 - k) as 0 | 1, op = this.p[o];
     me.discards.push(v); this.render();
+    if (this.coaching) this.coach(k === 1 ? `<div style="display:flex;align-items:center;gap:8px">小室打出了 ${this.badge(v)}<span>${CARD_TEXT[v]}</span></div>` : null);
     if (k === 0 && this.aiKnows === v) this.aiKnows = null;
     if (k === 1 && this.iKnow === v) this.iKnow = null;
     await this.showPlay(k, v);
@@ -260,7 +295,7 @@ export class CardGame {
       case 1: {
         if (blocked) { await this.bubble(o, ICON_SHIELD); break; }
         const guess: V = k === 0
-          ? (this.table ? await this.table.chooseCard([2, 3, 4, 5, 6, 7, 8]) as V : await this.choose(([2, 3, 4, 5, 6, 7, 8] as V[]).map(g => ({ html: cardFace(g, 64), value: g }))))
+          ? (this.coach('<div>猜她手里是几。桌上明着的三张、打出过的牌都不会在她手里，剩下的里面数量多的更可能。</div>'), this.table ? await this.table.chooseCard([2, 3, 4, 5, 6, 7, 8]) as V : await this.choose(([2, 3, 4, 5, 6, 7, 8] as V[]).map(g => ({ html: cardFace(g, 64), value: g }))))
           : this.aiGuess();
         await this.bubble(k, this.numBadge(guess) + '<span style="font:900 18px system-ui;color:#4a3b33">?</span>');
         const hit = op.hand[0] === guess;
@@ -286,10 +321,10 @@ export class CardGame {
       case 5: {
         let target: 0 | 1;
         if (blocked) target = k;
-        else if (k === 0) target = await this.choose([
+        else if (k === 0) target = (this.coach('<div>选一个人：她（或你自己）把手牌弃掉重摸一张。弃掉的是 8 就出局。</div>'), await this.choose([
           { html: `<div style="width:84px;height:84px;border-radius:50%;overflow:hidden;background:#fffaf0;box-shadow:0 0 0 4px #fff"><img src="${emoteUrl(DOUSHA_FACE.idle, true)}" style="width:100%;height:100%;object-fit:cover"/></div>`, value: 0 as const },
           { html: `<div style="width:84px;height:84px;border-radius:50%;overflow:hidden;background:#fffaf0;box-shadow:0 0 0 4px #fff">${SHITSU('idle')}</div>`, value: 1 as const },
-        ]);
+        ]));
         else target = this.aiPrinceTarget();
         const t = this.p[target], old = t.hand.pop()!;
         t.discards.push(old); this.render(); await wait(600);
@@ -338,6 +373,10 @@ export class CardGame {
   }
   private async endRound(win: 0 | 1) {
     this.p[win].tokens++;
+    if (this.coaching) {
+      this.coach(`<div>${win === 0 ? '这一局你赢了，' : '这一局小室赢了，'}拿到一颗心。谁先拿到 ${CardGame.GOAL} 颗心，谁就赢下这场。</div>`);
+      this.coachRounds--; if (!this.coachRounds) { try { localStorage.setItem('shadowlee.cards.tut', '1'); } catch { /* 无痕 */ } setTimeout(() => this.coachEl.style.display = 'none', 2600); }
+    }
     this.face(win, 'happy'); this.face((1 - win) as 0 | 1, 'sad');
     this.render();
     if (this.table) this.render();
@@ -362,7 +401,7 @@ export class CardGame {
     div(box, 'width:120px;height:120px;border-radius:50%;overflow:hidden;background:#fffaf0;box-shadow:0 0 0 5px #fff', `<img src="${emoteUrl(won ? 'e113' : 'e069', true)}" style="width:100%;height:100%;object-fit:cover"/>`);
     div(box, 'display:flex;gap:4px', Array.from({ length: CardGame.GOAL }, (_, i) => HEART(i < this.p[0].tokens)).join(''));
     div(box, 'width:120px;height:120px;border-radius:50%;overflow:hidden;background:#fffaf0;box-shadow:0 0 0 5px #fff', SHITSU(won ? 'sad' : 'happy'));
-    setTimeout(() => { this.root.remove(); this.table?.dispose(); this.onEnd(won); }, 2600);
+    this.offRules(); setTimeout(() => { this.root.remove(); this.table?.dispose(); this.onEnd(won); }, 2600);
   }
 
   // ---------------- 小室怎么打 ----------------
@@ -415,7 +454,7 @@ export class CardGame {
     await this.play(1, v);
   }
 
-  dispose() { this.ended = true; this.root.remove(); this.table?.dispose(); }
+  dispose() { this.ended = true; this.offRules(); this.root.remove(); this.table?.dispose(); }
 }
 const ICON_SHIELD = `<span style="width:26px;height:26px;display:inline-block">${ICON[4]}</span>`;
 void css;

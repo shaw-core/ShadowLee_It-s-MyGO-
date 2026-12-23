@@ -375,6 +375,9 @@ export async function buildShitsu(base: string, files: ShitsuFiles = SAMPLE_FILE
     j.colliderGroups = j.colliderGroups
       .map(g => ({ ...g, colliders: g.colliders.filter(c => c.parent?.name === 'J_Bip_C_Head') }))
       .filter(g => g.colliders.length > 0);
+    // J 的长发原本 gravity 为 0、只靠回弹撑住形状；换到 A 身上、手臂一动，两侧的发束会翘成「翅膀」。
+    // 加一点往下的重力、稍微软一点，让发束垂下来贴着肩背
+    if (/Hair/.test(j.bone.name)) { j.settings.gravityPower = 0.35; j.settings.gravityDir.set(0, -1, 0); j.settings.stiffness *= 0.55; j.settings.dragForce = 0.55; }
   }
   const orange = tint([150, 60, 20], [255, 180, 110], 0.85);
   recolor(body, n => HAIR(n), 'ssHair', orange, 0xd07a50);
