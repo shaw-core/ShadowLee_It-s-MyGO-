@@ -16,7 +16,7 @@ import { ensureStyles } from './stream';
 import { Meta, GEARS, saveMeta, pushRecord } from './streamMeta';
 import { KIMO_FANS, fanAvatar } from './kimoFans';
 import type { Api } from './danmakuData';
-import { WEAPONS, WeaponId, ITEMS, ITEM, ItemDef, SETS, Tag, EVENTS, EventDef, C, ACTS, BossDef, FoeType, NodeKind, NODE_INFO, makeMap } from './danmakuData';
+import { WEAPONS, WeaponId, ITEMS, ITEM, ItemDef, SETS, Tag, EVENTS, EventDef, C, ACTS, BossDef, FoeType, NodeKind, NODE_INFO, makeMap, DIFFS, DiffId } from './danmakuData';
 
 export const W = 1100, H = 900;              // 场地变大：Kimo熊 在上面，豆沙在下面，中间留出走位空间
 const FWD = -Math.PI / 2;
@@ -25,14 +25,14 @@ export interface Bullet {
   r: number; w: number; h: number; kind: 'dot' | 'bar' | 'star' | 'q' | 'big'; color: string; grazed: boolean; t: number; ghost: number;
   reaim: number; split: number; dead?: boolean;
 }
-export interface Shot { x: number; y: number; vx: number; vy: number; dmg: number; homing: boolean; pierce: number; split?: boolean; }
+export interface Shot { x: number; y: number; vx: number; vy: number; dmg: number; homing: boolean; pierce: number; split?: boolean; assist?: number; }
 export type { FoeType };
 export interface Foe { x: number; y: number; vx: number; vy: number; r: number; hp: number; max: number; type: FoeType; cd: number; t: number; fan: number; state: number; tx: number; ty: number; hitT: number; }
 export interface Pick { x: number; y: number; vx: number; vy: number; kind: 'gift' | 'heart' | 'orange' | 'bomb' | 'big'; }
 export interface Puff { x: number; y: number; t: number; color: string; r: number; }
 export interface EBeam { x: number; y: number; a: number; t: number; warn: number; dur: number; w: number; spin: number; follow: boolean; }
 /** 豆沙的音波：从船往前推的一段弧 */
-export interface Wave { x: number; y: number; r: number; t: number; life: number; arc: number; full: boolean; hit: Set<unknown>; }
+export interface Wave { x: number; y: number; r: number; t: number; life: number; arc: number; full: boolean; hit: Set<unknown>; a: number; }
 export interface Boss {
   def: BossDef; x: number; y: number; tx: number; ty: number; hp: number; max: number; ci: number; timer: number;
   t: number; cd: number; ang: number; ang2: number; sub: number; slam: number; hitT: number; moveT: number; entering: boolean;
@@ -52,6 +52,8 @@ type EventId = 'wifi' | 'pot' | 'alarm' | 'window' | 'orange' | 'parcel';
 const EVENT_ICON: Record<EventId, IconKind> = { wifi: 'wifi', pot: 'pot', alarm: 'alarm', window: 'window', orange: 'orange', parcel: 'paw' };
 export const BAR_COLORS = ['#ff4f86', '#ff9f1a', '#3d8bff', '#22b573', '#a35cff'];
 const VOICES = ['other_06.mp3', 'jiejie_02.mp3', 'other_09.mp3', 'baobao_02.mp3', 'mama_01.mp3', 'other_00.mp3'];
+/** 三把主武器的伤害系数（乘在基准 DPS 上）。越容易打中系数越低；用自动躲弹机器人打实战关卡对齐（见 docs/qa） */
+const STAR_K = 1.0, STAR_ASSIST = 1.5, LASER_K = 1.6, WAVE_K = 0.95;
 const FOE_HP: Record<FoeType, number> = { basic: 6, triple: 8, ring: 9, flood: 10, dash: 5, sniper: 7, gift: 14 };
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
@@ -76,7 +78,7 @@ export class StreamRun {
   px = W / 2; py = H - 90;
   hp = 3; maxHp = 3; shield = 0; private bombs = 2; inv = 0;
   weapon: WeaponId = 'star'; wlv = 1; evolved = false;
-  private fireT = 0; private waveT = 0; private fullWaveT = 3; waveGuard = 3;
+  private fireT = 0; private waveT = 0; private fullWaveT = 3; 
   private skills: (SkillId | null)[] = [null, null]; private skillCd = [0, 0]; private cdMul = 1;
   shieldT = 0; slowT = 0; catT = 0; beamT = 0; private goldT = 0;
   warpCd = 0; warpMax = 8; private warpCharges = 1; private warpStock = 1; private warpDur = 2.6;
@@ -92,7 +94,7 @@ export class StreamRun {
   private segT = 0; private spawnT = 0; private between = true; private segLen = 20;
   boss: Boss | null = null;
   event: EventId | null = null; private wind = 0; private smoke: { x: number; y: number; r: number; vx: number }[] = []; private laggy = false;
-  viewers = 7; private peak = 7; gifts = 0; kills = 0; private diff = 1; private slowmo = 0;
+  viewers = 7; private peak = 7; gifts = 0; kills = 0; private slowmo = 0; private lvl = DIFFS.normal;
   combo = 0; private comboT = 0;
   time = 0; private magnetBoost = 0;
   aimAngle = FWD; focus = false;
@@ -100,10 +102,11 @@ export class StreamRun {
 
   constructor(private host: HTMLElement, private meta: Meta, private onEnd: (r: RunResult) => void, private hooks: StreamHooks = {}) {
     ensureStyles();
-    this.diff = 1 + Math.min(0.8, meta.wins * 0.15);
+    // 难度由开播前选的档位决定（标题界面）；不再按通关次数自动变难
+    this.lvl = DIFFS[meta.level ?? 'normal'];
     const g = meta.gear;
     this.dmg = 1 + g.mic * 0.18; this.grazeR = 26 + g.light * 8; this.iTime = 1.2 + g.phones * 0.35; this.speed = 280 + g.chair * 25;
-    this.maxHp = this.hp = 3 + g.heart;
+    this.maxHp = this.hp = Math.max(1, 3 + g.heart + this.lvl.life);
     this.root = div(host, 'position:absolute;inset:0;z-index:40;font-family:system-ui,sans-serif;user-select:none;pointer-events:none;animation:vfade .4s');
     this.fx = document.createElement('canvas'); this.fx.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'; this.root.appendChild(this.fx);
     this.ctx = this.fx.getContext('2d')!;
@@ -274,7 +277,7 @@ export class StreamRun {
   shoot(x: number, y: number, ang: number, sp: number, o: Partial<Bullet> = {}): Bullet {
     const kind = o.kind ?? 'dot';
     const fast = this.has('nightowl') ? 1.15 : 1;
-    const b: Bullet = { x, y, ang, sp: sp * Math.sqrt(this.diff) * fast, acc: 0, spin: 0, minSp: 0, maxSp: 700, r: kind === 'big' ? 12 : kind === 'star' ? 8 : 7, w: 0, h: 0, kind, color: '#ff4f86', grazed: false, t: 0, ghost: 0, reaim: 0, split: 0, ...o };
+    const b: Bullet = { x, y, ang, sp: sp * this.lvl.bullet * fast, acc: 0, spin: 0, minSp: 0, maxSp: 700, r: kind === 'big' ? 12 : kind === 'star' ? 8 : 7, w: 0, h: 0, kind, color: '#ff4f86', grazed: false, t: 0, ghost: 0, reaim: 0, split: 0, ...o };
     if (kind === 'bar') { b.w = rand(46, 72); b.h = 12; b.color = o.color ?? pick(BAR_COLORS); }
     this.bullets.push(b); return b;
   }
@@ -488,7 +491,7 @@ export class StreamRun {
     }, 1300);
   }
   private addFoe(type: FoeType, x = rand(90, W - 90), y = -30): Foe {
-    const d = this.diff * (1 + this.act * 0.3);
+    const d = this.lvl.hp * (1 + this.act * 0.3);
     const f: Foe = { x, y, vx: 0, vy: 0, r: 22, hp: FOE_HP[type] * d, max: FOE_HP[type] * d, type, cd: rand(0.8, 1.6), t: 0,
       fan: Math.floor(Math.random() * KIMO_FANS.length), state: 0, tx: x, ty: rand(90, 330), hitT: 0 };
     if (type === 'flood') { f.x = Math.random() < 0.5 ? -40 : W + 40; f.y = rand(60, 110); f.vx = f.x < 0 ? 120 : -120; f.ty = f.y; }
@@ -498,7 +501,7 @@ export class StreamRun {
   }
   private spawnBoss(def: BossDef) {
     const b: Boss = { def, x: W / 2, y: -160, tx: W / 2, ty: def.elite ? 150 : 140, hp: 1, max: 1, ci: 0, timer: def.cards[0].time, t: 0, cd: 1.6, ang: 0, ang2: 0, sub: 0, slam: 0, hitT: 0, moveT: 0, entering: true };
-    b.max = b.hp = def.cards[0].hp * this.diff * (1 + this.act * 0.25) * (def.elite ? 1.2 : 1);   // 精英比杂兵波难一点
+    b.max = b.hp = def.cards[0].hp * this.lvl.hp * (1 + this.act * 0.25) * (def.elite ? 1.2 : 1);   // 精英比杂兵波难一点
     this.boss = b;
     if (!def.elite) { this.hooks.react?.('boss'); synthTone(110, 0.8, 'sawtooth', 0.05, 330); synthTone(165, 0.8, 'sawtooth', 0.04, 440, 0.2); }
     else synthTone(220, 0.4, 'sawtooth', 0.04, 440);
@@ -517,10 +520,11 @@ export class StreamRun {
     this.spawnT -= dt; if (this.spawnT > 0) return;
     // 同时在场会开火的杂兵有上限（第一幕 4 只，之后每幕 +1）：打得慢也不会越积越多、弹幕越来越密
     const shooters = this.foes.filter(f => f.type !== 'gift' && f.type !== 'dash').length;
-    if (shooters >= 4 + this.act) { this.spawnT = 0.3; return; }
+    const cap = Math.max(2, 4 + this.act + this.lvl.cap);
+    if (shooters >= cap) { this.spawnT = 0.3; return; }
     const t = pick(ACTS[this.act].foes); this.addFoe(t);
-    if (t === 'basic' && Math.random() < 0.4 && shooters + 1 < 4 + this.act) this.addFoe('basic');
-    this.spawnT = (t === 'flood' ? 2.6 : t === 'dash' ? 0.9 : 1.15) / Math.sqrt(this.diff * (1 + this.act * 0.25));
+    if (t === 'basic' && Math.random() < 0.4 && shooters + 1 < cap) this.addFoe('basic');
+    this.spawnT = (t === 'flood' ? 2.6 : t === 'dash' ? 0.9 : 1.15) / (this.lvl.spawn * Math.sqrt(1 + this.act * 0.25));
   }
 
   // ============================================================ 三选一（道具 / 藏品）
@@ -651,8 +655,9 @@ export class StreamRun {
     if (this.boss && !this.boss.entering && this.onLine(x, y, a, w, this.boss.x, this.boss.y, this.bossR())) this.damageBoss(dmg);
     if (burn) this.bullets = this.bullets.filter(b => !(b.ghost <= 0 && this.onLine(x, y, a, w, b.x, b.y, (b.r || b.h / 2) + 2)));
   }
-  /** 三把主武器共用的单体 DPS 曲线（伤害倍率 1、攻速 1 时每秒伤害）：1 级 9 → 5 级 22，双声道每层 +25%。
-   *  各自的特点只体现在「怎么打」：星星有散射副弹，激光穿透一条线，音波近身扇形、一道打中一排、有限量的护音能震碎小弹 */
+  /** 主武器的基准单体 DPS 曲线（伤害倍率 1、攻速 1 时每秒伤害）：1 级 9 → 5 级 22，双声道每层 +25%。
+   *  平衡原则：越容易打中，理论伤害越低——音波自动锁定 ×0.8，激光瞬间命中 ×1.0，星星要靠走位 ×1.15（另有轻微吸附）。
+   *  各自的特点只体现在「怎么打」：星星有散射副弹，激光穿透一条线，音波自动锁定、按住 Shift 变音墙挡小弹 */
   private weaponDps() { return (9 + 3.25 * (this.wlv - 1)) * (1 + 0.25 * this.multi); }
   private fireMain(dt: number) {
     const focus = this.focus, rate = this.fireRate(), m = this.dmgMul('main'), dps = this.weaponDps();
@@ -662,50 +667,60 @@ export class StreamRun {
       if (this.fireT > 0) return;
       this.fireT += 0.11;
       // 正面几列平分这一轮的伤害（列数多 = 更好打中，不是更痛）；3 级起两侧多一对散射副弹（打杂兵用）
-      const cols = 1 + Math.floor((this.wlv - 1) / 2) + this.multi, gap = focus ? 7 : 12, per = dps * 0.11 / cols;
-      for (let i = 0; i < cols; i++) this.myShots.push({ x: this.px + (i - (cols - 1) / 2) * gap, y: this.py - 16, vx: 0, vy: -700, dmg: m * per, homing: this.has('chaser'), pierce: 0, split: this.evolved });
+      const cols = 1 + Math.floor((this.wlv - 1) / 2) + this.multi, gap = focus ? 7 : 12, per = dps * STAR_K * 0.11 / cols;
+      for (let i = 0; i < cols; i++) this.myShots.push({ x: this.px + (i - (cols - 1) / 2) * gap, y: this.py - 16, vx: 0, vy: -700, dmg: m * per, homing: this.has('chaser'), pierce: 0, split: this.evolved, assist: focus ? 0 : STAR_ASSIST });
       const side = this.wlv >= 5 ? 2 : this.wlv >= 3 ? 1 : 0;
-      for (let i = 1; i <= side; i++) for (const s of [-1, 1]) { const a = FWD + s * (focus ? 0.08 : 0.2) * i; this.myShots.push({ x: this.px, y: this.py, vx: Math.cos(a) * 660, vy: Math.sin(a) * 660, dmg: m * per * 0.7, homing: this.has('chaser'), pierce: 0, split: this.evolved }); }
+      for (let i = 1; i <= side; i++) for (const s of [-1, 1]) { const a = FWD + s * (focus ? 0.08 : 0.2) * i; this.myShots.push({ x: this.px, y: this.py, vx: Math.cos(a) * 660, vy: Math.sin(a) * 660, dmg: m * per * 0.7, homing: this.has('chaser'), pierce: 0, split: this.evolved, assist: focus ? 0 : STAR_ASSIST }); }
     } else if (this.weapon === 'laser') {
       // 一直往前照的光束；每 0.08 秒结算一次伤害
-      const w = 14 + this.wlv * 4 + this.multi * 6;
+      const w = 22 + this.wlv * 4 + this.multi * 6;
       const angs = this.evolved ? [FWD - 0.25, FWD, FWD + 0.25] : [FWD];
       this.fireT = Math.max(this.fireT - dt * rate, -0.08);
       const tickNow = this.fireT <= 0; if (tickNow) this.fireT += 0.08;
       for (const a of angs) {
         this.beams.push({ x: this.px, y: this.py - 10, a, t: 0, w, life: 0.06 });
-        if (tickNow) this.laserHit(this.px, this.py - 10, a, w, m * dps * 0.08 * 0.95, this.wlv >= 4);
+        if (tickNow) this.laserHit(this.px, this.py - 10, a, w, m * dps * 0.08 * LASER_K, this.wlv >= 4);
       }
     } else {
-      // 音波：往前推的弧，一道能打中弧上所有敌人，伤害高、射程短，护音储量够时能震碎小弹
+      // 音波（不按 Shift）：自动锁定最近的敌人推过去，射程全屏，一定打得中；伤害是三把里最低的
+      // 按住 Shift：不出音波，船头前方变成一面音墙（见 updateWaves），挡小弹、没有输出
       this.waveT = Math.max(this.waveT - dt * rate, -0.32);
-      if (this.waveT <= 0) {
+      if (!focus && this.waveT <= 0) {
         this.waveT += 0.32;
-        this.waves.push({ x: this.px, y: this.py - 10, r: 20, t: 0, life: 0.75 + this.wlv * 0.05, arc: 0.9 + this.multi * 0.3 + (focus ? -0.3 : 0), full: false, hit: new Set() });
+        const tg = this.nearestFoe(this.px, this.py - 10);
+        const a = tg ? Math.atan2(tg.y - (this.py - 10), tg.x - this.px) : FWD;
+        const dist = tg ? Math.hypot(tg.x - this.px, tg.y - (this.py - 10)) : 500;
+        this.waves.push({ x: this.px, y: this.py - 10, r: 20, t: 0, life: Math.min(1.4, dist / 760 + 0.2), arc: 0.5 + this.multi * 0.15, full: false, hit: new Set(), a });
         synthTone(240 + this.wlv * 20, 0.06, 'sine', 0.02);
       }
-      if (this.evolved) { this.fullWaveT -= dt; if (this.fullWaveT <= 0) { this.fullWaveT = 3; this.waves.push({ x: this.px, y: this.py, r: 20, t: 0, life: 1.0, arc: Math.PI * 2, full: true, hit: new Set() }); synthNoise(0.3, 0.05, 600, 0.6); } }
+      if (this.evolved) { this.fullWaveT -= dt; if (this.fullWaveT <= 0) { this.fullWaveT = 3; this.waves.push({ x: this.px, y: this.py, r: 20, t: 0, life: 1.0, arc: Math.PI * 2, full: true, hit: new Set(), a: FWD }); synthNoise(0.3, 0.05, 600, 0.6); } }
     }
   }
+  /** 音墙（音波 + 按住 Shift）：船头前方一道弧，持续震碎碰到的小弹；长条弹、大弹挡不住；墙在的时候没有输出 */
+  wallOn = false;
+  static readonly WALL_R = 62; static readonly WALL_ARC = 2.0;
   private updateWaves(dt: number) {
-    const gmax = 3 + Math.floor(this.wlv / 2) + this.multi;
-    this.waveGuard = Math.min(gmax, this.waveGuard + dt * 1.0);
-    // 一道音波（0.32 秒一发）的伤害：单体比另外两把高 15%（要贴近才打得到）；杂兵随距离稍微衰减
-    const m = this.dmgMul('main'), hitDmg = this.weaponDps() * 0.32 * 1.15;
-    for (const w of this.waves) {
-      w.t += dt; w.r += (w.full ? 900 : 620) * dt;   // 射程：1 级约 520px，5 级约 640px（站在下半屏也够得着上半屏的敌人）
-      const inArc = (x: number, y: number, pad: number) => { const dx = x - w.x, dy = y - w.y, d = Math.hypot(dx, dy); if (Math.abs(d - w.r) > 22 + pad) return false; if (w.full) return true; let da = Math.atan2(dy, dx) - FWD; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) < w.arc / 2; };
-      for (const f of this.foes) if (!w.hit.has(f) && inArc(f.x, f.y, f.r)) { w.hit.add(f); f.hp -= m * hitDmg * (w.full ? 0.6 : 0.85 - w.t / w.life * 0.3); f.hitT = 0.12; }
-      const b = this.boss; if (b && !b.entering && !w.hit.has(b) && inArc(b.x, b.y, this.bossR())) { w.hit.add(b); this.damageBoss(m * hitDmg * (w.full ? 0.6 : 1)); }
-      // 只有进化后的全屏音波（全场开麦，每 3 秒一次）震碎弹幕；普通音波挡弹太超模
-      // 挡弹：音波有一个「护音」储量（3~5 颗，每秒回 1 颗），每震碎一颗普通小弹（圆弹、问号弹、星星弹）用掉 1 颗；
-      // 长条弹和大弹震不碎。零星的瞄准弹能挡，密集弹幕一下就把储量打空，还是得躲。
-      // 进化后的全屏音波（全场开麦）不限量、什么都碎
-      if (w.full) this.bullets = this.bullets.filter(x => !(x.ghost <= 0 && inArc(x.x, x.y, 6)));
-      else if (this.waveGuard >= 1) this.bullets = this.bullets.filter(x => {
-        if (this.waveGuard < 1 || x.ghost > 0 || x.kind === 'bar' || x.kind === 'big' || !inArc(x.x, x.y, 6)) return true;
-        this.waveGuard--; this.puffs.push({ x: x.x, y: x.y, t: 0.35, color: '#9fe8ff', r: 14 }); return false;
+    this.wallOn = this.weapon === 'wave' && this.focus && !this.ended;
+    if (this.wallOn) {
+      const R = StreamRun.WALL_R, half = StreamRun.WALL_ARC / 2;
+      this.bullets = this.bullets.filter(x => {
+        if (x.ghost > 0 || x.kind === 'bar' || x.kind === 'big') return true;
+        const dx = x.x - this.px, dy = x.y - this.py, d = Math.hypot(dx, dy);
+        if (Math.abs(d - R) > 12 + (x.r || 4)) return true;
+        let da = Math.atan2(dy, dx) - FWD; da = Math.atan2(Math.sin(da), Math.cos(da));
+        if (Math.abs(da) > half) return true;
+        this.puffs.push({ x: x.x, y: x.y, t: 0.35, color: '#9fe8ff', r: 14 }); return false;
       });
+    }
+    // 一道音波（0.32 秒一发）的伤害 = 基准 × 0.8（自动锁定，最好打中）
+    const m = this.dmgMul('main'), hitDmg = this.weaponDps() * 0.32 * WAVE_K;
+    for (const w of this.waves) {
+      w.t += dt; w.r += (w.full ? 900 : 760) * dt;
+      const inArc = (x: number, y: number, pad: number) => { const dx = x - w.x, dy = y - w.y, d = Math.hypot(dx, dy); if (Math.abs(d - w.r) > 22 + pad) return false; if (w.full) return true; let da = Math.atan2(dy, dx) - w.a; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) < w.arc / 2 + pad / Math.max(40, d); };
+      for (const f of this.foes) if (!w.hit.has(f) && inArc(f.x, f.y, f.r)) { w.hit.add(f); f.hp -= m * hitDmg * (w.full ? 0.6 : 1); f.hitT = 0.12; }
+      const b = this.boss; if (b && !b.entering && !w.hit.has(b) && inArc(b.x, b.y, this.bossR())) { w.hit.add(b); this.damageBoss(m * hitDmg * (w.full ? 0.6 : 1)); }
+      // 进化后的全屏音波（全场开麦，每 3 秒一次）震碎所有弹幕
+      if (w.full) this.bullets = this.bullets.filter(x => !(x.ghost <= 0 && inArc(x.x, x.y, 6)));
     }
     this.waves = this.waves.filter(w => w.t < w.life);
   }
@@ -765,14 +780,16 @@ export class StreamRun {
     this.foes = this.foes.filter(f => { if (f.hp <= 0) { this.killFoe(f); return false; } return f.y < H + 80 && f.y > -260 && f.x > -140 && f.x < W + 140; });
     // 星星
     for (const s of this.myShots) {
-      if (s.homing) { const tg = this.nearestFoe(s.x, s.y); if (tg) { const a = Math.atan2(tg.y - s.y, tg.x - s.x), sp2 = Math.hypot(s.vx, s.vy), cur = Math.atan2(s.vy, s.vx); let da = a - cur; da = Math.atan2(Math.sin(da), Math.cos(da)); const na = cur + clamp(da, -4.5 * dt, 4.5 * dt); s.vx = Math.cos(na) * sp2; s.vy = Math.sin(na) * sp2; } }
+      // 追踪：藏品/技能给的是强追踪；星星本身带轻微吸附（只往前方 70° 以内的敌人拐，慢速时关掉、直线集中）
+      const turn = s.homing ? 4.5 : s.assist ?? 0;
+      if (turn) { const tg = this.nearestFoe(s.x, s.y); if (tg) { const a = Math.atan2(tg.y - s.y, tg.x - s.x), sp2 = Math.hypot(s.vx, s.vy), cur = Math.atan2(s.vy, s.vx); let da = a - cur; da = Math.atan2(Math.sin(da), Math.cos(da)); if (s.homing || Math.abs(da) < 1.2) { const na = cur + clamp(da, -turn * dt, turn * dt); s.vx = Math.cos(na) * sp2; s.vy = Math.sin(na) * sp2; } } }
       s.x += s.vx * dt; s.y += s.vy * dt;
     }
     const bR = this.bossR(), spawned: Shot[] = [];
     this.myShots = this.myShots.filter(s => {
       if (s.y < -40 || s.y > H + 40 || s.x < -40 || s.x > W + 40) return false;
       const onHit = () => { if (s.split) { s.split = false; for (const o of [-0.6, 0, 0.6]) { const a = Math.atan2(s.vy, s.vx) + o; spawned.push({ x: s.x, y: s.y, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, dmg: s.dmg * 0.5, homing: true, pierce: 0 }); } } };
-      for (const f of this.foes) if (Math.hypot(s.x - f.x, s.y - f.y) < f.r + 4) { f.hp -= s.dmg; f.hitT = 0.1; this.addViewers(0.5); onHit(); if (s.pierce-- > 0) { s.y -= 30; continue; } return false; }
+      for (const f of this.foes) if (Math.hypot(s.x - f.x, s.y - f.y) < f.r + 8) { f.hp -= s.dmg; f.hitT = 0.1; this.addViewers(0.5); onHit(); if (s.pierce-- > 0) { s.y -= 30; continue; } return false; }
       if (this.boss && !this.boss.entering && Math.hypot(s.x - this.boss.x, s.y - this.boss.y) < bR) { this.damageBoss(s.dmg); onHit(); return false; }
       return true;
     });
@@ -827,12 +844,12 @@ export class StreamRun {
     if (b.ghost > 0) b.ghost = Math.max(0, b.ghost - dt);
     if (b.acc) b.sp = clamp(b.sp + b.acc * dt, b.minSp, b.maxSp);
     if (b.spin) b.ang += b.spin * dt;
-    if (b.reaim && b.t >= b.reaim) { b.reaim = 0; b.ang = this.aimFrom(b.x, b.y); b.acc = 340; b.sp = Math.max(b.sp, 40); b.maxSp = 320 * Math.sqrt(this.diff); }
+    if (b.reaim && b.t >= b.reaim) { b.reaim = 0; b.ang = this.aimFrom(b.x, b.y); b.acc = 340; b.sp = Math.max(b.sp, 40); b.maxSp = 320 * this.lvl.bullet; }
     if (b.split && b.t >= b.split) { b.split = 0; b.dead = true; for (let i = 0; i < 6; i++) this.shoot(b.x, b.y, i / 6 * Math.PI * 2 + b.t, 95, { color: b.color }); }
     b.x += Math.cos(b.ang) * b.sp * dt + (this.wind ? this.wind * 0.3 * dt : 0); b.y += Math.sin(b.ang) * b.sp * dt;
   }
   private foeStep(f: Foe, dt: number) {
-    f.t += dt; f.cd -= dt;
+    f.t += dt; f.cd -= dt * this.lvl.fire;
     const s = 160;
     // 杂兵到位后 0.9 秒才开第一枪（给反应时间）；待满 9 秒就退场、不再开火（不会一直堆在屏幕上）
     if (f.t > 9 && (f.type === 'basic' || f.type === 'triple' || f.type === 'ring' || f.type === 'sniper')) f.ty = -320;
@@ -918,7 +935,7 @@ export class StreamRun {
     b.x += (b.tx - b.x) * Math.min(1, dt * 1.6); b.y += (b.ty - b.y) * Math.min(1, dt * 1.6);
     b.timer -= dt;
     if (b.timer <= 0) { this.cardEnd(false); return; }
-    b.cd -= dt;
+    b.cd -= dt * this.lvl.fire;
     if (b.cd <= 0) { b.sub++; b.cd = C[b.def.cards[b.ci].fire](b, this as unknown as Api); }
   }
   private declare() {
@@ -941,7 +958,7 @@ export class StreamRun {
     b.ci++;
     if (b.ci >= b.def.cards.length) { this.bossDown(); return; }
     const card = b.def.cards[b.ci];
-    b.max = b.hp = card.hp * this.diff * (1 + this.act * 0.25) * (b.def.elite ? 1.2 : 1); b.timer = card.time; b.ang = 0; b.ang2 = 0;
+    b.max = b.hp = card.hp * this.lvl.hp * (1 + this.act * 0.25) * (b.def.elite ? 1.2 : 1); b.timer = card.time; b.ang = 0; b.ang2 = 0;
     setTimeout(() => { if (this.boss === b) this.declare(); }, 700); b.cd = 99;
   }
   private bossDown() {
@@ -968,9 +985,9 @@ export class StreamRun {
     this.hooks.react?.(won ? 'win' : 'lose'); this.hooks.layer?.(0);
     const m = this.meta;
     const stageReached = won ? 3 : this.act + Math.max(0, this.step) / 7;
-    const score = Math.round(this.peak) + this.gifts * 5 + this.kills * 20 + (won ? 3000 : 0) + Math.floor(stageReached * 800);
+    const score = Math.round((Math.round(this.peak) + this.gifts * 5 + this.kills * 20 + (won ? 3000 : 0) + Math.floor(stageReached * 800)) * this.lvl.score);
     m.gifts += this.gifts; m.runs++; if (won) m.wins++; m.best = Math.max(m.best, Math.round(this.peak));
-    const rank = pushRecord(m, { score, stage: this.act + 1, won, peak: Math.round(this.peak), gifts: this.gifts, kills: this.kills, date: Date.now() });
+    const rank = pushRecord(m, { score, stage: this.act + 1, won, peak: Math.round(this.peak), gifts: this.gifts, kills: this.kills, date: Date.now(), level: this.meta.level ?? 'normal' });
     saveMeta(m);
     const res = div(this.root, 'position:absolute;inset:0;z-index:20;pointer-events:auto;display:grid;place-items:center;background:rgba(20,14,30,.6);animation:vfade .4s');
     const box = div(res, 'display:flex;flex-direction:column;align-items:center;gap:12px;animation:cpop .5s');
@@ -1027,6 +1044,20 @@ export function openTitle(host: HTMLElement, meta: Meta, hk: TitleHooks) {
     return body;
   };
   btn('开播', true, () => { cleanup(); hk.start(); });
+  // 难度：开播按钮下面一排可点的档位
+  const diffRow = div(menu, 'display:flex;gap:6px;margin:-2px 0 4px');
+  const diffTip = div(menu, 'color:#fff;font:700 12px system-ui;text-shadow:0 1px 4px #000;margin-top:-6px;min-height:16px');
+  const drawDiff = () => {
+    diffRow.innerHTML = ''; const cur = meta.level ?? 'normal';
+    for (const id of Object.keys(DIFFS) as DiffId[]) {
+      const d = DIFFS[id], on = id === cur;
+      const c = div(diffRow, `padding:4px 12px;border-radius:999px;cursor:pointer;font:800 14px 'Klee One',system-ui;background:${on ? d.color : 'rgba(255,250,240,.85)'};color:${on ? '#fff' : '#4a3b33'};box-shadow:0 3px 0 ${on ? 'rgba(0,0,0,.25)' : '#c9b8a6'}`, d.name);
+      c.addEventListener('click', () => { meta.level = id; saveMeta(meta); synthTone(1000, 0.04, 'triangle', 0.03); drawDiff(); });
+      c.addEventListener('mouseenter', () => { diffTip.textContent = d.text; });
+    }
+    diffTip.textContent = DIFFS[cur].text;
+  };
+  drawDiff();
   btn('直播间（升级设备）', false, () => {
     const body = openPanel('直播间');
     const head = div(body, 'display:flex;align-items:center;gap:8px;color:#c9831a;font:800 20px system-ui');
@@ -1053,8 +1084,8 @@ export function openTitle(host: HTMLElement, meta: Meta, hk: TitleHooks) {
     if (!rows.length) { div(body, 'opacity:.7', '还没有记录，先开一场吧。'); return; }
     const d = (t: number) => { const x = new Date(t); return `${x.getMonth() + 1}/${x.getDate()} ${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`; };
     div(body, 'width:100%', `<table style="width:100%;border-collapse:collapse;font:14px system-ui">
-      <tr style="opacity:.6;font-size:12px"><th>#</th><th style="text-align:right">得分</th><th>到达</th><th style="text-align:right">观众</th><th style="text-align:right">礼物</th><th style="text-align:right">打下</th><th>时间</th></tr>
-      ${rows.map((r, i) => `<tr style="border-top:1px solid #eadfd0;${i === 0 ? 'font-weight:800;color:#c23a5a' : ''}"><td style="text-align:center;padding:5px">${i + 1}</td><td style="text-align:right">${r.score}</td><td style="text-align:center">${r.won ? '通关' : '第' + r.stage + '关'}</td><td style="text-align:right">${r.peak}</td><td style="text-align:right">${r.gifts}</td><td style="text-align:right">${r.kills}</td><td style="text-align:center;opacity:.6">${d(r.date)}</td></tr>`).join('')}
+      <tr style="opacity:.6;font-size:12px"><th>#</th><th style="text-align:right">得分</th><th>难度</th><th>到达</th><th style="text-align:right">观众</th><th style="text-align:right">礼物</th><th style="text-align:right">打下</th><th>时间</th></tr>
+      ${rows.map((r, i) => `<tr style="border-top:1px solid #eadfd0;${i === 0 ? 'font-weight:800;color:#c23a5a' : ''}"><td style="text-align:center;padding:5px">${i + 1}</td><td style="text-align:right">${r.score}</td><td style="text-align:center;color:${DIFFS[(r.level ?? 'normal') as DiffId].color};font-weight:800">${DIFFS[(r.level ?? 'normal') as DiffId].name}</td><td style="text-align:center">${r.won ? '通关' : '第' + r.stage + '关'}</td><td style="text-align:right">${r.peak}</td><td style="text-align:right">${r.gifts}</td><td style="text-align:right">${r.kills}</td><td style="text-align:center;opacity:.6">${d(r.date)}</td></tr>`).join('')}
     </table>`);
   });
   btn('怎么玩', false, () => {

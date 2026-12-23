@@ -13,8 +13,8 @@ export const GEARS: Gear[] = [
   { id: 'heart', name: '加一颗心', icon: 'heart', max: 2, cost: lv => 150 + lv * 150, text: '开播时多一颗心。' },
 ];
 /** 一场直播的记录（排行榜） */
-export interface RunRecord { score: number; stage: number; won: boolean; peak: number; gifts: number; kills: number; date: number; }
-export interface Meta { gifts: number; runs: number; wins: number; best: number; gear: Record<GearId, number>; tut?: boolean; board?: RunRecord[]; }
+export interface RunRecord { score: number; stage: number; won: boolean; peak: number; gifts: number; kills: number; date: number; level?: string; }
+export interface Meta { gifts: number; runs: number; wins: number; best: number; gear: Record<GearId, number>; tut?: boolean; board?: RunRecord[]; level?: 'easy' | 'normal' | 'hard' | 'lunatic'; }
 export function pushRecord(m: Meta, r: RunRecord) { m.board = [...(m.board ?? []), r].sort((a, b) => b.score - a.score).slice(0, 10); return m.board.indexOf(r); }
 const KEY = 'shadowlee.interlude.stream';
 export function loadMeta(): Meta {

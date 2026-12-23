@@ -63,6 +63,7 @@ export class DoushaShip {
   private prevHit = new WeakMap<object, number>(); private seenPuff = new WeakSet<object>();
   /** 屏幕空间冲击波（次元转移/清屏/破卡）：t 从 0 涨到 1，x/y 是屏幕 UV。home.ts 的后期 pass 读它 */
   readonly shock = { t: 1, x: 0.5, y: 0.5, k: 1 };
+  private wall: THREE.Mesh | null = null;
   private ray = new THREE.Raycaster(); private plane = new THREE.Plane(V3(0, 1, 0), 0);
 
   constructor() {
@@ -356,10 +357,20 @@ export class DoushaShip {
       const m = this.wavesP.next(); const R = w.r / U;
       const key = `${Math.round(w.arc * 100)}`;
       if (m.userData.key !== key) { m.geometry.dispose(); m.geometry = new THREE.RingGeometry(0.86, 1, 48, 1, Math.PI / 2 - w.arc / 2, w.arc); m.userData.key = key; }
+      // 锁定的音波：朝目标方向转（几何的弧心朝 -z = 弹幕平面的「往前」）
+      m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI / 2, -(w.a + Math.PI / 2), 0);
       m.scale.set(R, R, R); m.position.set(wx(w.x), 0.15, wz(w.y));
       const mm = m.material as THREE.MeshBasicMaterial; mm.opacity = Math.max(0, 1 - w.t / w.life) * (w.full ? 0.6 : 0.9); mm.color.set(w.full ? 0xffd25a : 0x9fe8ff);
     }
     this.wavesP.end();
+    // 音墙（音波 + Shift）：船头前方一道发光的弧
+    if (!this.wall) {
+      const arc = 2.0, g = new THREE.RingGeometry(0.82, 1, 48, 1, Math.PI / 2 - arc / 2, arc);
+      this.wall = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: hdr(0x9fe8ff, 1.8), transparent: true, opacity: 0.7, toneMapped: false, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+      this.wall.rotation.x = -Math.PI / 2; this.scene.add(this.wall);
+    }
+    this.wall.visible = r.wallOn;
+    if (r.wallOn) { const R = 62 / U; this.wall.scale.set(R, R, R); this.wall.position.set(tx, 0.2, tz); (this.wall.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(this.t * 20) * 0.15; }
     this.dronesP.begin();
     for (const d of r.drones) { const sp = this.dronesP.next(); sp.position.set(wx(d.x), 0.5, wz(d.y)); }
     this.dronesP.end();
@@ -467,7 +478,7 @@ export class DoushaShip {
     this.kimo.visible = false; this.fanBoss.visible = false;
     for (const p of [this.bullets, this.bars, this.foes, this.shots, this.beams, this.picks, this.puffs, this.eBeams, this.wavesP, this.dronesP]) { p.begin(); p.end(); }
     for (const i of [this.cores, this.coresGhost, this.barsI, this.barsGhost, this.halos]) { i.begin(); i.end(); }
-    this.hitDot.visible = false; this.shieldBall.visible = false; this.model.visible = true;
+    this.hitDot.visible = false; this.shieldBall.visible = false; this.model.visible = true; if (this.wall) this.wall.visible = false;
     const a = this.t * 0.25;
     this.camera.position.set(Math.sin(a) * 5.5, 2.6, 2.5 + Math.cos(a) * 5.5);
     this.camera.up.set(0, 1, 0); this.camera.lookAt(0, 1.2, 2.5);
