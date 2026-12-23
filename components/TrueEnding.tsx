@@ -15,6 +15,8 @@ import { buildCharacter, SkinId, CharacterRig } from '../game3d/characters3d';
 import { Vox } from '../game3d/voxel';
 import { SPECIAL_CG_URL } from '../constants';
 import { sfx } from '../core/audio';
+import { score } from '../core/score';
+import FanBoard from './FanBoard';
 
 // ---------------- 真结局的原文（不改） ----------------
 export const ENDING_LINES = {
@@ -27,6 +29,14 @@ export const ENDING_LINES = {
   ],
   more: { text: '更多故事在这里：https://space.bilibili.com/1703797642/', link: 'https://space.bilibili.com/1703797642/' },
   thanks: '谢谢你愿意陪她们走到这里。',
+};
+
+/** 房间电脑桌面上的概念 MV（作者在 B 站发布的「折纸的世界-二人的房间」） */
+export const ROOM_MV = {
+  file: '折纸的世界.mp4',
+  title: '「折纸的世界-二人的房间」李豆沙的次元冲刺概念MV',
+  bvid: 'BV1BmUWzMEau',
+  link: 'https://www.bilibili.com/video/BV1BmUWzMEau/',
 };
 
 // All room photographs are local images, captured from the character photo scenes.
@@ -488,6 +498,8 @@ const Clock: React.FC = () => {
 const Desktop: React.FC<{ onOpen: (who: 'dousha' | 'novus') => void; onClose: () => void; children?: React.ReactNode }> = ({ onOpen, onClose, children }) => {
   const [sel, setSel] = useState<string | null>(null);
   const [tip, setTip] = useState<string | null>(null);
+  const [mv, setMv] = useState(false);
+  const [board, setBoard] = useState(false);
   const icons = useMemo(() => ({ dousha: portrait('dousha', 'smile').toDataURL(), novus: portrait('novus', 'smile').toDataURL() }), []);
   const Icon: React.FC<{ id: string; label: string; img?: string; glyph?: string; onDouble: () => void }> = ({ id, label, img, glyph, onDouble }) => (
     <button onClick={e => { e.stopPropagation(); setSel(id); sfx('click'); }} onDoubleClick={e => { e.stopPropagation(); onDouble(); }}
@@ -510,11 +522,15 @@ const Desktop: React.FC<{ onOpen: (who: 'dousha' | 'novus') => void; onClose: ()
         <div className="absolute left-4 top-4 grid gap-1">
           <Icon id="dousha" label="小李" img={icons.dousha} onDouble={() => onOpen('dousha')} />
           <Icon id="novus" label="小室" img={icons.novus} onDouble={() => onOpen('novus')} />
+          <Icon id="mv" label="折纸的世界" glyph="🎞" onDouble={() => { sfx('confirm'); setBoard(false); setMv(true); }} />
+          <Icon id="board" label="沙按钮" glyph="🐼" onDouble={() => { sfx('confirm'); setMv(false); setBoard(true); }} />
           <Icon id="bin" label="回收站" glyph="🗑" onDouble={() => { setTip('回收站是空的。'); setTimeout(() => setTip(null), 1800); }} />
         </div>
         {!children && <div className="absolute left-1/2 top-6 -translate-x-1/2 text-xs font-bold text-ink/60 bg-white/60 px-3 py-1 rounded-full">双击图标打开</div>}
         {tip && <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-white border-2 border-ink px-4 py-2 text-sm font-bold text-ink rounded-lg shadow">{tip}</div>}
         {children}
+        {mv && <MvPlayer onClose={() => { sfx('back'); setMv(false); }} />}
+        {board && <FanBoard onClose={() => { sfx('back'); setBoard(false); }} />}
         {/* 任务栏 */}
         <div className="absolute inset-x-0 bottom-0 h-10 flex items-center gap-2 px-3 text-white text-xs" style={{ background: 'rgba(30,58,138,.85)', backdropFilter: 'blur(6px)' }}>
           <span className="w-7 h-7 grid place-items-center rounded-md bg-white/15 font-bold">♥</span>
@@ -523,6 +539,31 @@ const Desktop: React.FC<{ onOpen: (who: 'dousha' | 'novus') => void; onClose: ()
           <button onClick={e => { e.stopPropagation(); sfx('back'); onClose(); }} className="ml-2 w-7 h-7 grid place-items-center rounded-md hover:bg-white/20" title="关机" aria-label="关机"><Power size={14} /></button>
         </div>
       </div>
+    </div>
+  );
+};
+
+// ============================================================
+// 桌面上的「折纸的世界.mp4」：用 B 站外链播放器播放；放映时场景配乐让路
+// ============================================================
+const MvPlayer: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  useEffect(() => { score.duckBy('mv', true); return () => score.duckBy('mv', false); }, []);
+  const src = `https://player.bilibili.com/player.html?bvid=${ROOM_MV.bvid}&page=1&autoplay=1&high_quality=1&danmaku=0`;
+  return (
+    <div className="absolute inset-x-2 md:inset-x-12 top-3 md:top-6 bottom-12 bg-[#16182a] rounded-xl shadow-2xl overflow-hidden flex flex-col anim-pop" onClick={e => e.stopPropagation()}>
+      <div className="flex items-center gap-2 px-3 h-9 bg-[#23273d] text-white/85 shrink-0">
+        <span className="flex gap-1.5"><i className="w-3 h-3 rounded-full bg-[#ff5f57]" /><i className="w-3 h-3 rounded-full bg-[#febc2e]" /><i className="w-3 h-3 rounded-full bg-[#28c840]" /></span>
+        <span className="ml-2 text-[12px] font-bold truncate">{ROOM_MV.file}</span>
+        <a href={ROOM_MV.link} target="_blank" rel="noopener noreferrer" className="ml-auto flex items-center gap-1 text-[11px] text-white/70 hover:text-white px-2 py-1 rounded hover:bg-white/10">
+          <ExternalLink size={12} />在 B 站打开
+        </a>
+        <button onClick={onClose} className="w-7 h-7 grid place-items-center rounded-md hover:bg-white/10" aria-label="关闭播放器"><X size={15} /></button>
+      </div>
+      <div className="relative flex-1 bg-black">
+        <iframe title={ROOM_MV.title} src={src} className="absolute inset-0 w-full h-full" allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+                allowFullScreen referrerPolicy="no-referrer-when-downgrade" />
+      </div>
+      <div className="px-3 py-1.5 text-[11px] text-white/55 bg-[#23273d] truncate">{ROOM_MV.title}</div>
     </div>
   );
 };

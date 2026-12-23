@@ -135,7 +135,7 @@ export const CH1_SCENES: Record<string, Scene> = {
       end: {
         lines: [
           R('豆沙总算松开室友姐，伸手去够茶几上的冰淇淋。'),
-          D('……诶？客厅的钟怎么还是七点？', 'surprised'),
+          D('……诶？客厅的熊猫闹钟怎么还是七点？', 'surprised'),
           N('你是不是又盯着钟发呆了？', 'normal'),
           D('不是啦……我记得刚才就已经七点了。', 'worried'),
         ],
@@ -394,11 +394,12 @@ export const CH1_SCENES: Record<string, Scene> = {
       s: {
         lines: [
           N('慢点跑，等我一下。', 'normal'),
-          D('不行不行，直播要迟到啦！', 'grin'),
-          N('你不是说七点开始吗？', 'normal'),
-          D('对呀！', 'grin'),
-          N('那你看看现在几点。', 'normal'),
-          D('……七点？刚刚也是七点啊。', 'worried'),
+          D('不行不行！动态都发出去了，写的「马上开播」！', 'grin'),
+          D('Kimo熊会等急的！', 'grin'),
+          N('那你发动态的时候是几点？', 'normal'),
+          D('七点呀，我出门前看了一眼钟。', 'normal'),
+          N('那你再看看现在几点。', 'normal'),
+          D('……还是七点？我们都走了一条街了啊。', 'worried'),
         ],
         next: null,
       },

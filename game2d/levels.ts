@@ -30,6 +30,8 @@ export interface Level2D {
   firstSwitchScene?: string;
   /** 屏幕上方飘过的弹幕（氛围） */
   ambientDanmaku?: string[];
+  /** 混在弹幕里飘过的表情包（粉丝站「沙按钮」里的名字） */
+  ambientEmotes?: string[];
 }
 
 class Grid {
@@ -87,7 +89,7 @@ const L1 = (): Level2D => {
   return {
     id: 1, title: '第1话 · 直播事故', sub: '今晚的直播，画面好像不太对劲。', theme: 'room', map: g.rows(),
     firstSwitchScene: 'c1_m_glitch',
-    ambientDanmaku: ['来了来了', 'Kimo熊报到', '豆沙晚上好', '今天玩什么', '前排', '主播好可爱', '哈哈哈哈', '小心脚下', '这跳跃我给满分', '小室呢？'],
+    ambientDanmaku: ['来了来了', 'Kimo熊报到', '豆沙晚上好', '妈妈！', '宝宝！', '老公！', '主人！', '今天玩什么', '前排', '主播好可爱', '哈哈哈哈', '小心脚下', '这跳跃我给满分', '小室呢？'],
     ents: [
       { t: 'hint', x: 6, y: 17, text: '← → / A D  移动' },
       { t: 'hint', x: 13, y: 15, text: '空格  跳跃（按住跳得更高）' },
@@ -180,11 +182,11 @@ const L2 = (): Level2D => {
       { t: 'hint', x: 99, y: 12, text: '落地之前，先想好要站在哪一边' },
       { t: 'prop', k: 'antenna', x: 109, y: 9, layer: 'M' },
       { t: 'mover', x: 127, y: 17, w: 4, dx: 5, dy: 0, period: 5, layer: 'R', style: 'board', text: '联动预告' },
-      { t: 'mover', x: 137, y: 16, w: 4, dx: 5, dy: 0, period: 5, layer: 'M', style: 'board', text: '今晚7点', phase: 0.5 },
+      { t: 'mover', x: 137, y: 16, w: 4, dx: 5, dy: 0, period: 5, layer: 'M', style: 'board', text: '新衣回！', phase: 0.5 },
       { t: 'prop', k: 'shop', x: 151, y: 18 },
       { t: 'prop', k: 'streetLamp', x: 156, y: 18 },
       { t: 'prop', k: 'bench', x: 153, y: 18 },
-      { t: 'sign', k: 'poster2', x: 150, y: 15, text: '海报：「今晚 7:00 准时开播」。' },
+      { t: 'sign', k: 'poster2', x: 150, y: 15, text: '海报：「熊猫少女 · 新衣回」。', manga: '海报上的熊猫少女眨了一下眼。……一定是看错了。' },
     ],
   };
 };
@@ -377,6 +379,8 @@ const L6 = (): Level2D => {
     ({ t: 'mover', x, y, w, dx, dy: 0, period, style: 'danmaku', text, color, layer, phase });
   return {
     id: 6, title: '第6话 · Kimo熊的注视', sub: '弹幕像流星一样，从画面的另一边划过来。', theme: 'danmaku', map: g.rows(),
+    ambientDanmaku: ['Kimo熊在看', '室李嫁', '我是李室民', '妈妈宝宝老公主人', '小室呢？', '这就是侄女吗', '前排', '好可爱', '哈哈哈哈', '稳住'],
+    ambientEmotes: ['爱心', '打call', '脸红', '有姛！', '让我看看', '熊猫打滚', '抱爱心', '比耶', '只是在看你（扶脸）', '点赞李', 'kimo猪', '盯'],
     ents: [
       dm(12, 16, 7, 20, 7, '【Kimo熊】室李嫁！室李嫁！', '#f9a8d4'),
       dm(24, 12, 6, -10, 5.5, '豆沙冲冲冲', '#ffffff', 'B', 0.4),

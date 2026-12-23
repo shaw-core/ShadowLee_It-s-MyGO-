@@ -15,6 +15,7 @@ import { LevelResult } from '../types';
 import { sfx } from '../core/audio';
 import { score } from '../core/score';
 import { getSave, hasSeen } from '../core/save';
+import { emoteByName, emoteUrl } from '../core/fanAssets';
 import PauseMenu from './ui/PauseMenu';
 
 interface Props {
@@ -158,8 +159,24 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
 
     // 氛围弹幕（屏幕坐标）
     let danmakuTimer = 60;
+    const emotePool = (level.ambientEmotes ?? []).map(n => emoteByName(n)).filter(Boolean) as string[];
     const spawnDanmaku = () => {
       const pool = level.ambientDanmaku!;
+      if (emotePool.length && Math.random() < 0.35) {
+        // 表情包弹幕：漫画层里也变成黑白的
+        const el = mkEl('absolute pointer-events-none', '');
+        const img = document.createElement('img');
+        img.src = emoteUrl(emotePool[Math.floor(Math.random() * emotePool.length)], true);
+        const size = Math.max(52, scaleRef.current * 32);
+        img.style.cssText = `width:${size}px;height:${size}px;max-width:none;object-fit:contain;border-radius:8px;box-shadow:0 2px 6px rgba(0,0,0,.35);${lay === 'M' ? 'filter:grayscale(1) contrast(1.15);' : ''}`;
+        el.appendChild(img);
+        el.style.top = `${(8 + Math.random() * 30)}%`;
+        el.style.left = '100%';
+        const dur = 6500 + Math.random() * 3000;
+        el.animate([{ transform: 'translateX(0)' }, { transform: `translateX(-${VIEW_W * scaleRef.current + 400}px)` }], { duration: dur, easing: 'linear' });
+        setTimeout(() => el.remove(), dur);
+        return;
+      }
       const text = pool[Math.floor(Math.random() * pool.length)];
       const el = mkEl('absolute pointer-events-none whitespace-nowrap font-bold', text);
       el.style.top = `${(8 + Math.random() * 30)}%`;

@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Collider } from './archiveWorld';
+import { emoteByName, emoteUrl } from '../core/fanAssets';
 
 export interface BoxCollider { x: number; z: number; hw: number; hd: number; yaw: number }
 export interface ZoneOpts { low: boolean; reduce: boolean }
@@ -23,7 +24,9 @@ export type Updater = (t: number, dt: number) => void;
 const rnd = (seed: number) => { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; };
 
 // ---------------- 屏幕贴图（共享，按种类） ----------------
-export type ScreenKind = 'error' | 'error2' | 'static' | 'manga' | 'door' | 'panda' | 'pair' | 'bsod' | 'bars' | 'dark';
+export type ScreenKind = 'error' | 'error2' | 'static' | 'manga' | 'door' | 'panda' | 'pair' | 'bsod' | 'bars' | 'dark' | 'xiaotv' | 'xiaotv2';
+/** 两台彩蛋电视：放粉丝站「沙按钮」里的「小电视」表情包（404 / 摇摇晃晃） */
+const EMOTE_SCREENS: Partial<Record<ScreenKind, string>> = { xiaotv: '404', xiaotv2: '摇摇晃晃' };
 const TEXW = 160, TEXH = 120;
 const mkCanvas = () => { const c = document.createElement('canvas'); c.width = TEXW; c.height = TEXH; return c; };
 
@@ -89,6 +92,7 @@ const drawScreen = (kind: ScreenKind, x: CanvasRenderingContext2D, r: () => numb
       cols.forEach((c, i) => { x.fillStyle = c; x.fillRect(i * TEXW / 7, 0, TEXW / 7 + 1, TEXH * 0.7); });
       x.fillStyle = '#111'; x.fillRect(0, TEXH * 0.7, TEXW, TEXH * 0.3); dotText(x, 'ERROR', TEXW / 2, TEXH * 0.85, 90, '#f4f4f4', 1.2); break;
     }
+    case 'xiaotv': case 'xiaotv2':   // 图片加载前先是一块暗屏
     case 'dark':
       x.fillStyle = '#05080f'; x.fillRect(0, 0, TEXW, TEXH);
       { const g = x.createLinearGradient(0, 0, TEXW, TEXH); g.addColorStop(0, 'rgba(160,200,255,.18)'); g.addColorStop(0.4, 'rgba(160,200,255,0)'); x.fillStyle = g; x.fillRect(0, 0, TEXW, TEXH); }
@@ -111,6 +115,19 @@ export class ScreenBank {
     const bright = kind === 'dark' ? 1 : kind === 'static' ? 0.62 : kind === 'bars' ? 0.6 : 0.72;
     m = new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(bright, bright, bright), toneMapped: false });
     if (kind === 'static') this.statics.push({ c, x, tex });
+    const em = EMOTE_SCREENS[kind] ? emoteByName(EMOTE_SCREENS[kind]!) : undefined;
+    if (em) {
+      const img = new Image();
+      img.onload = () => {
+        x.fillStyle = '#eef6ff'; x.fillRect(0, 0, TEXW, TEXH);
+        const k = Math.min(TEXW / img.naturalWidth, TEXH / img.naturalHeight);
+        const w = img.naturalWidth * k, h = img.naturalHeight * k;
+        x.drawImage(img, (TEXW - w) / 2, (TEXH - h) / 2, w, h); scan(x, 0.1);
+        tex.needsUpdate = true;
+      };
+      img.src = emoteUrl(em);
+      m.color.setScalar(0.85);
+    }
     this.mats.set(kind, m);
     return m;
   }

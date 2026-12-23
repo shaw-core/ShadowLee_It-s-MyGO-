@@ -35,7 +35,7 @@ class Score {
   private timer: ReturnType<typeof setInterval> | null = null;
   private layer: MusicLayer = 'real';
   private suppressed = false;
-  /** 让场景配乐让路的原因：walkman（随身听在放歌）/ uaua（悠亚的专属曲） */
+  /** 让场景配乐让路的原因：walkman（随身听在放歌）/ uaua（悠亚的专属曲）/ mv（房间电脑里在放 MV） */
   private duckReasons = new Set<string>();
   private uauaSince = 0;
   private get ducked() { return this.duckReasons.size > 0; }
@@ -92,7 +92,7 @@ class Score {
   /** 随身听在放歌 */
   duckFor(on: boolean) { this.duckBy('walkman', on); }
   /** 某个原因要求场景配乐让路 / 不再需要让路。uaua：约 1 秒淡出，淡完才停排音符 */
-  duckBy(reason: 'walkman' | 'uaua', on: boolean) {
+  duckBy(reason: 'walkman' | 'uaua' | 'mv', on: boolean) {
     if (on === this.duckReasons.has(reason)) return;
     if (on) { this.duckReasons.add(reason); if (reason === 'uaua' && this.c) this.uauaSince = this.c.currentTime; }
     else this.duckReasons.delete(reason);

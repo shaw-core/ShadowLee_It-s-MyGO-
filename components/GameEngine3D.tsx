@@ -28,6 +28,7 @@ import { buildDiorama, birdFlock, LEVEL_SETS, LEVEL_NIGHT } from '../game3d/dior
 import { voxIsland, voxSlab, voxCloud, voxFarIsland, voxSpikes, voxCandy, voxPage, voxMushroom, voxRing, voxCookie, voxGlass } from '../game3d/voxworld';
 import { BARKS_CH2, BarkEvent } from '../story/barks';
 import { getSave, updateSave, addFlag, hasSeen, hasFlag } from '../core/save';
+import { playVoice, voiceByName } from '../core/fanAssets';
 import { sfx, enterUauaPresence, leaveUauaPresence } from '../core/audio';
 import { score } from '../core/score';
 import { useChant } from '../core/voice';
@@ -56,6 +57,8 @@ const JUMP_BUFFER = 0.12;
 const LAYER_COOLDOWN = 400;
 /** 在线框层里每秒增加的眩晕（满 100 晕倒）：约 11 秒晕满，小豆（毛绒）减半 */
 const WIRE_DIZZY_PER_S = 9;
+/** 摸熊猫时豆沙随口说的话（语音来自粉丝站「沙按钮」） */
+const PAT_VOICES = ['喜欢你', 'mua', '你最好了', '宝宝', '好不好嘛', '拜托拜托'];
 const KILL_Y = -8;
 const PLAYER = { hw: 0.32, hh: 0.55, hd: 0.32 };
 const PASTEL = [0xffd36e, 0xf5a3cf, 0xb79cff, 0x7fd497, 0xffb38a];
@@ -817,6 +820,7 @@ const GameEngine3D: React.FC<Props> = ({ level, skin, cleared, paused, onFinish,
       if (d > 4.5) nv.come = true;    // 离得远就小跑过来
       sfx('click');
     };
+    let lastPatVoice = 0;
     const interact = () => {
       if (s.isDead || s.finishing >= 0) return;
       const pd = ents.find(r => r.ent.type === 'CHECKPOINT' && r.group.visible && Math.hypot(r.x - s.p.x, r.z - s.p.z) < 2.0 && Math.abs(r.y - s.p.y) < 1.5);
@@ -827,6 +831,12 @@ const GameEngine3D: React.FC<Props> = ({ level, skin, cleared, paused, onFinish,
         updateSave(d => { d.pats += 1; });
         addFlag('pat');
         bark('pat');
+        // 摸熊猫的时候，豆沙小声说一句（悠亚形态不说——那不是豆沙）
+        if (!s.yua && performance.now() - lastPatVoice > 2500) {
+          lastPatVoice = performance.now();
+          const st = getSave().settings;
+          playVoice(voiceByName(PAT_VOICES[Math.floor(Math.random() * PAT_VOICES.length)]), st.master * st.sfx * 0.9);
+        }
       }
     };
     const useSkill = () => {

@@ -103,9 +103,9 @@ export const buildArchiveZones = (world: THREE.Group, opts: ZoneOpts): ZoneWorld
   for (const [z, lv] of [[39.6, 2], [37.6, 3], [35.8, 4], [34.0, 3], [32.1, 5], [30.3, 3], [28.5, 4]] as const) column(-5.4 + (r() - 0.5) * 0.4, z, Math.PI / 2, lv, E1);
   // 右边：一台歪着的大屏 + 底下一圈小的
   crts.push({ x: 5.6, y: 0, z: 36.0, w: 3.5, h: 2.6, d: 2.4, yaw: -Math.PI / 2 + 0.12, roll: 0.2, pitch: -0.06, screen: 'error2', color: 0xe6e3da, collide: true });
-  crts.push({ x: 4.95, y: 0, z: 38.6, w: 1.2, h: 0.9, d: 1.0, yaw: -Math.PI / 2 - 0.3, screen: 'bars', color: 0x3a3f4a, collide: true });
+  crts.push({ x: 4.95, y: 0, z: 38.6, w: 1.2, h: 0.9, d: 1.0, yaw: -Math.PI / 2 - 0.3, screen: 'xiaotv', color: 0x3a3f4a, collide: true });
   crts.push({ x: 5.1, y: 0, z: 40.6, w: 1.4, h: 1.05, d: 1.1, yaw: -Math.PI / 2 + 0.2, screen: 'static', color: 0xbdb8aa, collide: true });
-  crts.push({ x: 4.9, y: 0, z: 33.6, w: 1.0, h: 0.75, d: 0.9, yaw: -Math.PI / 2 + 0.4, screen: 'static', color: 0xd9d5c8, collide: true });
+  crts.push({ x: 4.9, y: 0, z: 33.6, w: 1.0, h: 0.75, d: 0.9, yaw: -Math.PI / 2 + 0.4, screen: 'xiaotv2', color: 0xd9d5c8, collide: true });
   column(5.2, 26.6, -Math.PI / 2, 3, E1);
   column(5.0, 28.1, -Math.PI / 2 - 0.2, 2, E1, 0.9);
   // 前面：一道横着的电视墙，中间留一个缺口，上面横架一台
