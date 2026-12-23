@@ -1,133 +1,229 @@
 // ============================================================
-// 厕所直播 · 弹幕对抗（肉鸽）
+// 厕所大战 · 豆沙船（肉鸽弹幕射击）——逻辑层
 //
-// 直播 = 和刷屏的熟客 Kimo熊 的弹幕对抗。评论就是子弹（「弹幕」本来就是这个意思）。
-//   · 豆沙自动发射蓝色菱形星星，隔一会儿打一道激光；WASD / 方向键 移动，Shift 慢速（显示判定点）
-//   · Q / 右键：次元切换。弹幕分「现实」（彩色）和「漫画」（黑白网点）两层，
-//     只会被自己所在那层的弹幕砸到，也只能打到同一层的观众；
-//     弹幕快砸到身上时切走 =「次元闪避」，时间会慢一下、热度大涨
-//   · 空格：开麦（清屏，放一句豆沙的语音），次数有限
-//   · J / K：两个技能槽（护盾、慢动作、拉票、猫耳应援、弹幕反弹……）
-// 一场直播 = 3 段随机的弹幕 + Kimo熊（三段血）。每段结束三选一（道具 / 技能 / 技能升级）。
-// 家里的状况变成随机事件：网线松了（画面卡顿）、锅冒烟（烟挡视线）、闹钟响（屏幕抖、弹幕变快）、
-// 窗户进风（被吹着走）、小室送橘子（回一颗心）、门铃（大礼物）。
-// 打完拿到的礼物在局外买设备（streamMeta.ts）。
-//
-// 全程不写字；三选一的卡片和设备，把鼠标停上去会出现一句说明（和查看物品一样）。
+// 直播 = 和一群捣乱的 Kimo熊（观众）对抗：它们发的评论就是子弹。
+//   · WASD 移动；豆沙一直往前发射蓝色菱形星星，隔一会儿自动往前打一道激光
+//   · Q / 右键：次元转移——把画面里所有弹幕送去漫画次元，几秒后它们才回来（回来之前碰不到你）
+//   · 空格：开麦（清屏），次数有限；J / K：技能；Shift：慢速；V / Tab：第一人称驾驶舱
+// 三关：每关 小兵 → 精英熊 → 小兵 → 关底 Boss。精英和 Boss 用「符卡」放弹幕（参考东方 Project 的弹幕演出）。
+// 第三关的关底就是 Kimo熊 本熊。打完精英和 Boss 都能三选一。
+// 家里的状况变成随机事件。礼物在标题界面的「直播间」买设备，每场的成绩进排行榜（streamMeta.ts）。
+// 画面由 cockpit.ts 画成 3D。
 // ============================================================
 import { emoteUrl, voiceUrl } from '../../core/fanAssets';
 import { synthTone, synthNoise } from '../../core/audio';
 import { iconURL, IconKind, keycap } from './icons';
 import { ensureStyles } from './stream';
-import { Meta, GEARS, saveMeta } from './streamMeta';
+import { Meta, GEARS, saveMeta, pushRecord } from './streamMeta';
+import { KIMO_FANS, fanAvatar } from './kimoFans';
 
-const W = 960, H = 600;                      // 逻辑画面大小（和摄像头画面一样是横的）
-type Layer = 0 | 1;                          // 0 现实 / 1 漫画
-interface Bullet { x: number; y: number; vx: number; vy: number; r: number; w: number; h: number; layer: Layer; kind: 'dot' | 'bar' | 'star' | 'q'; color: string; grazed: boolean; t: number; }
-interface Shot { x: number; y: number; vx: number; vy: number; dmg: number; layer: Layer; }
-interface Foe { x: number; y: number; vx: number; vy: number; w: number; hp: number; max: number; layer: Layer; cd: number; pattern: number; color: string; icon: number; }
-interface Pick { x: number; y: number; vx: number; vy: number; kind: 'gift' | 'heart' | 'orange' | 'bomb' | 'big'; }
-interface Puff { x: number; y: number; t: number; color: string; r: number; }
+export const W = 960, H = 600;
+const FWD = -Math.PI / 2;                    // 往前 = 画面上方
+export interface Bullet {
+  x: number; y: number; ang: number; sp: number; acc: number; spin: number; minSp: number; maxSp: number;
+  r: number; w: number; h: number; kind: 'dot' | 'bar' | 'star' | 'q' | 'big'; color: string; grazed: boolean; t: number; ghost: number;
+  reaim: number; split: number; dead?: boolean;
+}
+export interface Shot { x: number; y: number; vx: number; vy: number; dmg: number; homing: boolean; pierce: number; }
+export type FoeType = 'basic' | 'triple' | 'ring' | 'flood' | 'dash' | 'sniper' | 'gift';
+export interface Foe { x: number; y: number; vx: number; vy: number; r: number; hp: number; max: number; type: FoeType; cd: number; t: number; fan: number; state: number; tx: number; ty: number; hitT: number; }
+export interface Pick { x: number; y: number; vx: number; vy: number; kind: 'gift' | 'heart' | 'orange' | 'bomb' | 'big'; }
+export interface Puff { x: number; y: number; t: number; color: string; r: number; }
+/** 敌人的激光：先是一条细细的预警线，然后变成真的光；spin 让它转，follow 让它跟着 Boss 走 */
+export interface EBeam { x: number; y: number; a: number; t: number; warn: number; dur: number; w: number; spin: number; follow: boolean; }
+/** 精英 / Boss 共用：一张张符卡 */
+interface Card { name: string; hp: number; time: number; fire: (b: Boss, s: StreamRun) => number; }
+interface BossDef { name: string; kimo: boolean; fan: number; elite: boolean; cards: Card[]; }
+export interface Boss {
+  def: BossDef; x: number; y: number; tx: number; ty: number; hp: number; max: number; ci: number; timer: number;
+  t: number; cd: number; ang: number; ang2: number; sub: number; slam: number; hitT: number; moveT: number; entering: boolean;
+}
 
-type PerkId = 'dmg' | 'double' | 'spread' | 'graze' | 'iframe' | 'orange' | 'pillow' | 'magnet' | 'voice' | 'swift' | 'ink' | 'color' | 'flicker' | 'laser'
-  | 'sk_shield' | 'sk_slow' | 'sk_rally' | 'sk_cat' | 'sk_reflect' | 'sk_rift' | 'sk_flip' | 'sk_up';
-type SkillId = 'shield' | 'slow' | 'rally' | 'cat' | 'reflect' | 'rift' | 'flip';
-const SKILL: Record<SkillId, { icon: IconKind; cd: number; text: string }> = {
-  shield: { icon: 'shield', cd: 12, text: '熊猫护盾：两秒内什么弹幕都砸不到你。' },
-  slow: { icon: 'alarm', cd: 15, text: '熊猫闹钟：三秒内所有弹幕变慢。' },
-  rally: { icon: 'magnet', cd: 13, text: '拉票：把画面里的礼物全吸过来。' },
-  cat: { icon: 'cat', cd: 20, text: '小室应援：猫耳小助手陪你打八秒。' },
-  reflect: { icon: 'heart', cd: 12, text: '反射：身边的弹幕全变成星星打回去。' },
-  rift: { icon: 'spread', cd: 16, text: '次元裂缝：四秒内星星和激光同时打两个次元。' },
-  flip: { icon: 'bolt', cd: 14, text: '次元翻转：画面里所有弹幕换到另一个次元去。' },
+type PerkId = 'dmg' | 'double' | 'spread' | 'graze' | 'iframe' | 'orange' | 'pillow' | 'magnet' | 'voice' | 'swift' | 'laser'
+  | 'homing' | 'pierce' | 'warpcd' | 'warplong' | 'warpgift'
+  | 'sk_shield' | 'sk_slow' | 'sk_rally' | 'sk_cat' | 'sk_reflect' | 'sk_missile' | 'sk_beam' | 'sk_up';
+type SkillId = 'shield' | 'slow' | 'rally' | 'cat' | 'reflect' | 'missile' | 'beam';
+const SKILL: Record<SkillId, { icon: IconKind; cd: number; name: string; text: string }> = {
+  shield: { icon: 'shield', cd: 12, name: '熊猫护盾', text: '两秒内什么都砸不到你。' },
+  slow: { icon: 'alarm', cd: 15, name: '熊猫闹钟', text: '三秒内弹幕和敌人都变慢。' },
+  rally: { icon: 'magnet', cd: 13, name: '拉票', text: '把画面里的礼物全吸过来。' },
+  cat: { icon: 'cat', cd: 20, name: '小室应援', text: '猫耳小助手陪你打八秒，会自动瞄准。' },
+  reflect: { icon: 'heart', cd: 12, name: '反射', text: '身边的弹幕全变成星星打回去。' },
+  missile: { icon: 'star', cd: 14, name: '星星雨', text: '放出十六颗会追人的星星。' },
+  beam: { icon: 'bolt', cd: 18, name: '大激光', text: '三秒内一直往前打一道很粗的激光。' },
 };
-const PERK: Record<PerkId, { icon: IconKind; text: string; skill?: SkillId; tag: 'item' | 'skill' }> = {
-  dmg: { icon: 'mic', tag: 'item', text: '麦克风增益：星星和激光伤害 +25%。' },
-  double: { icon: 'double', tag: 'item', text: '双声道：多发一列星星。' },
-  spread: { icon: 'spread', tag: 'item', text: '和声：两侧各多一发斜着的星星。' },
-  graze: { icon: 'light', tag: 'item', text: '补光灯：擦弹范围更大，擦弹热度更多。' },
-  iframe: { icon: 'phones', tag: 'item', text: '降噪耳机：被砸中后无敌更久。' },
-  orange: { icon: 'orange', tag: 'item', text: '小室剥的橘子：回一颗心。' },
-  pillow: { icon: 'panda', tag: 'item', text: '熊猫抱枕：挡下一次弹幕。' },
-  magnet: { icon: 'magnet', tag: 'item', text: '人气：礼物离很远也会飞过来。' },
-  voice: { icon: 'bang', tag: 'item', text: '多一次开麦。' },
-  swift: { icon: 'chair', tag: 'item', text: '电竞椅：移动更快。' },
-  ink: { icon: 'eye', tag: 'item', text: '网点纸：在漫画次元里伤害 +40%。' },
-  color: { icon: 'light', tag: 'item', text: '彩色滤镜：在现实次元里伤害 +40%。' },
-  laser: { icon: 'bolt', tag: 'item', text: '激光：激光打得更勤、更粗，还会烧掉路上的弹幕。' },
-  flicker: { icon: 'play', tag: 'item', text: '次元残影：切换次元后一秒内无敌。' },
-  sk_shield: { icon: 'shield', tag: 'skill', skill: 'shield', text: SKILL.shield.text },
-  sk_slow: { icon: 'alarm', tag: 'skill', skill: 'slow', text: SKILL.slow.text },
-  sk_rally: { icon: 'magnet', tag: 'skill', skill: 'rally', text: SKILL.rally.text },
-  sk_cat: { icon: 'cat', tag: 'skill', skill: 'cat', text: SKILL.cat.text },
-  sk_reflect: { icon: 'heart', tag: 'skill', skill: 'reflect', text: SKILL.reflect.text },
-  sk_rift: { icon: 'spread', tag: 'skill', skill: 'rift', text: SKILL.rift.text },
-  sk_flip: { icon: 'bolt', tag: 'skill', skill: 'flip', text: SKILL.flip.text },
-  sk_up: { icon: 'phones', tag: 'skill', text: '技能冷却缩短 25%。' },
+const PERK: Record<PerkId, { icon: IconKind; name: string; text: string; skill?: SkillId; tag: 'item' | 'skill' }> = {
+  dmg: { icon: 'mic', tag: 'item', name: '麦克风增益', text: '星星和激光伤害 +25%。' },
+  double: { icon: 'double', tag: 'item', name: '双声道', text: '多发一列星星。' },
+  spread: { icon: 'spread', tag: 'item', name: '和声', text: '两侧各多一发斜着的星星。' },
+  graze: { icon: 'light', tag: 'item', name: '补光灯', text: '擦弹范围更大，热度更多。' },
+  iframe: { icon: 'phones', tag: 'item', name: '降噪耳机', text: '被砸中后无敌更久。' },
+  orange: { icon: 'orange', tag: 'item', name: '小室的橘子', text: '回一颗心。' },
+  pillow: { icon: 'panda', tag: 'item', name: '熊猫抱枕', text: '挡下一次伤害。' },
+  magnet: { icon: 'magnet', tag: 'item', name: '人气', text: '礼物离很远也会飞过来。' },
+  voice: { icon: 'bang', tag: 'item', name: '再开一次麦', text: '开麦次数 +1。' },
+  swift: { icon: 'chair', tag: 'item', name: '电竞椅', text: '移动更快。' },
+  laser: { icon: 'bolt', tag: 'item', name: '激光强化', text: '激光更勤、更粗，还会烧掉弹幕。' },
+  homing: { icon: 'eye', tag: 'item', name: '追星', text: '星星会拐弯追着敌人飞。' },
+  pierce: { icon: 'spread', tag: 'item', name: '穿透', text: '星星打中后还能再穿过一只。' },
+  warpcd: { icon: 'play', tag: 'item', name: '次元充能', text: '次元转移冷却 -30%。' },
+  warplong: { icon: 'window', tag: 'item', name: '次元延时', text: '弹幕晚 1.5 秒才回来。' },
+  warpgift: { icon: 'paw', tag: 'item', name: '次元礼物', text: '转移时一半弹幕变成礼物。' },
+  sk_shield: { icon: 'shield', tag: 'skill', skill: 'shield', name: SKILL.shield.name, text: SKILL.shield.text },
+  sk_slow: { icon: 'alarm', tag: 'skill', skill: 'slow', name: SKILL.slow.name, text: SKILL.slow.text },
+  sk_rally: { icon: 'magnet', tag: 'skill', skill: 'rally', name: SKILL.rally.name, text: SKILL.rally.text },
+  sk_cat: { icon: 'cat', tag: 'skill', skill: 'cat', name: SKILL.cat.name, text: SKILL.cat.text },
+  sk_reflect: { icon: 'heart', tag: 'skill', skill: 'reflect', name: SKILL.reflect.name, text: SKILL.reflect.text },
+  sk_missile: { icon: 'star', tag: 'skill', skill: 'missile', name: SKILL.missile.name, text: SKILL.missile.text },
+  sk_beam: { icon: 'bolt', tag: 'skill', skill: 'beam', name: SKILL.beam.name, text: SKILL.beam.text },
+  sk_up: { icon: 'phones', tag: 'skill', name: '技能冷却', text: '技能冷却 -25%。' },
 };
-const SKILL_PERKS: PerkId[] = ['sk_shield', 'sk_slow', 'sk_rally', 'sk_cat', 'sk_reflect', 'sk_rift', 'sk_flip'];
+const SKILL_PERKS: PerkId[] = ['sk_shield', 'sk_slow', 'sk_rally', 'sk_cat', 'sk_reflect', 'sk_missile', 'sk_beam'];
 type EventId = 'wifi' | 'pot' | 'alarm' | 'window' | 'orange' | 'parcel';
 const EVENT_ICON: Record<EventId, IconKind> = { wifi: 'wifi', pot: 'pot', alarm: 'alarm', window: 'window', orange: 'orange', parcel: 'paw' };
-const BAR_COLORS = ['#ff4f86', '#ff9f1a', '#3d8bff', '#22b573', '#a35cff'];
+export const BAR_COLORS = ['#ff4f86', '#ff9f1a', '#3d8bff', '#22b573', '#a35cff'];
 const VOICES = ['other_06.mp3', 'jiejie_02.mp3', 'other_09.mp3', 'baobao_02.mp3', 'mama_01.mp3', 'other_00.mp3'];
+const FOE_HP: Record<FoeType, number> = { basic: 6, triple: 8, ring: 9, flood: 10, dash: 5, sniper: 7, gift: 14 };
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const div = (p: HTMLElement, s: string, h = '') => { const d = document.createElement('div'); d.style.cssText = s; d.innerHTML = h; p.appendChild(d); return d; };
+const TIP_CSS = 'position:absolute;left:50%;bottom:22%;transform:translateX(-50%);background:#fbf7ef;color:#4a3b33;padding:8px 16px;border-radius:12px;font:15px/1.5 "Klee One","KaiTi",serif;box-shadow:0 6px 20px rgba(0,0,0,.35);display:none;white-space:nowrap;z-index:12;pointer-events:none';
+const fanId = (i: number) => KIMO_FANS[i % KIMO_FANS.length].id;
+
+// ============================================================
+// 符卡（东方风格的弹幕演出）。fire 每次被调用发一轮，返回下一轮的间隔（秒）
+// ============================================================
+const C = {
+  /** 复读：一圈圈问号，每圈错开一点 */
+  repeat: (b: Boss, s: StreamRun) => { b.ang += 0.17; s.ring(b.x, b.y, 14, b.ang, 120, 'q', '#ffffff'); return 0.45; },
+  /** +1+1+1：三条瞄准你的弹幕流 */
+  plusOne: (b: Boss, s: StreamRun) => { const a = s.aimFrom(b.x, b.y); for (const o of [-0.4, 0, 0.4]) s.shoot(b.x, b.y, a + o, 260, { kind: 'star', color: '#ffd25a' }); return b.sub % 8 < 5 ? 0.08 : 0.5; },
+  /** 满屏弹幕：两侧横扫过来的评论墙，留一道缝 */
+  flood: (b: Boss, s: StreamRun) => {
+    if (b.sub % 4 === 0) { const gap = rand(200, H - 90), L = b.sub % 8 === 0; for (let y = 140; y < H; y += 30) if (Math.abs(y - gap) > 56) s.bars(L ? -50 : W + 50, y, L ? 0 : Math.PI, 160); }
+    s.shoot(rand(40, W - 40), -10, Math.PI / 2, rand(90, 140), { kind: 'bar' }); return 0.22;
+  },
+  /** 豆沙色的花：五瓣旋转的花，两种颜色反着转 */
+  flower: (b: Boss, s: StreamRun) => {
+    b.ang += 0.21; b.ang2 -= 0.13;
+    for (let i = 0; i < 5; i++) { s.shoot(b.x, b.y, b.ang + i * Math.PI * 2 / 5, 150, { color: '#ff8fb0' }); s.shoot(b.x, b.y, b.ang2 + i * Math.PI * 2 / 5, 120, { color: '#6fa6ee', kind: 'star' }); }
+    return 0.1;
+  },
+  /** 前方高能：一圈慢慢停下，再突然朝你冲过来 */
+  highEnergy: (b: Boss, s: StreamRun) => { const o = Math.random() * 6; for (let i = 0; i < 24; i++) s.shoot(b.x, b.y, o + i / 24 * Math.PI * 2, 220, { acc: -260, minSp: 0, reaim: 1.1, color: '#a35cff', kind: 'big' }); return 1.3; },
+  /** 弹幕网：往两边弯的弹幕织成网 */
+  web: (b: Boss, s: StreamRun) => { b.ang += 0.37; for (let i = 0; i < 6; i++) { const a = b.ang + i * Math.PI / 3; s.shoot(b.x, b.y, a, 140, { spin: 0.9, color: '#22b573' }); s.shoot(b.x, b.y, a, 140, { spin: -0.9, color: '#3d8bff' }); } return 0.28; },
+  /** 冲锋：Boss 自己冲到你那一侧，冲完炸一圈 */
+  charge: (b: Boss, s: StreamRun) => { b.tx = clamp(s.px, 120, W - 120); b.ty = rand(110, 190); b.moveT = 0.5; setTimeout(() => { if (s.bossAlive(b)) s.ring(b.x, b.y, 20, Math.random(), 150, 'dot', '#ff9f1a'); }, 600); return 1.1; },
+  /** 自机狙：一串瞄准你的高速星星 + 预警线 */
+  snipe: (b: Boss, s: StreamRun) => {
+    const a = s.aimFrom(b.x, b.y);
+    s.beam(b.x, b.y, a, 0.7, 0, 3);
+    setTimeout(() => { if (!s.bossAlive(b)) return; for (let i = 0; i < 8; i++) s.shoot(b.x + Math.cos(a) * i * 14, b.y + Math.sin(a) * i * 14, a, 420, { kind: 'star', color: '#ffd25a' }); }, 700);
+    s.ring(b.x, b.y, 10, Math.random(), 110, 'dot', '#ff4f86');
+    return 1.0;
+  },
+  /** 熊猫眼：两道交叉的激光绕着 Boss 慢慢转 */
+  pandaEyes: (b: Boss, s: StreamRun) => {
+    if (b.sub % 6 === 0) for (let i = 0; i < 4; i++) s.beam(b.x, b.y, b.ang2 + i * Math.PI / 2, 1.0, 3.2, 18, 0.45 * (b.sub % 12 ? 1 : -1), true);
+    b.ang += 0.5; s.shoot(b.x, b.y, b.ang, 130, { kind: 'q', color: '#fff' }); s.shoot(b.x, b.y, b.ang + Math.PI, 130, { kind: 'q', color: '#fff' });
+    return 0.3;
+  },
+  /** 星星雨：从上面落下来、左右摇的星星，落一半会炸开 */
+  starRain: (b: Boss, s: StreamRun) => { for (let i = 0; i < 3; i++) s.shoot(rand(30, W - 30), -10, Math.PI / 2 + rand(-0.15, 0.15), rand(110, 160), { kind: 'star', color: '#ffd25a', split: rand(1.2, 2.2) }); return 0.18; },
+  /** 熊猫回旋：两条反着转的螺旋 */
+  spiral2: (b: Boss, s: StreamRun) => { b.ang += 0.26; b.ang2 -= 0.26; for (let k = 0; k < 3; k++) { s.shoot(b.x, b.y, b.ang + k * Math.PI * 2 / 3, 170, { color: '#ff4f86' }); s.shoot(b.x, b.y, b.ang2 + k * Math.PI * 2 / 3, 170, { color: '#ffffff', kind: 'q' }); } return 0.07; },
+  /** 打招呼：扇形 + 叫小弟 */
+  hello: (b: Boss, s: StreamRun) => { const a = s.aimFrom(b.x, b.y); for (let i = -4; i <= 4; i++) s.shoot(b.x, b.y + 40, a + i * 0.13, 180, { color: '#ff4f86' }); if (b.sub % 5 === 0) s.summon(b.x); return 0.8; },
+  /** 大扫除：拍地 + 两道扫过来的激光 */
+  sweep: (b: Boss, s: StreamRun) => {
+    if (b.sub % 2) { b.slam = 0.7; s.slamAt(s.px, s.py); return 1.1; }
+    const a = s.aimFrom(b.x, b.y); s.beam(b.x, b.y + 30, a - 0.9, 0.8, 1.6, 22, 0.55, true); s.beam(b.x, b.y + 30, a + 0.9, 0.8, 1.6, 22, -0.55, true); return 2.0;
+  },
+  /** Kimo熊的礼物：最后的大花 + 礼物雨（撑过去就赢） */
+  finale: (b: Boss, s: StreamRun) => {
+    b.ang += 0.19;
+    for (let i = 0; i < 8; i++) s.shoot(b.x, b.y, b.ang + i * Math.PI / 4, 140 + (b.sub % 3) * 30, { color: i % 2 ? '#ffd25a' : '#ff8fb0', kind: i % 2 ? 'star' : 'dot' });
+    if (b.sub % 10 === 0) s.dropGifts(rand(80, W - 80), 3);
+    return 0.12;
+  },
+};
+const elite = (name: string, fan: number, cards: Card[]): BossDef => ({ name, kimo: false, fan, elite: true, cards });
+const STAGES: { name: string; waves: [FoeType[], FoeType[]]; elite: () => BossDef; boss: () => BossDef }[] = [
+  {
+    name: '第一关 · 开播', waves: [['basic', 'basic', 'triple'], ['ring', 'basic', 'triple']],
+    elite: () => elite(fanId(16), 16, [{ name: '复读「问号环」', hp: 60, time: 25, fire: C.repeat }]),
+    boss: () => ({ name: fanId(15), kimo: false, fan: 15, elite: false, cards: [
+      { name: '刷屏「满屏弹幕」', hp: 90, time: 30, fire: C.flood },
+      { name: '花符「豆沙色的花」', hp: 110, time: 32, fire: C.flower },
+    ] }),
+  },
+  {
+    name: '第二关 · 熬夜场', waves: [['flood', 'basic', 'dash'], ['dash', 'triple', 'gift']],
+    elite: () => elite(fanId(10), 10, [{ name: '冲锋「熬夜冲刺」', hp: 80, time: 25, fire: C.charge }, { name: '织网「弹幕网」', hp: 80, time: 25, fire: C.web }]),
+    boss: () => ({ name: fanId(7), kimo: false, fan: 7, elite: false, cards: [
+      { name: '狙击「自机狙」', hp: 110, time: 30, fire: C.snipe },
+      { name: '光符「熊猫眼」', hp: 120, time: 34, fire: C.pandaEyes },
+      { name: '星符「前方高能」', hp: 120, time: 32, fire: C.highEnergy },
+    ] }),
+  },
+  {
+    name: '第三关 · Kimo熊', waves: [['sniper', 'triple', 'ring'], ['gift', 'basic', 'sniper', 'flood']],
+    elite: () => elite(fanId(1), 1, [{ name: '加一「+1+1+1」', hp: 90, time: 25, fire: C.plusOne }, { name: '星符「星星雨」', hp: 90, time: 28, fire: C.starRain }]),
+    boss: () => ({ name: 'Kimo熊', kimo: true, fan: -1, elite: false, cards: [
+      { name: '「打招呼」', hp: 120, time: 30, fire: C.hello },
+      { name: '熊猫「回旋」', hp: 140, time: 34, fire: C.spiral2 },
+      { name: '熊爪「大扫除」', hp: 150, time: 36, fire: C.sweep },
+      { name: '「Kimo熊的礼物」', hp: 160, time: 40, fire: C.finale },
+    ] }),
+  },
+];
 
 export interface RunResult { won: boolean; gifts: number; peak: number; }
-/** 弹幕层告诉 3D 场景发生了什么，让摄像头里的豆沙做反应 */
-export type ReactKind = 'hit' | 'bomb' | 'dodge' | 'kill' | 'graze' | 'boss' | 'phase' | 'win' | 'lose' | 'heal' | 'gift' | 'skill' | 'event';
-export interface StreamHooks { react?(k: ReactKind): void; layer?(l: 0 | 1): void; heat?(viewers: number): void;
-  /** 交给 3D 来画：弹幕层不画画面，只留 HUD；aim 把屏幕坐标换成平面坐标 */
-  mode3d?: boolean; aim?(clientX: number, clientY: number): { x: number; y: number } | null; view?(): void; }
+export type ReactKind = 'hit' | 'bomb' | 'dodge' | 'kill' | 'graze' | 'boss' | 'phase' | 'win' | 'lose' | 'heal' | 'gift' | 'skill' | 'event' | 'warp';
+export interface StreamHooks { react?(k: ReactKind): void; layer?(l: 0 | 1): void; heat?(viewers: number): void; view?(): void; }
 
 export class StreamRun {
-  private root: HTMLDivElement; private cv: HTMLCanvasElement; private ctx: CanvasRenderingContext2D;
+  private root: HTMLDivElement; private fx: HTMLCanvasElement; private ctx: CanvasRenderingContext2D;
   private hud: Record<string, HTMLDivElement> = {};
   private tip!: HTMLDivElement;
-  private raf = 0; private last = 0; private alive = true; private paused = false;
+  private raf = 0; private last = 0; private alive = true; paused = false;
   private keys = new Set<string>();
-  private scale = 1; private ox = 0; private oy = 0;
   // 玩家
-  px = W / 2; py = H - 70; layer: Layer = 0;
-  hp = 3; maxHp = 3; shield = 0; private bombs = 2; inv = 0; private switchCd = 0; private flick = 0;
+  px = W / 2; py = H - 70;
+  hp = 3; maxHp = 3; shield = 0; private bombs = 2; inv = 0;
   private fireT = 0;
   private skills: (SkillId | null)[] = [null, null]; private skillCd = [0, 0]; private cdMul = 1;
-  shieldT = 0; private slowT = 0; private catT = 0; private catX = W / 2;
-  // 数值（设备 + 道具）
-  private dmg = 1; private shots = 1; private side = 0; private grazeR = 26; private grazeMul = 1; private iTime = 1.2; private speed = 260; private magnetR = 60;
-  private inkMul = 1; private colorMul = 1; private flickerOn = false;
+  shieldT = 0; slowT = 0; catT = 0; catX = W / 2; beamT = 0;
+  warpCd = 0; warpMax = 8; private warpDur = 2.6; private warpGift = false;
+  private dmg = 1; private shots = 1; private side = 0; private grazeR = 26; private grazeMul = 1; private iTime = 1.2; private speed = 270; private magnetR = 60;
+  private homing = false; private pierce = 0;
   // 世界
-  bullets: Bullet[] = []; myShots: Shot[] = []; foes: Foe[] = []; picks: Pick[] = []; puffs: Puff[] = [];
-  private waves: string[] = []; private wi = -1; private waveT = 0; private waveLen = 24; private spawnT = 0; private between = false;
-  boss: { x: number; y: number; hp: number; max: number; bars: number; layer: Layer; t: number; cd: number; ang: number; swap: number } | null = null;
-  private event: EventId | null = null; private eventT = 0; private shake = 0; private wind = 0; private smoke: { x: number; y: number; r: number; vx: number }[] = [];
-  viewers = 7; private peak = 7; private gifts = 0; private diff = 1; private slowmo = 0;
-  private time = 0;
-  beams: { x: number; y: number; a: number; t: number; w: number; layer: Layer }[] = []; private laserLv = 1; private laserT = 1.2;
-  aimAngle = -Math.PI / 2; focus = false; private aimPt: { x: number; y: number } | null = null; private mouse: { x: number; y: number } | null = null;
-  private imgMe = new Image(); private imgCat = new Image();
+  bullets: Bullet[] = []; myShots: Shot[] = []; foes: Foe[] = []; picks: Pick[] = []; puffs: Puff[] = []; eBeams: EBeam[] = [];
+  beams: { x: number; y: number; a: number; t: number; w: number; life: number }[] = []; private laserLv = 1; private laserT = 1.2;
+  stage = 0; seg = -1;                           // seg：0 小兵 1 精英 2 小兵 3 Boss
+  private segT = 0; private spawnT = 0; private between = true;
+  boss: Boss | null = null;
+  event: EventId | null = null; private wind = 0; private smoke: { x: number; y: number; r: number; vx: number }[] = [];
+  viewers = 7; private peak = 7; gifts = 0; kills = 0; private diff = 1; private slowmo = 0;
+  combo = 0; private comboT = 0;
+  time = 0; private magnetBoost = 0;
+  aimAngle = FWD; focus = false;
   private ended = false;
 
   constructor(private host: HTMLElement, private meta: Meta, private onEnd: (r: RunResult) => void, private hooks: StreamHooks = {}) {
     ensureStyles();
-    this.diff = 1 + Math.min(1.2, meta.runs * 0.12);
+    this.diff = 1 + Math.min(0.8, meta.wins * 0.15);
     const g = meta.gear;
-    this.dmg = 1 + g.mic * 0.18; this.grazeR = 26 + g.light * 8; this.iTime = 1.2 + g.phones * 0.35; this.speed = 260 + g.chair * 25;
+    this.dmg = 1 + g.mic * 0.18; this.grazeR = 26 + g.light * 8; this.iTime = 1.2 + g.phones * 0.35; this.speed = 270 + g.chair * 25;
     this.maxHp = this.hp = 3 + g.heart;
-    this.imgMe.src = emoteUrl('e071', true); this.imgCat.src = emoteUrl('e087', true);
-    this.root = div(host, 'position:absolute;inset:0;z-index:40;font-family:system-ui,sans-serif;user-select:none;animation:vfade .4s');
-    this.cv = document.createElement('canvas'); this.cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;transition:filter .15s'; this.root.appendChild(this.cv);
-    if (hooks.mode3d) this.root.style.pointerEvents = 'none';
-    this.ctx = this.cv.getContext('2d')!;
+    this.root = div(host, 'position:absolute;inset:0;z-index:40;font-family:system-ui,sans-serif;user-select:none;pointer-events:none;animation:vfade .4s');
+    this.fx = document.createElement('canvas'); this.fx.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'; this.root.appendChild(this.fx);
+    this.ctx = this.fx.getContext('2d')!;
     this.buildHud();
-    // 3 段随机弹幕 + Boss
-    const pool = ['chat', 'flood', 'spam', 'gift', 'chat2', 'scroll'];
-    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-    this.waves = [...pool.slice(0, 3), 'boss'];
     this.bind();
     this.resize();
-    this.wi = -1;
     this.last = performance.now();
     if (!meta.tut) this.startTutorial(); else this.offerPerks(true);
     const loop = () => { if (!this.alive) return; this.raf = requestAnimationFrame(loop); const now = performance.now(); const dt = Math.min(0.033, (now - this.last) / 1000); this.last = now; if (!this.paused) this.step(dt); };
@@ -138,13 +234,14 @@ export class StreamRun {
   // ---------------- HUD ----------------
   private buildHud() {
     const r = this.root;
-    this.hud.top = div(r, 'position:absolute;left:16px;top:12px;display:flex;align-items:center;gap:10px;z-index:3;pointer-events:none');
-    this.hud.wave = div(r, 'position:absolute;left:50%;top:14px;transform:translateX(-50%);display:flex;gap:6px;z-index:3;pointer-events:none');
-    this.hud.boss = div(r, 'position:absolute;left:50%;top:40px;transform:translateX(-50%);width:min(60vw,420px);display:none;align-items:center;gap:8px;z-index:3;pointer-events:none');
-    this.hud.bottom = div(r, 'position:absolute;left:16px;bottom:14px;display:flex;align-items:flex-end;gap:12px;z-index:3;pointer-events:none');
-    this.hud.event = div(r, 'position:absolute;right:18px;top:60px;z-index:3;pointer-events:none');
-    this.hud.layer = div(r, 'position:absolute;right:16px;bottom:14px;display:flex;align-items:center;gap:6px;z-index:3;pointer-events:none');
-    this.tip = div(r, 'position:absolute;left:50%;bottom:22%;transform:translateX(-50%);background:#fbf7ef;color:#4a3b33;padding:8px 16px;border-radius:12px;font:15px/1.5 "Klee One","KaiTi",serif;box-shadow:0 6px 20px rgba(0,0,0,.35);display:none;white-space:nowrap;z-index:12;pointer-events:none');
+    this.hud.top = div(r, 'position:absolute;left:16px;top:12px;display:flex;align-items:center;gap:10px;z-index:3');
+    this.hud.wave = div(r, 'position:absolute;left:50%;top:12px;transform:translateX(-50%);display:flex;align-items:center;gap:6px;z-index:3;color:#fff;font:800 13px system-ui;text-shadow:0 1px 4px #000');
+    this.hud.boss = div(r, 'position:absolute;left:50%;top:34px;transform:translateX(-50%);width:min(66vw,520px);display:none;flex-direction:column;gap:4px;z-index:3');
+    this.hud.bottom = div(r, 'position:absolute;left:16px;bottom:14px;display:flex;align-items:flex-end;gap:12px;z-index:3');
+    this.hud.event = div(r, 'position:absolute;right:18px;top:60px;z-index:3');
+    this.hud.combo = div(r, 'position:absolute;right:22px;top:50%;transform:translateY(-50%);z-index:3;color:#fff;font:900 34px system-ui;text-shadow:0 3px 10px rgba(0,0,0,.5);text-align:right');
+    this.hud.banner = div(r, 'position:absolute;inset:0;z-index:6;display:none;pointer-events:none');
+    this.tip = div(r, TIP_CSS);
     const ex = div(r, 'position:absolute;right:14px;top:12px;width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.35);display:grid;place-items:center;cursor:pointer;z-index:5;pointer-events:auto',
       '<svg viewBox="0 0 20 20" width="16" height="16"><path d="M4 4l12 12M16 4L4 16" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>');
     ex.addEventListener('click', () => this.finish(false));
@@ -154,18 +251,36 @@ export class StreamRun {
     this.hud.top.innerHTML = `<div style="display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.45);padding:5px 12px;border-radius:999px;color:#fff;font-weight:800;font-size:17px"><span style="width:11px;height:11px;border-radius:50%;background:#ff4d5e;animation:vpulse 1s infinite"></span><img src="${iconURL('eye', 'none')}" style="width:20px;filter:invert(1)"/>${Math.round(this.viewers)}</div>`
       + `<div style="display:flex;gap:1px">${Array.from({ length: this.maxHp }, (_, i) => heart(i < this.hp)).join('')}${this.shield ? `<img src="${iconURL('shield', 'none')}" style="width:20px"/>`.repeat(this.shield) : ''}</div>`
       + `<div style="display:flex;align-items:center;gap:4px;background:rgba(0,0,0,.35);padding:4px 10px;border-radius:999px;color:#ffd25a;font:800 15px system-ui"><img src="${iconURL('paw', 'none')}" style="width:20px"/>${this.gifts}</div>`;
-    this.hud.wave.innerHTML = this.waves.map((w, i) => `<span style="width:${w === 'boss' ? 26 : 16}px;height:8px;border-radius:4px;background:${i < this.wi ? '#ffd25a' : i === this.wi ? '#fff' : 'rgba(255,255,255,.25)'}"></span>`).join('');
-    const slot = (k: number) => {
-      const s = this.skills[k]; const cd = this.skillCd[k]; const max = s ? SKILL[s].cd * this.cdMul : 1;
-      return `<div style="position:relative;width:52px;height:52px;border-radius:14px;background:${s ? '#fffaf0' : 'rgba(255,255,255,.15)'};display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.3)">${s ? `<img src="${iconURL(SKILL[s].icon, 'none')}" style="width:36px;opacity:${cd > 0 ? .35 : 1}"/>` : ''}${s && cd > 0 ? `<div style="position:absolute;inset:0;border-radius:14px;background:conic-gradient(rgba(20,14,30,.55) ${cd / max * 360}deg,transparent 0)"></div>` : ''}<div style="position:absolute;left:-6px;top:-8px">${keycap(k ? 'K' : 'J', 22)}</div></div>`;
-    };
-    this.hud.bottom.innerHTML = `<div style="display:flex;align-items:center;gap:4px;background:rgba(0,0,0,.35);padding:6px 10px;border-radius:12px">${keycap('␣', 30)}${`<img src="${iconURL('mic', 'none')}" style="width:22px;filter:invert(1)"/>`.repeat(this.bombs)}</div>` + slot(0) + slot(1);
-    const lay = (l: Layer) => `<div style="width:40px;height:40px;border-radius:10px;${l === 0 ? 'background:linear-gradient(135deg,#ff8fb0,#6fa6ee)' : 'background:#fff;background-image:radial-gradient(#222 30%,transparent 31%);background-size:7px 7px'};box-shadow:0 0 0 ${this.layer === l ? 4 : 0}px #fff;opacity:${this.layer === l ? 1 : .45}"></div>`;
-    this.hud.layer.innerHTML = keycap('Q', 26) + lay(0) + lay(1) + (this.switchCd > 0 ? '' : '');
-    if (this.boss) {
+    const dots = [0, 1, 2, 3].map(i => `<span style="width:${i === 3 ? 22 : i === 1 ? 16 : 12}px;height:8px;border-radius:4px;background:${i < this.seg ? '#ffd25a' : i === this.seg ? '#fff' : 'rgba(255,255,255,.25)'}"></span>`).join('');
+    this.hud.wave.innerHTML = `<span style="margin-right:6px">${STAGES[this.stage].name}</span>${dots}`;
+    const slot = (key: string, icon: IconKind | null, cd: number, max: number, accent = '#fffaf0', label = '') =>
+      `<div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="position:relative;width:52px;height:52px;border-radius:14px;background:${icon ? accent : 'rgba(255,255,255,.15)'};display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.3)">${icon ? `<img src="${iconURL(icon, 'none')}" style="width:36px;opacity:${cd > 0 ? .35 : 1}"/>` : ''}${icon && cd > 0 ? `<div style="position:absolute;inset:0;border-radius:14px;background:conic-gradient(rgba(20,14,30,.55) ${cd / max * 360}deg,transparent 0)"></div>` : ''}<div style="position:absolute;left:-6px;top:-8px">${keycap(key, 22)}</div></div><span style="color:#fff;font:700 11px system-ui;text-shadow:0 1px 3px #000">${label}</span></div>`;
+    this.hud.bottom.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="display:flex;align-items:center;gap:4px;background:rgba(0,0,0,.35);padding:6px 10px;border-radius:12px">${keycap('␣', 30)}${`<img src="${iconURL('mic', 'none')}" style="width:22px;filter:invert(1)"/>`.repeat(this.bombs)}</div><span style="color:#fff;font:700 11px system-ui;text-shadow:0 1px 3px #000">开麦</span></div>`
+      + slot('Q', 'window', this.warpCd, this.warpMax, '#e8e4ff', '次元转移')
+      + slot('J', this.skills[0] ? SKILL[this.skills[0]].icon : null, this.skillCd[0], this.skills[0] ? SKILL[this.skills[0]].cd * this.cdMul : 1, '#fffaf0', this.skills[0] ? SKILL[this.skills[0]].name : '')
+      + slot('K', this.skills[1] ? SKILL[this.skills[1]].icon : null, this.skillCd[1], this.skills[1] ? SKILL[this.skills[1]].cd * this.cdMul : 1, '#fffaf0', this.skills[1] ? SKILL[this.skills[1]].name : '');
+    this.hud.combo.innerHTML = this.combo >= 5 ? `<div style="font-size:16px;opacity:.8">COMBO</div>×${this.combo}` : '';
+    const b = this.boss;
+    if (b && !b.entering) {
+      const card = b.def.cards[b.ci];
       this.hud.boss.style.display = 'flex';
-      this.hud.boss.innerHTML = `<div style="width:30px;height:30px">${kimoSvg()}</div><div style="flex:1;height:12px;border-radius:6px;background:rgba(255,255,255,.2);overflow:hidden"><div style="height:100%;width:${this.boss.hp / this.boss.max * 100}%;background:${this.boss.layer ? '#ddd' : '#ff6b8b'}"></div></div><div style="display:flex;gap:3px">${Array.from({ length: 3 }, (_, i) => `<span style="width:8px;height:8px;border-radius:50%;background:${i < this.boss!.bars ? '#ff6b8b' : 'rgba(255,255,255,.25)'}"></span>`).join('')}</div>`;
+      const av = b.def.kimo ? `<div style="width:36px;height:36px;flex-shrink:0">${kimoSvg(b.ci >= 2 ? 'angry' : 'idle')}</div>` : `<img src="${fanAvatar(b.def.fan).toDataURL()}" style="width:36px;height:36px;border-radius:50%;flex-shrink:0;box-shadow:0 0 0 2px #fff"/>`;
+      this.hud.boss.innerHTML = `<div style="display:flex;align-items:center;gap:8px">${av}<div style="display:flex;flex-direction:column;gap:3px;flex:1">
+        <div style="display:flex;justify-content:space-between;color:#fff;font:800 13px system-ui;text-shadow:0 1px 4px #000"><span>${b.def.elite ? '精英 · ' : ''}${b.def.name}</span><span>${Math.ceil(b.timer)}</span></div>
+        <div style="height:10px;border-radius:5px;background:rgba(255,255,255,.2);overflow:hidden"><div style="height:100%;width:${Math.max(0, b.hp / b.max) * 100}%;background:${b.def.elite ? '#ffd25a' : '#ff6b8b'}"></div></div></div>
+        <div style="display:flex;gap:3px">${b.def.cards.map((_, i) => `<span style="width:9px;height:9px;border-radius:50%;background:${i >= b.ci ? '#ff6b8b' : 'rgba(255,255,255,.25)'}"></span>`).join('')}</div></div>
+        <div style="align-self:flex-end;color:#fff;font:700 14px 'Klee One',system-ui;text-shadow:0 1px 4px #000;background:rgba(160,40,90,.55);padding:2px 12px;border-radius:999px">${card.name}</div>`;
     } else this.hud.boss.style.display = 'none';
+  }
+  /** 横幅：关卡开始 / 符卡宣言（东方风格：斜着滑进来） */
+  private banner(main: string, sub = '', spell = false) {
+    const el = this.hud.banner;
+    el.style.display = 'block';
+    el.innerHTML = spell
+      ? `<div style="position:absolute;right:-10px;top:34%;transform:skewX(-12deg);background:linear-gradient(90deg,transparent,rgba(160,40,90,.85) 18%);padding:10px 40px 10px 80px;animation:bslide 1.8s forwards"><div style="transform:skewX(12deg);color:#fff;font:900 26px 'Klee One',system-ui;text-shadow:0 2px 6px #000">${main}</div><div style="transform:skewX(12deg);color:#ffd9e6;font:700 13px system-ui;text-align:right">${sub}</div></div>`
+      : `<div style="position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);text-align:center;animation:cpop .5s"><div style="color:#fff;font:900 46px 'Klee One',system-ui;text-shadow:0 4px 0 #ff6b9a,0 8px 20px rgba(0,0,0,.5)">${main}</div><div style="color:#fff;font:700 16px system-ui;margin-top:8px;text-shadow:0 2px 6px #000">${sub}</div></div>`;
+    if (!document.getElementById('bslidestyle')) { const st = document.createElement('style'); st.id = 'bslidestyle'; st.textContent = '@keyframes bslide{0%{transform:translateX(100%) skewX(-12deg);opacity:0}15%{transform:translateX(0) skewX(-12deg);opacity:1}80%{opacity:1}100%{transform:translateX(-20%) skewX(-12deg);opacity:0}}'; document.head.appendChild(st); }
+    clearTimeout((el as any)._t); (el as any)._t = setTimeout(() => { el.style.display = 'none'; }, spell ? 1800 : 1600);
   }
 
   // ---------------- 输入 ----------------
@@ -174,56 +289,73 @@ export class StreamRun {
       if (this.ended) return;
       this.keys.add(e.code);
       if (['Tab', 'Space', 'KeyQ', 'KeyJ', 'KeyK', 'KeyX', 'Escape', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+      e.stopPropagation();
       if (this.paused) return;
-      if (e.code === 'KeyQ' || e.code === 'KeyC') this.switchLayer();
+      if (e.code === 'KeyQ' || e.code === 'KeyC') this.warp();
       if (e.code === 'Space' || e.code === 'KeyX') this.bomb();
       if (e.code === 'KeyJ' || e.code === 'Digit1') this.useSkill(0);
       if (e.code === 'KeyK' || e.code === 'Digit2') this.useSkill(1);
       if (e.code === 'Escape') this.finish(false);
-      if (e.code === 'KeyV' || e.code === 'Tab') { e.preventDefault(); this.hooks.view?.(); }
-      e.stopPropagation();
+      if (e.code === 'KeyV' || e.code === 'Tab') this.hooks.view?.();
     };
     const ku = (e: KeyboardEvent) => { this.keys.delete(e.code); e.stopPropagation(); };
-    let drag: { x: number; y: number } | null = null;
-    const pd = (e: PointerEvent) => { if (e.button === 2) { this.switchLayer(); return; } if (this.hooks.mode3d) return; drag = { x: e.clientX, y: e.clientY }; };
-    const pm = (e: PointerEvent) => { this.mouse = { x: e.clientX, y: e.clientY }; if (!drag) return; this.px += (e.clientX - drag.x) / this.scale; this.py += (e.clientY - drag.y) / this.scale; drag = { x: e.clientX, y: e.clientY }; };
-    const pu = () => { drag = null; };
+    const md = (e: MouseEvent) => { if (e.button === 2 && !this.paused) this.warp(); };
+    const cm = (e: Event) => e.preventDefault();
+    const rs = () => this.resize();
     window.addEventListener('keydown', kd, true); window.addEventListener('keyup', ku, true);
-    const md = (e: MouseEvent) => { if (this.hooks.mode3d && e.button === 2 && !this.paused) this.switchLayer(); };
-    const cm = (e: Event) => { if (this.hooks.mode3d) e.preventDefault(); };
-    window.addEventListener('mousedown', md); window.addEventListener('contextmenu', cm);
-    this.cv.addEventListener('pointerdown', pd); window.addEventListener('pointermove', pm); window.addEventListener('pointerup', pu);
-    this.cv.addEventListener('contextmenu', e => e.preventDefault());
-    const rs = () => this.resize(); window.addEventListener('resize', rs);
-    this.unbind = () => { window.removeEventListener('keydown', kd, true); window.removeEventListener('keyup', ku, true); window.removeEventListener('pointermove', pm); window.removeEventListener('pointerup', pu); window.removeEventListener('resize', rs); window.removeEventListener('mousedown', md); window.removeEventListener('contextmenu', cm); };
+    window.addEventListener('mousedown', md); window.addEventListener('contextmenu', cm); window.addEventListener('resize', rs);
+    this.unbind = () => { window.removeEventListener('keydown', kd, true); window.removeEventListener('keyup', ku, true); window.removeEventListener('mousedown', md); window.removeEventListener('contextmenu', cm); window.removeEventListener('resize', rs); };
   }
   private unbind = () => {};
   private resize() {
     const w = this.root.clientWidth || innerWidth, h = this.root.clientHeight || innerHeight, dpr = Math.min(2, devicePixelRatio || 1);
-    this.cv.width = w * dpr; this.cv.height = h * dpr;
-    this.scale = Math.min(w / W, h / H) * 0.98; this.ox = (w - W * this.scale) / 2; this.oy = (h - H * this.scale) / 2;
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.fx.width = w * dpr; this.fx.height = h * dpr; this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  // ---------------- 次元 / 开麦 / 技能 ----------------
-  private switchLayer() {
-    if (this.switchCd > 0 || this.ended) return;
-    // 次元闪避：旧次元里有弹幕已经贴脸
-    const close = this.bullets.some(b => b.layer === this.layer && this.distTo(b) < 20);
-    this.layer = (1 - this.layer) as Layer; this.switchCd = 0.45;
-    this.hooks.layer?.(this.layer);
-    if (this.flickerOn) this.flick = 1;
-    synthTone(this.layer ? 300 : 900, 0.18, 'sine', 0.06, this.layer ? 900 : 300); synthNoise(0.15, 0.06, 2400, 0.5, 0, 'highpass');
-    if (close) { this.hooks.react?.('dodge'); this.slowmo = 0.45; this.addViewers(25 + this.viewers * 0.03); this.puffs.push({ x: this.px, y: this.py, t: 0, color: '#ffd25a', r: 70 }); synthTone(1320, 0.2, 'triangle', 0.06); }
+  // ---------------- 弹幕工具（符卡里用） ----------------
+  shoot(x: number, y: number, ang: number, sp: number, o: Partial<Bullet> = {}): Bullet {
+    const kind = o.kind ?? 'dot';
+    const b: Bullet = { x, y, ang, sp: sp * Math.sqrt(this.diff), acc: 0, spin: 0, minSp: 0, maxSp: 600, r: kind === 'big' ? 12 : kind === 'star' ? 8 : 7, w: 0, h: 0, kind, color: '#ff4f86', grazed: false, t: 0, ghost: 0, reaim: 0, split: 0, ...o };
+    if (kind === 'bar') { b.w = rand(46, 72); b.h = 12; b.color = o.color ?? pick(BAR_COLORS); }
+    this.bullets.push(b); return b;
+  }
+  ring(x: number, y: number, n: number, off: number, sp: number, kind: Bullet['kind'] = 'dot', color = '#ff4f86') { for (let i = 0; i < n; i++) this.shoot(x, y, off + i / n * Math.PI * 2, sp, { kind, color }); }
+  bars(x: number, y: number, ang: number, sp: number) { this.shoot(x, y, ang, sp, { kind: 'bar' }); }
+  beam(x: number, y: number, a: number, warn: number, dur: number, w: number, spin = 0, follow = false) { this.eBeams.push({ x, y, a, t: 0, warn, dur, w, spin, follow }); }
+  aimFrom(x: number, y: number) { return Math.atan2(this.py - y, this.px - x); }
+  bossAlive(b: Boss) { return !this.ended && this.boss === b; }
+  summon(x: number) { if (this.foes.length < 5) { this.addFoe('basic', x - 110, -20); this.addFoe('basic', x + 110, -20); } }
+  dropGifts(x: number, n: number) { for (let i = 0; i < n; i++) this.picks.push({ x: x + rand(-30, 30), y: -10, vx: rand(-30, 30), vy: rand(40, 90), kind: 'gift' }); }
+  slamAt(tx: number, ty: number) {
+    this.puffs.push({ x: tx, y: ty, t: 0, color: '#ff4f86', r: 50 });
+    setTimeout(() => { if (this.ended) return; this.ring(tx, ty, 18, Math.random(), 120); this.puffs.push({ x: tx, y: ty, t: 0, color: '#ffffff', r: 90 }); synthNoise(0.25, 0.08, 300); }, 700);
+  }
+
+  // ---------------- 次元转移 / 开麦 / 技能 ----------------
+  private warp() {
+    if (this.ended) return;
+    if (this.warpCd > 0 || !this.bullets.length) { synthTone(220, 0.08, 'square', 0.03); return; }
+    this.warpCd = this.warpMax;
+    const close = this.bullets.some(b => b.ghost <= 0 && this.distTo(b) < 26);
+    let n = 0;
+    this.bullets = this.bullets.filter(b => {
+      if (this.warpGift && (n++ % 2 === 0)) { this.picks.push({ x: b.x, y: b.y, vx: 0, vy: -30, kind: 'gift' }); return false; }
+      b.ghost = this.warpDur + rand(0, 0.4); return true;
+    });
+    this.hooks.layer?.(1); this.hooks.react?.('warp'); setTimeout(() => this.hooks.layer?.(0), 380);
+    synthTone(300, 0.25, 'sine', 0.06, 900); synthNoise(0.25, 0.06, 2400, 0.5, 0, 'highpass');
+    this.puffs.push({ x: this.px, y: this.py, t: 0, color: '#ffffff', r: 500 });
+    if (close) { this.hooks.react?.('dodge'); this.slowmo = 0.4; this.addViewers(25 + this.viewers * 0.03); }
+    if (this.tut) this.tut.warped = true;
   }
   private bomb() {
     if (this.bombs <= 0 || this.ended) return;
     this.bombs--; this.hooks.react?.('bomb'); if (this.tut) this.tut.bombed = true;
-    for (const b of this.bullets) { this.picks.push({ x: b.x, y: b.y, vx: 0, vy: -40, kind: 'heart' }); }
-    this.bullets = [];
-    for (const f of this.foes) f.hp -= 10;
-    if (this.boss) this.damageBoss(12, true);
-    this.inv = Math.max(this.inv, 1.5); this.shake = 0.4;
+    for (const b of this.bullets) this.picks.push({ x: b.x, y: b.y, vx: 0, vy: -40, kind: 'heart' });
+    this.bullets = []; this.eBeams = [];
+    for (const f of this.foes) { f.hp -= 12; f.hitT = 0.2; }
+    if (this.boss) this.damageBoss(14);
+    this.inv = Math.max(this.inv, 1.5);
     this.puffs.push({ x: this.px, y: this.py, t: 0, color: '#ffffff', r: 600 });
     try { const a = new Audio(voiceUrl(pick(VOICES))); a.volume = 0.7; a.play().catch(() => {}); } catch { /* 无声 */ }
   }
@@ -235,32 +367,32 @@ export class StreamRun {
     if (s === 'slow') this.slowT = 3;
     if (s === 'rally') { for (const p of this.picks) { p.vx = (this.px - p.x) * 3; p.vy = (this.py - p.y) * 3; } this.magnetBoost = 1.2; }
     if (s === 'cat') this.catT = 8;
-    if (s === 'rift') this.riftT = 4;
-    if (s === 'flip') { for (const b of this.bullets) b.layer = (1 - b.layer) as Layer; this.puffs.push({ x: W / 2, y: H / 2, t: 0, color: '#ffffff', r: 400 }); synthNoise(0.3, 0.06, 1200, 0.6); }
+    if (s === 'missile') for (let i = 0; i < 16; i++) { const a = FWD + (i / 15 - 0.5) * 2.6; this.myShots.push({ x: this.px, y: this.py, vx: Math.cos(a) * 380, vy: Math.sin(a) * 380, dmg: 2.5 * this.dmg, homing: true, pierce: 0 }); }
+    if (s === 'beam') this.beamT = 3;
     if (s === 'reflect') {
       this.bullets = this.bullets.filter(b => {
-        if (Math.hypot(b.x - this.px, b.y - this.py) < 140) { this.myShots.push({ x: b.x, y: b.y, vx: 0, vy: -520, dmg: 2 * this.dmg, layer: this.layer }); return false; }
+        if (b.ghost <= 0 && Math.hypot(b.x - this.px, b.y - this.py) < 150) { this.myShots.push({ x: b.x, y: b.y, vx: 0, vy: -520, dmg: 2 * this.dmg, homing: true, pierce: 0 }); return false; }
         return true;
       });
-      this.puffs.push({ x: this.px, y: this.py, t: 0, color: '#ff8fb0', r: 140 });
+      this.puffs.push({ x: this.px, y: this.py, t: 0, color: '#ff8fb0', r: 150 });
     }
   }
-  magnetBoost = 0; riftT = 0;
+
   // ---------------- 教学（第一次开播时，边打边教） ----------------
-  private tut: { i: number; t: number; moved: number; lx: number; ly: number; bombed: boolean; el: HTMLDivElement; skip: HTMLDivElement } | null = null;
+  private tut: { i: number; t: number; moved: number; lx: number; ly: number; bombed: boolean; warped: boolean; el: HTMLDivElement; skip: HTMLDivElement } | null = null;
   private static TUT = [
-    { keys: ['W', 'A', 'S', 'D'], text: '移动豆沙船。' },
-    { keys: ['鼠标'], text: '鼠标指哪，蓝星星就往哪打；激光会自己隔一会儿打一次。把前面的评论打掉。' },
-    { keys: ['Q'], text: '半透明的是另一个次元的弹幕：按 Q（或右键）切过去才打得到它，也只会被那边的弹幕砸到。' },
+    { keys: ['W', 'A', 'S', 'D'], text: '移动豆沙船。星星会一直往前打。' },
+    { keys: ['W', 'A', 'S', 'D'], text: '移到捣乱的 Kimo熊 下面，把它们打下去。激光会自己隔一会儿打一次。' },
+    { keys: ['Q'], text: '弹幕压过来了：按 Q（或右键）次元转移，把它们全送去漫画次元。过几秒它们会回来，趁这时候走开。' },
     { keys: ['␣'], text: '弹幕太多就开麦：空格清屏，次数有限。' },
-    { keys: ['Shift', 'V'], text: '按住 Shift 慢速走、看清判定点；V 切到第一人称驾驶舱。准备开播。' },
+    { keys: ['Shift', 'V'], text: '按住 Shift 慢速走、看清判定点；V 切到第一人称驾驶舱。准备开播！' },
   ];
   private startTutorial() {
     const el = div(this.root, 'position:absolute;left:50%;top:70px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:rgba(251,247,239,.95);color:#4a3b33;padding:10px 18px;border-radius:14px;font:16px/1.5 "Klee One","KaiTi",serif;box-shadow:0 6px 20px rgba(0,0,0,.35);z-index:8;max-width:min(80vw,640px)');
-    const skip = div(this.root, 'position:absolute;right:14px;top:56px;z-index:9;cursor:pointer;pointer-events:auto;opacity:.8', keycap('跳过', 30));
+    const skip = div(this.root, 'position:absolute;right:14px;top:56px;z-index:9;cursor:pointer;pointer-events:auto;opacity:.85', keycap('跳过教学', 30));
     skip.addEventListener('click', () => this.endTutorial());
-    this.tut = { i: -1, t: 0, moved: 0, lx: this.px, ly: this.py, bombed: false, el, skip };
-    this.wi = -1; this.between = true;
+    this.tut = { i: -1, t: 0, moved: 0, lx: this.px, ly: this.py, bombed: false, warped: false, el, skip };
+    this.between = true;
     this.tutNext();
   }
   private tutNext() {
@@ -270,112 +402,95 @@ export class StreamRun {
     t.el.innerHTML = `<span style="display:flex;gap:4px;flex-shrink:0">${st.keys.map(k => keycap(k, 30)).join('')}</span><span>${st.text}</span>`;
     t.el.style.animation = 'none'; void t.el.offsetWidth; t.el.style.animation = 'cin .3s';
     synthTone(880, 0.1, 'triangle', 0.05);
-    const foe = (x: number, y: number, layer: Layer) => this.foes.push({ x, y, vx: 0, vy: 0, w: 110, hp: 4, max: 4, layer, cd: 99, pattern: 0, color: pick(BAR_COLORS), icon: 0 });
-    if (t.i === 1) { foe(W * 0.3, 140, 0); foe(W * 0.5, 110, 0); foe(W * 0.7, 140, 0); }
-    if (t.i === 2) { foe(W * 0.5, 130, 1); for (let i = 0; i < 8; i++) this.bullets.push(this.dot(W * 0.5, 160, Math.PI / 2 + (i - 3.5) * 0.15, 70, 1)); }
-    if (t.i === 3) { this.bombs = Math.max(this.bombs, 1); for (let i = 0; i < 40; i++) this.bullets.push(this.dot(rand(40, W - 40), rand(-200, 60), Math.PI / 2, 45, this.layer)); }
+    if (t.i === 1) for (const x of [0.25, 0.5, 0.75]) { const f = this.addFoe('basic', W * x, -30); f.ty = 130; f.hp = f.max = 4; f.cd = 99; }
+    if (t.i === 2) for (let i = 0; i < 36; i++) this.shoot(rand(40, W - 40), rand(-160, 120), Math.PI / 2, 55, { color: pick(BAR_COLORS) });
+    if (t.i === 3) { this.bombs = Math.max(this.bombs, 1); for (let i = 0; i < 40; i++) this.shoot(rand(40, W - 40), rand(-200, 60), Math.PI / 2, 45); }
   }
   private tutStep(dt: number) {
     const t = this.tut!; t.t += dt;
     t.moved += Math.hypot(this.px - t.lx, this.py - t.ly); t.lx = this.px; t.ly = this.py;
-    const done = [() => t.moved > 260, () => !this.foes.length, () => !this.foes.length, () => t.bombed, () => t.t > 5][t.i];
+    const done = [() => t.moved > 260, () => !this.foes.length, () => t.warped && t.t > 2.5, () => t.bombed, () => t.t > 5][t.i];
     if (done?.() && t.t > 0.8) this.tutNext();
   }
   private endTutorial() {
     if (!this.tut) return;
     this.tut.el.remove(); this.tut.skip.remove(); this.tut = null;
     this.meta.tut = true; saveMeta(this.meta);
-    this.foes = []; this.bullets = []; this.bombs = 2; this.layer = 0; this.hooks.layer?.(0);
+    this.foes = []; this.bullets = []; this.bombs = 2; this.warpCd = 0;
     this.offerPerks(true);
   }
-  /** 激光：沿瞄准方向一道光，路上的观众、Kimo熊都吃伤害，同次元的弹幕被烧掉 */
-  private fireLaser() {
-    const a = this.aimAngle, ca = Math.cos(a), sa = Math.sin(a), w = 10 + this.laserLv * 4;
-    const dmg = 3 * this.dmg * (this.layer ? this.inkMul : this.colorMul) * (1 + this.laserLv * 0.3);
-    const onLine = (x: number, y: number, r: number) => { const dx = x - this.px, dy = y - this.py, t = dx * ca + dy * sa; return t > 0 && Math.abs(-dx * sa + dy * ca) < w / 2 + r; };
-    const hitsLayer = (l: Layer) => l === this.layer || this.riftT > 0;
-    for (const f of this.foes) if (hitsLayer(f.layer) && onLine(f.x, f.y, f.w / 3)) { f.hp -= dmg; this.addViewers(1); }
-    if (this.boss && hitsLayer(this.boss.layer) && onLine(this.boss.x, this.boss.y, 40)) this.damageBoss(dmg * 1.5);
-    if (this.laserLv > 1) this.bullets = this.bullets.filter(b => !(b.layer === this.layer && onLine(b.x, b.y, (b.r || b.h / 2) + 2)));
-    this.beams.push({ x: this.px, y: this.py, a, t: 0, w, layer: this.layer });
-    synthTone(1800, 0.18, 'sawtooth', 0.03, 600); synthNoise(0.15, 0.03, 4000, 0.5, 0, 'highpass');
+
+  // ---------------- 激光（往前打） ----------------
+  private onLine(x0: number, y0: number, a: number, w: number, x: number, y: number, r: number) {
+    const dx = x - x0, dy = y - y0, ca = Math.cos(a), sa = Math.sin(a), t = dx * ca + dy * sa;
+    return t > 0 && Math.abs(-dx * sa + dy * ca) < w / 2 + r;
+  }
+  private fireLaser(w = 10 + this.laserLv * 4, dmgMul = 1, life = 0.35) {
+    const a = FWD, dmg = 3 * this.dmg * (1 + this.laserLv * 0.3) * dmgMul;
+    for (const f of this.foes) if (this.onLine(this.px, this.py, a, w, f.x, f.y, f.r)) { f.hp -= dmg; f.hitT = 0.12; this.addViewers(1); }
+    if (this.boss && this.onLine(this.px, this.py, a, w, this.boss.x, this.boss.y, this.bossR())) this.damageBoss(dmg * 1.3);
+    if (this.laserLv > 1 || dmgMul < 1) this.bullets = this.bullets.filter(b => !(b.ghost <= 0 && this.onLine(this.px, this.py, a, w, b.x, b.y, (b.r || b.h / 2) + 2)));
+    this.beams.push({ x: this.px, y: this.py, a, t: 0, w, life });
+    if (life > 0.2) { synthTone(1800, 0.18, 'sawtooth', 0.03, 600); synthNoise(0.15, 0.03, 4000, 0.5, 0, 'highpass'); }
   }
 
-  // ---------------- 波次 ----------------
-  private nextWave() {
-    this.wi++; this.between = false; this.waveT = 0; this.spawnT = 0.5;
-    const w = this.waves[this.wi];
-    // 随机事件（礼物雨和 Boss 段不加）
-    this.event = null; this.wind = 0; this.smoke = [];
-    if (w !== 'gift' && Math.random() < 0.75) this.startEvent(pick(['wifi', 'pot', 'alarm', 'window', 'orange', 'parcel'] as EventId[]));
-    if (w === 'boss') {
-      this.boss = { x: W / 2, y: 100, hp: 1, max: 1, bars: 3, layer: 0, t: 0, cd: 1.2, ang: 0, swap: 0 };
-      this.boss.max = this.boss.hp = Math.round(140 * this.diff); this.hooks.react?.('boss');
-      synthTone(220, 0.5, 'sawtooth', 0.05, 440);
-    }
+  // ---------------- 关卡流程 ----------------
+  private addFoe(type: FoeType, x = rand(80, W - 80), y = -30): Foe {
+    const d = this.diff * (1 + this.stage * 0.25);
+    const f: Foe = { x, y, vx: 0, vy: 0, r: 22, hp: FOE_HP[type] * d, max: FOE_HP[type] * d, type, cd: rand(0.8, 1.6), t: 0,
+      fan: Math.floor(Math.random() * KIMO_FANS.length), state: 0, tx: x, ty: rand(80, 230), hitT: 0 };
+    if (type === 'flood') { f.x = Math.random() < 0.5 ? -40 : W + 40; f.y = rand(50, 90); f.vx = f.x < 0 ? 110 : -110; f.ty = f.y; }
+    if (type === 'sniper') f.ty = rand(50, 90);
+    if (type === 'gift') { f.vx = pick([-1, 1]) * 120; f.ty = rand(120, 260); }
+    this.foes.push(f); return f;
   }
+  private nextSeg() {
+    this.seg++;
+    if (this.seg > 3) { this.stage++; this.seg = 0; }
+    if (this.stage >= STAGES.length) { this.finish(true); return; }
+    this.between = false; this.segT = 0; this.spawnT = 1.2;
+    this.event = null; this.wind = 0; this.smoke = []; this.hud.event.innerHTML = '';
+    const st = STAGES[this.stage];
+    if (this.seg === 0) { this.banner(st.name, ['今天也来捣乱了', '天快亮了', '本熊登场'][this.stage]); this.hooks.react?.('event'); }
+    if ((this.seg === 0 || this.seg === 2) && Math.random() < 0.7) setTimeout(() => { if (!this.ended && !this.between) this.startEvent(pick(['wifi', 'pot', 'alarm', 'window', 'orange', 'parcel'] as EventId[])); }, 4000);
+    if (this.seg === 1 || this.seg === 3) this.spawnBoss(this.seg === 1 ? st.elite() : st.boss());
+    this.renderHud();
+  }
+  private spawnBoss(def: BossDef) {
+    const b: Boss = { def, x: W / 2, y: -140, tx: W / 2, ty: def.elite ? 130 : 120, hp: 1, max: 1, ci: 0, timer: def.cards[0].time, t: 0, cd: 1.6, ang: 0, ang2: 0, sub: 0, slam: 0, hitT: 0, moveT: 0, entering: true };
+    b.max = b.hp = def.cards[0].hp * this.diff * (1 + this.stage * 0.2);
+    this.boss = b;
+    if (!def.elite) { this.hooks.react?.('boss'); synthTone(110, 0.8, 'sawtooth', 0.05, 330); synthTone(165, 0.8, 'sawtooth', 0.04, 440, 0.2); }
+    else synthTone(220, 0.4, 'sawtooth', 0.04, 440);
+  }
+  bossR() { return this.boss ? (this.boss.def.kimo ? 62 : this.boss.def.elite ? 38 : 48) : 0; }
   private startEvent(e: EventId) {
-    this.event = e; this.eventT = 0; this.hooks.react?.('event');
+    this.event = e; this.hooks.react?.('event');
     this.hud.event.innerHTML = `<img src="${iconURL(EVENT_ICON[e], '#ff6b6b')}" style="width:54px;animation:vshake .4s infinite"/>`;
-    if (e === 'pot') for (let i = 0; i < 5; i++) this.smoke.push({ x: rand(0, W), y: rand(150, 560), r: rand(60, 110), vx: rand(-20, 20) });
+    if (e === 'pot') for (let i = 0; i < 5; i++) this.smoke.push({ x: rand(0, W), y: rand(150, 520), r: rand(60, 110), vx: rand(-20, 20) });
     if (e === 'window') this.wind = pick([-1, 1]) * 70;
-    if (e === 'orange') this.picks.push({ x: -20, y: rand(200, 500), vx: 70, vy: 0, kind: 'orange' });
+    if (e === 'orange') this.picks.push({ x: -20, y: rand(250, 500), vx: 70, vy: 0, kind: 'orange' });
     if (e === 'parcel') this.picks.push({ x: rand(60, W - 60), y: -30, vx: 0, vy: 60, kind: 'big' });
     synthTone(880, 0.12, 'square', 0.05); synthTone(660, 0.16, 'square', 0.05, undefined, 0.12);
   }
   private spawn(dt: number) {
-    const w = this.waves[this.wi], d = this.diff * (1 + this.wi * 0.12);
     this.spawnT -= dt; if (this.spawnT > 0) return;
-    const L = (): Layer => (Math.random() < 0.35 + this.wi * 0.1 ? 1 : 0);
-    const foe = (pattern: number, hp = 6) => this.foes.push({ x: rand(60, W - 60), y: -20, vx: rand(-30, 30), vy: rand(40, 70), w: rand(70, 130), hp: hp * d, max: hp * d, layer: L(), cd: rand(0.6, 1.4), pattern, color: pick(BAR_COLORS), icon: Math.floor(Math.random() * 4) });
-    if (w === 'chat' || w === 'chat2') { foe(w === 'chat' ? 0 : 1); this.spawnT = 0.9 / d; }
-    if (w === 'flood') {
-      // 刷屏：一整排弹幕条压下来，中间留一个口子
-      const gap = rand(60, W - 180), layer = L();
-      for (let x = 20; x < W; x += 74) if (x < gap || x > gap + 130) this.bullets.push(this.bar(x + 30, -10, 0, 95 * d, layer));
-      if (Math.random() < 0.5) foe(0, 5);
-      this.spawnT = 1.55 / Math.sqrt(d);
-    }
-    if (w === 'spam') {
-      // 复读机：一个点向四周喷一圈一样的「？」
-      const cx = rand(80, W - 80), cy = rand(80, 260), n = 14, layer = L(), off = Math.random() * 6;
-      for (let i = 0; i < n; i++) { const a = off + i / n * Math.PI * 2; this.bullets.push({ x: cx, y: cy, vx: Math.cos(a) * 110 * d, vy: Math.sin(a) * 110 * d, r: 9, w: 0, h: 0, layer, kind: 'q', color: '#fff', grazed: false, t: 0 }); }
-      if (Math.random() < 0.4) foe(2, 5);
-      this.spawnT = 1.25 / Math.sqrt(d);
-    }
-    if (w === 'scroll') {
-      // 横着飘过去的弹幕（就像真的直播间），偶尔整齐一排
-      const layer = L(), y = rand(70, H - 160);
-      if (Math.random() < 0.25) for (let i = 0; i < 5; i++) this.bullets.push(this.bar(W + 40 + i * 90, y, -200 * d, 0, layer));
-      else this.bullets.push(this.bar(W + 40, y, -rand(150, 260) * d, 0, layer));
-      if (Math.random() < 0.2) foe(0, 5);
-      this.spawnT = 0.28 / Math.sqrt(d);
-    }
-    if (w === 'gift') {
-      // 礼物雨（喘口气）
-      for (let i = 0; i < 3; i++) this.picks.push({ x: rand(20, W - 20), y: -20, vx: 0, vy: rand(60, 110), kind: Math.random() < 0.06 ? 'orange' : 'gift' });
-      if (Math.random() < 0.5) this.bullets.push(this.bar(rand(40, W - 40), -10, rand(-20, 20), 120, L()));
-      this.spawnT = 0.35;
-    }
+    const pool = STAGES[this.stage].waves[this.seg === 0 ? 0 : 1];
+    const t = pick(pool); this.addFoe(t);
+    if (t === 'basic' && Math.random() < 0.4) this.addFoe('basic');
+    this.spawnT = (t === 'flood' ? 2.4 : t === 'dash' ? 0.8 : 1.0) / Math.sqrt(this.diff * (1 + this.stage * 0.2));
   }
-  private bar(x: number, y: number, vx: number, vy: number, layer: Layer): Bullet {
-    return { x, y, vx, vy, r: 0, w: rand(46, 72), h: 12, layer, kind: 'bar', color: pick(BAR_COLORS), grazed: false, t: 0 };
-  }
-  private dot(x: number, y: number, a: number, sp: number, layer: Layer, kind: Bullet['kind'] = 'dot', color = '#ff4f86'): Bullet {
-    return { x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: kind === 'star' ? 8 : 7, w: 0, h: 0, layer, kind, color, grazed: false, t: 0 };
-  }
-  private aim(x: number, y: number) { return Math.atan2(this.py - y, this.px - x); }
 
   // ---------------- 主循环 ----------------
   step(dt: number) {
     if (this.ended) return;
     this.time += dt;
     if (this.slowmo > 0) { this.slowmo -= dt; dt *= 0.35; }
-    const bdt = this.slowT > 0 ? dt * 0.4 : dt;     // 弹幕用的时间（慢动作技能）
-    // 计时
-    this.inv = Math.max(0, this.inv - dt); this.switchCd = Math.max(0, this.switchCd - dt); this.flick = Math.max(0, this.flick - dt);
-    this.shieldT = Math.max(0, this.shieldT - dt); this.slowT = Math.max(0, this.slowT - dt); this.catT = Math.max(0, this.catT - dt); this.magnetBoost = Math.max(0, this.magnetBoost - dt); this.riftT = Math.max(0, this.riftT - dt);
-    this.skillCd = this.skillCd.map(c => Math.max(0, c - dt)); this.shake = Math.max(0, this.shake - dt);
+    const edt = this.slowT > 0 ? dt * 0.4 : dt;
+    this.inv = Math.max(0, this.inv - dt); this.warpCd = Math.max(0, this.warpCd - dt);
+    this.shieldT = Math.max(0, this.shieldT - dt); this.slowT = Math.max(0, this.slowT - dt); this.catT = Math.max(0, this.catT - dt); this.magnetBoost = Math.max(0, this.magnetBoost - dt);
+    this.skillCd = this.skillCd.map(c => Math.max(0, c - dt));
+    this.comboT -= dt; if (this.comboT <= 0) this.combo = 0;
     // 移动
     let mx = 0, my = 0;
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) mx -= 1;
@@ -385,177 +500,224 @@ export class StreamRun {
     const focus = this.focus = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
     const len = Math.hypot(mx, my) || 1, sp = this.speed * (focus ? 0.42 : 1);
     this.px += (mx / len * sp + this.wind) * dt; this.py += my / len * sp * dt;
-    this.px = Math.max(14, Math.min(W - 14, this.px)); this.py = Math.max(50, Math.min(H - 20, this.py));
-    // 瞄准：鼠标指到哪打到哪（双摇杆）；没动过鼠标就往前打
-    if (this.mouse && this.hooks.aim) { const p = this.hooks.aim(this.mouse.x, this.mouse.y); if (p) this.aimPt = p; }
-    else if (this.mouse) this.aimPt = { x: (this.mouse.x - this.ox) / this.scale, y: (this.mouse.y - this.oy) / this.scale };
-    if (this.aimPt && Math.hypot(this.aimPt.x - this.px, this.aimPt.y - this.py) > 20) this.aimAngle = Math.atan2(this.aimPt.y - this.py, this.aimPt.x - this.px);
-    // 发射星星 + 激光
+    this.px = clamp(this.px, 16, W - 16); this.py = clamp(this.py, 60, H - 20);
+    // 往前发射星星（Shift 时收拢）
     this.fireT -= dt;
     if (this.fireT <= 0) {
-      this.fireT = 0.11;
-      const mul = this.dmg * (this.layer ? this.inkMul : this.colorMul);
-      const a = this.aimAngle, ca = Math.cos(a), sa = Math.sin(a);
-      for (let i = 0; i < this.shots; i++) { const o = (i - (this.shots - 1) / 2) * 12; this.myShots.push({ x: this.px - sa * o + ca * 14, y: this.py + ca * o + sa * 14, vx: ca * 620, vy: sa * 620, dmg: mul, layer: this.layer }); }
-      for (let i = 1; i <= this.side; i++) for (const s of [-1, 1]) { const b = a + s * 0.22 * i; this.myShots.push({ x: this.px, y: this.py, vx: Math.cos(b) * 590, vy: Math.sin(b) * 590, dmg: mul * 0.7, layer: this.layer }); }
-      if (this.catT > 0) { const tgt = this.nearestFoe(); const a = tgt ? Math.atan2(tgt.y - (this.py - 30), tgt.x - this.catX) : -Math.PI / 2; this.myShots.push({ x: this.catX, y: this.py - 30, vx: Math.cos(a) * 560, vy: Math.sin(a) * 560, dmg: mul * 0.8, layer: this.layer }); }
+      this.fireT = 0.1;
+      const gap = focus ? 7 : 12;
+      for (let i = 0; i < this.shots; i++) this.myShots.push({ x: this.px + (i - (this.shots - 1) / 2) * gap, y: this.py - 14, vx: 0, vy: -660, dmg: this.dmg, homing: this.homing, pierce: this.pierce });
+      for (let i = 1; i <= this.side; i++) for (const s of [-1, 1]) { const a = FWD + s * (focus ? 0.08 : 0.2) * i; this.myShots.push({ x: this.px, y: this.py, vx: Math.cos(a) * 620, vy: Math.sin(a) * 620, dmg: this.dmg * 0.7, homing: this.homing, pierce: this.pierce }); }
+      if (this.catT > 0) { const tg = this.nearestFoe(); const a2 = tg ? Math.atan2(tg.y - (this.py - 30), tg.x - this.catX) : FWD; this.myShots.push({ x: this.catX, y: this.py - 30, vx: Math.cos(a2) * 560, vy: Math.sin(a2) * 560, dmg: this.dmg * 0.8, homing: true, pierce: 0 }); }
     }
     this.laserT -= dt;
     if (this.laserT <= 0) { this.laserT = 2.4 / Math.pow(this.laserLv, 0.6); this.fireLaser(); }
+    if (this.beamT > 0) { this.beamT -= dt; if (Math.floor(this.time * 12) !== Math.floor((this.time - dt) * 12)) this.fireLaser(46, 0.35, 0.12); }
     for (const b of this.beams) b.t += dt;
-    this.beams = this.beams.filter(b => b.t < 0.35);
+    this.beams = this.beams.filter(b => b.t < b.life);
     this.catX += (this.px + 46 - this.catX) * Math.min(1, dt * 6);
-    // 波次推进
+    // 关卡推进
     if (this.tut) this.tutStep(dt);
     else if (!this.between) {
-      this.waveT += dt;
-      if (this.waves[this.wi] !== 'boss') { if (this.waveT < this.waveLen) this.spawn(dt); else if (!this.foes.length) this.endWave(); }
-      else this.bossStep(bdt);
+      this.segT += dt;
+      if (this.seg === 0 || this.seg === 2) {
+        const len = this.seg === 0 ? 20 : 22;
+        if (this.segT < len) this.spawn(dt);
+        else if (!this.foes.length) this.segDone();
+      } else if (this.boss) this.bossStep(edt);
     }
-    // 事件
-    if (this.event) {
-      this.eventT += dt;
-      if (this.event === 'alarm') this.shake = Math.max(this.shake, 0.05);
-      for (const s of this.smoke) { s.x += s.vx * dt; if (s.x < -s.r) s.x = W + s.r; if (s.x > W + s.r) s.x = -s.r; }
-    }
+    if (this.event) for (const s of this.smoke) { s.x += s.vx * dt; if (s.x < -s.r) s.x = W + s.r; if (s.x > W + s.r) s.x = -s.r; }
     const evSpeed = this.event === 'alarm' ? 1.15 : 1;
-    // 观众（彩色弹幕条）
-    for (const f of this.foes) {
-      f.x += f.vx * bdt; f.y += f.vy * bdt;
-      if (f.x < 40 || f.x > W - 40) f.vx *= -1;
-      if (f.y > 120 && f.vy > 0) f.vy *= 0.97;
-      f.cd -= bdt;
-      if (f.cd <= 0 && f.y > 20) {
-        const a = this.aim(f.x, f.y), s = 150 * this.diff * evSpeed;
-        if (f.pattern === 0) this.bullets.push(this.dot(f.x, f.y + 8, a, s, f.layer));
-        else if (f.pattern === 1) for (const o of [-0.25, 0, 0.25]) this.bullets.push(this.dot(f.x, f.y + 8, a + o, s * 0.9, f.layer));
-        else for (let i = 0; i < 6; i++) this.bullets.push(this.dot(f.x, f.y, i / 6 * Math.PI * 2 + this.time, s * 0.8, f.layer, 'q', '#fff'));
-        f.cd = rand(1.1, 1.9) / Math.sqrt(this.diff);
-      }
+    // Kimo熊们
+    for (const f of this.foes) this.foeStep(f, edt * evSpeed);
+    this.foes = this.foes.filter(f => {
+      if (f.hp <= 0) { this.killFoe(f); return false; }
+      return f.y < H + 80 && f.y > -200 && f.x > -120 && f.x < W + 120;
+    });
+    // 星星
+    for (const s of this.myShots) {
+      if (s.homing) { const tg = this.nearestFoe(s.x, s.y); if (tg) { const a = Math.atan2(tg.y - s.y, tg.x - s.x), sp2 = Math.hypot(s.vx, s.vy), cur = Math.atan2(s.vy, s.vx); let da = a - cur; da = Math.atan2(Math.sin(da), Math.cos(da)); const na = cur + clamp(da, -4 * dt, 4 * dt); s.vx = Math.cos(na) * sp2; s.vy = Math.sin(na) * sp2; } }
+      s.x += s.vx * dt; s.y += s.vy * dt;
     }
-    this.foes = this.foes.filter(f => f.y < H + 40 && f.hp > 0 || (f.hp <= 0 && this.killFoe(f)));
-    // 我的星星
-    for (const s of this.myShots) { s.x += s.vx * dt; s.y += s.vy * dt; }
+    const bR = this.bossR();
     this.myShots = this.myShots.filter(s => {
-      if (s.y < -20 || s.y > H + 20 || s.x < -20 || s.x > W + 20) return false;
-      for (const f of this.foes) if ((f.layer === s.layer || this.riftT > 0) && Math.abs(s.x - f.x) < f.w / 2 && Math.abs(s.y - f.y) < 14) { f.hp -= s.dmg; this.addViewers(0.6); return false; }
-      if (this.boss && (this.boss.layer === s.layer || this.riftT > 0) && Math.hypot(s.x - this.boss.x, s.y - this.boss.y) < 46) { this.damageBoss(s.dmg); return false; }
+      if (s.y < -30 || s.y > H + 30 || s.x < -30 || s.x > W + 30) return false;
+      for (const f of this.foes) if (Math.hypot(s.x - f.x, s.y - f.y) < f.r + 4) { f.hp -= s.dmg; f.hitT = 0.1; this.addViewers(0.5); if (s.pierce-- > 0) { s.y -= 30; continue; } return false; }
+      if (this.boss && !this.boss.entering && Math.hypot(s.x - this.boss.x, s.y - this.boss.y) < bR) { this.damageBoss(s.dmg); return false; }
       return true;
     });
     // 弹幕
-    for (const b of this.bullets) { b.x += b.vx * bdt * evSpeed; b.y += b.vy * bdt * evSpeed; b.t += bdt; if (this.wind) b.x += this.wind * 0.3 * bdt; }
-    this.bullets = this.bullets.filter(b => b.y > -60 && b.y < H + 60 && b.x > -80 && b.x < W + 80);
+    for (const b of this.bullets) this.moveBullet(b, edt * evSpeed);
+    this.bullets = this.bullets.filter(b => !b.dead && b.y > -100 && b.y < H + 80 && b.x > -100 && b.x < W + 100);
+    const safe = !!this.tut || this.inv > 0 || this.shieldT > 0;
     for (const b of this.bullets) {
-      if (b.layer !== this.layer) continue;
+      if (b.ghost > 0) continue;
       const d = this.distTo(b);
-      if (d < 4.5 && !this.tut && this.inv <= 0 && this.shieldT <= 0 && this.flick <= 0) { this.hit(b); break; }
-      if (!b.grazed && d < this.grazeR) { b.grazed = true; this.hooks.react?.('graze'); this.addViewers((3 + this.viewers * 0.004) * this.grazeMul); synthTone(1600, 0.03, 'square', 0.015); this.puffs.push({ x: this.px, y: this.py, t: 0.5, color: '#fff6c8', r: 10 }); }
+      if (d < 4.5 && !safe) { this.hit(b); break; }
+      if (!b.grazed && d < this.grazeR) { b.grazed = true; this.hooks.react?.('graze'); this.addViewers((3 + this.viewers * 0.004) * this.grazeMul); synthTone(1600, 0.03, 'square', 0.015); }
     }
+    // 敌人的激光
+    for (const e of this.eBeams) { e.t += edt; if (e.t > e.warn) e.a += e.spin * edt; if (e.follow && this.boss) { e.x = this.boss.x; e.y = this.boss.y; } }
+    this.eBeams = this.eBeams.filter(e => e.t < e.warn + e.dur);
+    if (!safe) for (const e of this.eBeams) if (e.t > e.warn && e.dur > 0 && this.onLine(e.x, e.y, e.a, e.w, this.px, this.py, 3)) { this.hit(null); break; }
     // 礼物
     const mR = this.magnetR * (this.magnetBoost > 0 ? 8 : 1);
     for (const p of this.picks) {
-      const dx = this.px - p.x, dy = this.py - p.y, dd = Math.hypot(dx, dy);
-      if (dd < mR) { p.vx += dx / dd * 900 * dt; p.vy += dy / dd * 900 * dt; }
+      const dx = this.px - p.x, dy = this.py - p.y, dd = Math.hypot(dx, dy) || 1;
+      if (dd < mR || this.between) { p.vx += dx / dd * 900 * dt; p.vy += dy / dd * 900 * dt; }
       else { p.vx *= 0.99; if (p.kind !== 'orange') p.vy = Math.min(p.vy + 60 * dt, 140); }
       p.x += p.vx * dt; p.y += p.vy * dt;
     }
     this.picks = this.picks.filter(p => {
-      if (Math.hypot(this.px - p.x, this.py - p.y) < 22) { this.collect(p); return false; }
+      if (Math.hypot(this.px - p.x, this.py - p.y) < 24) { this.collect(p); return false; }
       return p.y < H + 30 && p.x > -40 && p.x < W + 40;
     });
     for (const p of this.puffs) p.t += dt;
     this.puffs = this.puffs.filter(p => p.t < 0.6);
+    for (const f of this.foes) f.hitT = Math.max(0, f.hitT - dt);
     this.peak = Math.max(this.peak, this.viewers);
     if (Math.floor(this.time * 8) !== Math.floor((this.time - dt) * 8)) { this.renderHud(); this.hooks.heat?.(this.viewers); }
-    // 网线松了：画面隔几帧才刷新
-    if (this.event === 'wifi' && Math.floor(this.time * 30) % 3) { this.lagFrame = true; return; }
-    this.lagFrame = false;
-    if (this.hooks.mode3d) this.drawOverlay(); else this.draw();
+    this.drawOverlay();
+  }
+  private moveBullet(b: Bullet, dt: number) {
+    b.t += dt;
+    if (b.ghost > 0) b.ghost = Math.max(0, b.ghost - dt);
+    if (b.acc) { b.sp = clamp(b.sp + b.acc * dt, b.minSp, b.maxSp); }
+    if (b.spin) b.ang += b.spin * dt;
+    if (b.reaim && b.t >= b.reaim) { b.reaim = 0; b.ang = this.aimFrom(b.x, b.y); b.acc = 320; b.sp = Math.max(b.sp, 40); b.maxSp = 300 * Math.sqrt(this.diff); }
+    if (b.split && b.t >= b.split) { b.split = 0; b.dead = true; for (let i = 0; i < 6; i++) this.shoot(b.x, b.y, i / 6 * Math.PI * 2 + b.t, 90, { color: b.color }); }
+    b.x += Math.cos(b.ang) * b.sp * dt + (this.wind ? this.wind * 0.3 * dt : 0); b.y += Math.sin(b.ang) * b.sp * dt;
+  }
+  /** 小兵 Kimo熊 怎么动、怎么发弹幕 */
+  private foeStep(f: Foe, dt: number) {
+    f.t += dt; f.cd -= dt;
+    const s = 150;
+    const settle = () => { f.y += (f.ty - f.y) * Math.min(1, dt * 1.6); f.x += Math.sin(f.t * 0.8 + f.fan) * 30 * dt; };
+    switch (f.type) {
+      case 'basic': settle(); if (f.cd <= 0 && f.y > 30) { this.shoot(f.x, f.y + 10, this.aimFrom(f.x, f.y), s); f.cd = rand(1.1, 1.7); } break;
+      case 'triple': settle(); if (f.cd <= 0 && f.y > 30) { const a = this.aimFrom(f.x, f.y); for (const o of [-0.25, 0, 0.25]) this.shoot(f.x, f.y + 10, a + o, s * 0.9, { color: '#ff9f1a' }); f.cd = rand(1.4, 2); } break;
+      case 'ring': settle(); if (f.cd <= 0 && f.y > 30) { this.ring(f.x, f.y, 10, Math.random() * 6, s * 0.75, 'q', '#fff'); f.cd = rand(1.8, 2.4); } break;
+      case 'flood':
+        f.x += f.vx * dt;
+        if (f.cd <= 0) { this.shoot(f.x, f.y + 20, Math.PI / 2, 120, { kind: 'bar' }); f.cd = 0.32; }
+        if ((f.vx > 0 && f.x > W + 60) || (f.vx < 0 && f.x < -60)) f.y = -300;
+        break;
+      case 'dash':
+        if (f.state === 0) { settle(); if (f.t > 1.1) { f.state = 1; f.t = 0; f.tx = this.px; f.ty = this.py; } }
+        else if (f.state === 1) { f.x += Math.sin(f.t * 60) * 1.5; if (f.t > 0.6) { f.state = 2; const a = Math.atan2(f.ty - f.y, f.tx - f.x); f.vx = Math.cos(a) * 420; f.vy = Math.sin(a) * 420; synthNoise(0.15, 0.04, 900, 1); } }
+        else { f.x += f.vx * dt; f.y += f.vy * dt; if (!this.tut && this.inv <= 0 && this.shieldT <= 0 && Math.hypot(f.x - this.px, f.y - this.py) < f.r + 6) { this.hit(null); f.hp = 0; } }
+        break;
+      case 'sniper':
+        settle();
+        if (f.state === 0 && f.cd <= 0 && f.y > 30) { f.state = 1; f.t = 0; const a = this.aimFrom(f.x, f.y); f.tx = a; this.beam(f.x, f.y, a, 0.9, 0, 3); }
+        if (f.state === 1 && f.t > 0.9) { for (let i = 0; i < 6; i++) this.shoot(f.x + Math.cos(f.tx) * i * 16, f.y + Math.sin(f.tx) * i * 16, f.tx, 380, { kind: 'star', color: '#ffd25a' }); f.state = 0; f.cd = rand(2.2, 3); synthTone(1400, 0.08, 'square', 0.03); }
+        break;
+      case 'gift':
+        f.y += (f.ty - f.y) * Math.min(1, dt * 2); f.x += f.vx * dt;
+        if (f.x < 60 || f.x > W - 60) f.vx *= -1;
+        if (f.hitT > 0.09 && Math.random() < 0.5) this.picks.push({ x: f.x, y: f.y, vx: rand(-60, 60), vy: -40, kind: 'gift' });
+        if (f.t > 7) f.ty = -300;
+        break;
+    }
   }
   private distTo(b: Bullet) {
     if (b.kind === 'bar') { const dx = Math.max(0, Math.abs(this.px - b.x) - b.w / 2), dy = Math.max(0, Math.abs(this.py - b.y) - b.h / 2); return Math.hypot(dx, dy); }
     return Math.hypot(this.px - b.x, this.py - b.y) - b.r;
   }
-  private nearestFoe() { let best: { x: number; y: number } | null = this.boss && this.boss.layer === this.layer ? this.boss : null, bd = 1e9; for (const f of this.foes) { if (f.layer !== this.layer) continue; const d = Math.hypot(f.x - this.px, f.y - this.py); if (d < bd) { bd = d; best = f; } } return best; }
-  private killFoe(f: Foe) {
-    this.hooks.react?.('kill');
-    this.addViewers(10 + this.viewers * 0.01);
-    for (let i = 0; i < 2; i++) this.picks.push({ x: f.x + rand(-20, 20), y: f.y, vx: rand(-40, 40), vy: -60, kind: 'gift' });
-    if (Math.random() < 0.05) this.picks.push({ x: f.x, y: f.y, vx: 0, vy: -40, kind: 'bomb' });
-    this.puffs.push({ x: f.x, y: f.y, t: 0, color: f.color, r: 40 });
-    synthNoise(0.12, 0.06, 1800, 1); synthTone(660, 0.08, 'triangle', 0.04);
-    return false;
+  private nearestFoe(x = this.px, y = this.py): { x: number; y: number } | null {
+    let best: { x: number; y: number } | null = this.boss && !this.boss.entering ? this.boss : null, bd = best ? Math.hypot(best.x - x, best.y - y) : 1e9;
+    for (const f of this.foes) { const d = Math.hypot(f.x - x, f.y - y); if (d < bd) { bd = d; best = f; } }
+    return best;
   }
-  private hit(b: Bullet) {
-    this.bullets.splice(this.bullets.indexOf(b), 1);
+  private killFoe(f: Foe) {
+    this.hooks.react?.('kill'); this.kills++;
+    this.combo++; this.comboT = 2.5;
+    const mult = 1 + Math.floor(this.combo / 10);
+    this.addViewers(8 + this.viewers * 0.01);
+    const n = (f.type === 'gift' ? 6 : 2) * mult;
+    for (let i = 0; i < n; i++) this.picks.push({ x: f.x + rand(-20, 20), y: f.y, vx: rand(-60, 60), vy: rand(-90, -30), kind: 'gift' });
+    if (Math.random() < 0.04) this.picks.push({ x: f.x, y: f.y, vx: 0, vy: -40, kind: 'bomb' });
+    if (f.type === 'dash') this.ring(f.x, f.y, 8, Math.random() * 6, 110, 'q', '#fff');
+    this.puffs.push({ x: f.x, y: f.y, t: 0, color: '#ffffff', r: 40 });
+    synthNoise(0.12, 0.06, 1800, 1); synthTone(660 + Math.min(this.combo, 20) * 20, 0.08, 'triangle', 0.04);
+  }
+  private hit(b: Bullet | null) {
+    if (b) this.bullets.splice(this.bullets.indexOf(b), 1);
     if (this.shield > 0) { this.shield--; this.inv = 0.8; synthTone(500, 0.2, 'triangle', 0.08, 900); return; }
-    this.hp--; this.inv = this.iTime; this.shake = 0.35; this.hooks.react?.('hit');
+    this.hp--; this.inv = this.iTime; this.hooks.react?.('hit'); this.combo = 0;
     this.viewers = Math.max(7, this.viewers * 0.9);
-    this.bullets = this.bullets.filter(o => Math.hypot(o.x - this.px, o.y - this.py) > 80);
+    this.bullets = this.bullets.filter(o => Math.hypot(o.x - this.px, o.y - this.py) > 90);
     synthTone(300, 0.3, 'sine', 0.08, 120); synthNoise(0.2, 0.08, 400);
     if (this.hp <= 0) this.finish(false);
   }
   private collect(p: Pick) {
     if (p.kind === 'gift') { this.gifts += 1; this.addViewers(2); synthTone(1320, 0.05, 'sine', 0.03); }
-    if (p.kind === 'heart') { this.addViewers(1.5); }
+    if (p.kind === 'heart') this.addViewers(1.5);
     if (p.kind === 'big') { this.hooks.react?.('gift'); this.gifts += 15; this.addViewers(60); [784, 988, 1318].forEach((f, i) => synthTone(f, 0.2, 'triangle', 0.06, undefined, i * 0.07)); }
     if (p.kind === 'orange') { this.hooks.react?.('heal'); this.hp = Math.min(this.maxHp + 1, this.hp + 1); synthTone(880, 0.2, 'triangle', 0.07); synthTone(1175, 0.25, 'triangle', 0.06, undefined, 0.1); }
     if (p.kind === 'bomb') { this.bombs = Math.min(5, this.bombs + 1); synthTone(990, 0.2, 'square', 0.05); }
   }
   private addViewers(n: number) { this.viewers += n; }
 
-  // ---------------- Kimo熊 ----------------
+  // ---------------- 精英 / Boss ----------------
   private bossStep(dt: number) {
-    const b = this.boss!; b.t += dt; b.cd -= dt;
-    b.x = W / 2 + Math.sin(b.t * 0.7) * 300; b.y = 100 + Math.sin(b.t * 1.3) * 18;
-    const phase = 3 - b.bars, d = this.diff;
-    // 第三段：每 4 秒换一次次元
-    if (phase === 2) { b.swap -= dt; if (b.swap <= 0) { b.swap = 4; b.layer = (1 - b.layer) as Layer; this.puffs.push({ x: b.x, y: b.y, t: 0, color: '#ffffff', r: 90 }); } }
-    if (b.cd > 0) return;
-    if (phase === 0) {
-      // 扇形瞄准 + 几条评论
-      const a = this.aim(b.x, b.y);
-      for (let i = -2; i <= 2; i++) this.bullets.push(this.dot(b.x, b.y + 30, a + i * 0.18, 170 * d, 0, 'dot', '#ff4f86'));
-      if (Math.random() < 0.5) this.bullets.push(this.bar(rand(40, W - 40), -10, 0, 120 * d, 0));
-      b.cd = 0.85 / Math.sqrt(d);
-    } else if (phase === 1) {
-      // 漫画次元的双螺旋
-      b.ang += 0.32;
-      for (const o of [0, Math.PI]) this.bullets.push(this.dot(b.x, b.y, b.ang + o, 140 * d, 1, 'star', '#222'));
-      if (Math.random() < 0.15) for (let i = -1; i <= 1; i++) this.bullets.push(this.dot(b.x, b.y, this.aim(b.x, b.y) + i * 0.25, 190 * d, 0));
-      b.cd = 0.09 / Math.sqrt(d);
-    } else {
-      // 混合：两层交替的爆发 + 刷屏
-      const n = 18, off = Math.random() * 6;
-      for (let i = 0; i < n; i++) this.bullets.push(this.dot(b.x, b.y, off + i / n * Math.PI * 2, 130 * d, (i % 2) as Layer, i % 2 ? 'star' : 'dot', i % 2 ? '#222' : '#ff4f86'));
-      if (Math.random() < 0.4) { const gap = rand(60, W - 140), layer = (Math.random() < 0.5 ? 0 : 1) as Layer; for (let x = 20; x < W; x += 74) if (x < gap || x > gap + 120) this.bullets.push(this.bar(x + 30, -10, 0, 100 * d, layer)); }
-      b.cd = 0.75 / Math.sqrt(d);
+    const b = this.boss!; b.t += dt; b.hitT = Math.max(0, b.hitT - dt); b.slam = Math.max(0, b.slam - dt);
+    if (b.entering) {
+      b.y += (b.ty - b.y) * Math.min(1, dt * 1.5);
+      if (Math.abs(b.y - b.ty) < 4) { b.entering = false; b.t = 0; this.declare(); }
+      return;
     }
+    // 走位：隔一会儿换个位置（东方的 Boss 那样左右飘）
+    b.moveT -= dt;
+    if (b.moveT <= 0) { b.tx = clamp(b.x + rand(-200, 200), 140, W - 140); b.ty = rand(100, 170); b.moveT = rand(2.2, 3.5); }
+    b.x += (b.tx - b.x) * Math.min(1, dt * 1.6); b.y += (b.ty - b.y) * Math.min(1, dt * 1.6);
+    b.timer -= dt;
+    if (b.timer <= 0) { this.cardEnd(false); return; }
+    b.cd -= dt;
+    if (b.cd <= 0) { b.sub++; b.cd = b.def.cards[b.ci].fire(b, this); }
   }
-  private damageBoss(n: number, force = false) {
-    const b = this.boss!; if (!force && this.inv > 0 && false) return;
-    b.hp -= n; this.addViewers(0.4);
-    if (b.hp <= 0) {
-      b.bars--; this.hooks.react?.('phase'); this.puffs.push({ x: b.x, y: b.y, t: 0, color: '#ffd25a', r: 160 });
-      this.bullets = []; this.gifts += 10;
-      for (let i = 0; i < 12; i++) this.picks.push({ x: b.x + rand(-40, 40), y: b.y, vx: rand(-120, 120), vy: rand(-120, 20), kind: 'gift' });
-      [523, 659, 784].forEach((f, i) => synthTone(f, 0.25, 'triangle', 0.07, undefined, i * 0.08));
-      if (b.bars <= 0) { this.bossDown(); return; }
-      b.hp = b.max = Math.round(b.max * 1.1); b.cd = 1.2; b.layer = b.bars === 2 ? 1 : 0;
-    }
+  /** 符卡宣言 */
+  private declare() {
+    const b = this.boss!; const card = b.def.cards[b.ci];
+    this.banner(card.name, `${b.def.elite ? '精英 · ' : ''}${b.def.name}`, true);
+    synthTone(660, 0.12, 'triangle', 0.05); synthTone(990, 0.2, 'triangle', 0.05, undefined, 0.1);
+    b.cd = 1.0; b.sub = 0;
   }
+  private damageBoss(n: number) {
+    const b = this.boss!; if (b.entering) return;
+    b.hp -= n; b.hitT = 0.08; this.addViewers(0.4);
+    if (b.hp <= 0) this.cardEnd(true);
+  }
+  /** 一张符卡结束（打穿 = 掉一堆礼物；超时 = 只是换下一张） */
+  private cardEnd(broke: boolean) {
+    const b = this.boss!;
+    this.puffs.push({ x: b.x, y: b.y, t: 0, color: '#ffd25a', r: 180 });
+    for (const x of this.bullets) this.picks.push({ x: x.x, y: x.y, vx: 0, vy: -30, kind: 'heart' });
+    this.bullets = []; this.eBeams = [];
+    if (broke) { this.gifts += b.def.elite ? 8 : 12; this.dropGiftsAt(b.x, b.y, b.def.elite ? 10 : 16); this.hooks.react?.('phase'); [523, 659, 784].forEach((f, i) => synthTone(f, 0.25, 'triangle', 0.07, undefined, i * 0.08)); }
+    b.ci++;
+    if (b.ci >= b.def.cards.length) { this.bossDown(); return; }
+    const card = b.def.cards[b.ci];
+    b.max = b.hp = card.hp * this.diff * (1 + this.stage * 0.2); b.timer = card.time; b.ang = 0; b.ang2 = 0;
+    setTimeout(() => { if (this.boss === b) this.declare(); }, 700); b.cd = 99;
+  }
+  private dropGiftsAt(x: number, y: number, n: number) { for (let i = 0; i < n; i++) this.picks.push({ x: x + rand(-40, 40), y, vx: rand(-120, 120), vy: rand(-120, 20), kind: 'gift' }); }
   private bossDown() {
-    // 熟客 Kimo熊 最后送了一个大礼物
-    const b = this.boss!; this.boss = null;
-    this.picks.push({ x: b.x, y: b.y, vx: 0, vy: 30, kind: 'big' });
-    this.gifts += 40;
-    this.foes = [];
-    setTimeout(() => this.finish(true), 2200);
+    const b = this.boss!; this.boss = null; this.eBeams = [];
+    this.kills++;
+    if (b.def.kimo) {
+      // 熟客 Kimo熊 最后送了一个大礼物
+      this.picks.push({ x: b.x, y: b.y, vx: 0, vy: 30, kind: 'big' }); this.gifts += 40; this.foes = [];
+      setTimeout(() => this.finish(true), 2600); return;
+    }
+    if (!b.def.elite) { this.picks.push({ x: b.x, y: b.y, vx: 0, vy: 30, kind: 'big' }); this.picks.push({ x: b.x + 30, y: b.y, vx: 0, vy: 30, kind: 'orange' }); }
+    this.segDone();
   }
-  private endWave() {
-    this.between = true; this.bullets = []; this.gifts += 10; this.event = null; this.hud.event.innerHTML = ''; this.wind = 0; this.smoke = [];
-    for (const p of this.picks) { p.vx = (this.px - p.x) * 2; p.vy = (this.py - p.y) * 2; }
-    setTimeout(() => this.offerPerks(), 700);
+  private segDone() {
+    this.between = true; this.bullets = []; this.eBeams = []; this.event = null; this.hud.event.innerHTML = ''; this.wind = 0; this.smoke = [];
+    // 打完精英和 Boss 三选一；小兵段直接接下一段
+    if (this.seg === 1 || this.seg === 3) setTimeout(() => this.offerPerks(), 1200);
+    else setTimeout(() => { if (!this.ended) this.nextSeg(); }, 900);
   }
 
   // ---------------- 三选一 ----------------
@@ -563,32 +725,34 @@ export class StreamRun {
     if (this.ended) return;
     this.paused = true;
     if (opening) {
-      // 开播前先挑一个起手技能
       const pool = [...SKILL_PERKS], ch: PerkId[] = [];
       while (ch.length < 3) ch.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
-      this.showChoices(ch); return;
+      this.showChoices(ch, '挑一个起手技能'); return;
     }
-    const pool: PerkId[] = ['dmg', 'double', 'spread', 'graze', 'iframe', 'orange', 'pillow', 'magnet', 'voice', 'swift', 'ink', 'color', 'laser', 'laser'];
-    if (!this.flickerOn) pool.push('flicker');
+    const pool: PerkId[] = ['dmg', 'dmg', 'double', 'spread', 'graze', 'iframe', 'orange', 'pillow', 'magnet', 'voice', 'swift', 'laser', 'laser', 'warpcd', 'warplong'];
+    if (!this.homing) pool.push('homing'); if (this.pierce < 2) pool.push('pierce'); if (!this.warpGift) pool.push('warpgift');
     if (this.shots >= 3) pool.splice(pool.indexOf('double'), 1);
-    const freeSlot = this.skills.includes(null);
-    if (freeSlot) for (const k of SKILL_PERKS) if (!this.skills.includes(PERK[k].skill!)) pool.push(k, k);
+    if (this.skills.includes(null)) for (const k of SKILL_PERKS) if (!this.skills.includes(PERK[k].skill!)) pool.push(k, k);
     if (this.skills.some(s => s) && this.cdMul > 0.45) pool.push('sk_up');
-    const n = 3 + this.meta.gear.laptop;
-    const choices: PerkId[] = [];
+    const n = 3 + this.meta.gear.laptop, choices: PerkId[] = [];
     while (choices.length < n && pool.length) { const p = pool.splice(Math.floor(Math.random() * pool.length), 1)[0]; if (!choices.includes(p)) choices.push(p); }
-    this.showChoices(choices);
+    this.showChoices(choices, '挑一个带走');
   }
-  private showChoices(choices: PerkId[]) {
-    const ov = div(this.root, 'position:absolute;inset:0;z-index:10;pointer-events:auto;background:rgba(20,14,30,.55);display:grid;place-items:center;animation:vfade .3s');
-    const row = div(ov, 'display:flex;gap:18px;flex-wrap:wrap;justify-content:center');
+  private showChoices(choices: PerkId[], title: string) {
+    const ov = div(this.root, 'position:absolute;inset:0;z-index:10;pointer-events:auto;background:rgba(20,14,30,.6);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;animation:vfade .3s');
+    div(ov, 'color:#fff;font:900 22px "Klee One",system-ui;text-shadow:0 2px 6px #000', title);
+    const row = div(ov, 'display:flex;gap:16px;flex-wrap:wrap;justify-content:center;max-width:94vw');
     for (const c of choices) {
-      const meta = PERK[c];
-      const card = div(row, `width:120px;height:160px;border-radius:16px;background:#fffaf0;box-shadow:0 8px 24px rgba(0,0,0,.4);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;cursor:pointer;transition:transform .12s;border:4px solid ${meta.tag === 'skill' ? '#6fa6ee' : '#ffd25a'};animation:cin .3s`,
-        `<img src="${iconURL(meta.icon, 'none')}" style="width:72px;height:72px"/><div style="display:flex;gap:4px">${meta.tag === 'skill' ? keycap(this.skills[0] ? 'K' : 'J', 22) : ''}</div>`);
-      card.addEventListener('mouseenter', () => { card.style.transform = 'translateY(-8px)'; this.tip.textContent = meta.text; this.tip.style.display = ''; });
-      card.addEventListener('mouseleave', () => { card.style.transform = ''; this.tip.style.display = 'none'; });
-      card.addEventListener('click', () => { this.tip.style.display = 'none'; ov.remove(); this.applyPerk(c); synthTone(988, 0.15, 'triangle', 0.06); this.paused = false; this.last = performance.now(); this.nextWave(); });
+      const m = PERK[c];
+      const isSkill = m.tag === 'skill' && !!m.skill;
+      const card = div(row, `width:150px;min-height:200px;padding:14px 10px;box-sizing:border-box;border-radius:16px;background:#fffaf0;box-shadow:0 8px 24px rgba(0,0,0,.4);display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;transition:transform .12s;border:4px solid ${m.tag === 'skill' ? '#6fa6ee' : '#ffd25a'};animation:cin .3s;color:#4a3b33`,
+        `<div style="font:700 11px system-ui;color:${m.tag === 'skill' ? '#3d6fc0' : '#b07a10'}">${isSkill ? '技能 ' + keycap(this.skills[0] ? 'K' : 'J', 18) : m.tag === 'skill' ? '技能' : '道具'}</div>
+         <img src="${iconURL(m.icon, 'none')}" style="width:64px;height:64px"/>
+         <div style="font:900 17px 'Klee One',system-ui">${m.name}</div>
+         <div style="font:13px/1.45 'Klee One',system-ui;text-align:center;opacity:.85">${m.text}</div>`);
+      card.addEventListener('mouseenter', () => { card.style.transform = 'translateY(-8px)'; synthTone(1200, 0.03, 'triangle', 0.02); });
+      card.addEventListener('mouseleave', () => { card.style.transform = ''; });
+      card.addEventListener('click', () => { ov.remove(); this.applyPerk(c); synthTone(988, 0.15, 'triangle', 0.06); this.paused = false; this.last = performance.now(); this.nextSeg(); });
     }
   }
   private applyPerk(p: PerkId) {
@@ -603,98 +767,25 @@ export class StreamRun {
       case 'magnet': this.magnetR *= 2; break;
       case 'voice': this.bombs++; break;
       case 'swift': this.speed *= 1.15; break;
-      case 'ink': this.inkMul *= 1.4; break;
-      case 'color': this.colorMul *= 1.4; break;
-      case 'flicker': this.flickerOn = true; break;
       case 'laser': this.laserLv++; break;
+      case 'homing': this.homing = true; break;
+      case 'pierce': this.pierce++; break;
+      case 'warpcd': this.warpMax *= 0.7; break;
+      case 'warplong': this.warpDur += 1.5; break;
+      case 'warpgift': this.warpGift = true; break;
       case 'sk_up': this.cdMul *= 0.75; break;
       default: { const s = PERK[p].skill!; const k = this.skills.indexOf(null); if (k >= 0) this.skills[k] = s; }
     }
     this.renderHud();
   }
 
-  lagFrame = false;
-  /** 3D 模式：只画烟（挡视线）和慢动作的蓝色 */
+  /** 叠在 3D 上面的：烟（挡视线）、慢动作的蓝色、网线松了的雪花 */
   private drawOverlay() {
-    const c = this.ctx, w = this.cv.width / Math.min(2, devicePixelRatio || 1), h = this.cv.height / Math.min(2, devicePixelRatio || 1);
+    const c = this.ctx, w = this.fx.width / Math.min(2, devicePixelRatio || 1), h = this.fx.height / Math.min(2, devicePixelRatio || 1);
     c.clearRect(0, 0, w, h);
     if (this.slowT > 0 || this.slowmo > 0) { c.fillStyle = 'rgba(111,166,238,.14)'; c.fillRect(0, 0, w, h); }
     for (const s of this.smoke) { const x = s.x / W * w, y = s.y / H * h, r = s.r * 1.8; const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(110,110,118,.9)'); g.addColorStop(1, 'rgba(110,110,118,0)'); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
-  }
-  // ---------------- 画面 ----------------
-  private draw() {
-    const c = this.ctx, w = this.cv.width / Math.min(2, devicePixelRatio || 1), h = this.cv.height / Math.min(2, devicePixelRatio || 1);
-    c.save();
-    c.clearRect(0, 0, w, h);
-    // 底色：半透明，后面还能看见坐在厕所门口的豆沙
-    // 不铺底色：弹幕直接飘在摄像头画面（3D 的豆沙）上面，只压暗一点四角
-    const vg = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.7);
-    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, this.layer ? 'rgba(0,0,0,.25)' : 'rgba(20,10,40,.35)'); c.fillStyle = vg; c.fillRect(0, 0, w, h);
-    const sx = this.shake > 0 ? rand(-6, 6) : 0, sy = this.shake > 0 ? rand(-6, 6) : 0;
-    c.translate(this.ox + sx, this.oy + sy); c.scale(this.scale, this.scale);
-    // 直播窗口边框
-    c.strokeStyle = this.layer ? 'rgba(0,0,0,.5)' : 'rgba(255,255,255,.4)'; c.lineWidth = 2; c.setLineDash([10, 8]); c.beginPath(); c.roundRect(0, 0, W, H, 18); c.stroke(); c.setLineDash([]);
-    c.save(); c.beginPath(); c.roundRect(0, 0, W, H, 18); c.clip();
-    // 观众（彩色评论条，带血）
-    for (const f of this.foes) {
-      const own = f.layer === this.layer || this.riftT > 0; c.globalAlpha = own ? 1 : 0.22;
-      c.fillStyle = f.layer ? '#111' : f.color; c.beginPath(); c.roundRect(f.x - f.w / 2, f.y - 11, f.w, 22, 11); c.fill();
-      if (f.layer) { c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); }
-      c.fillStyle = f.layer ? '#fff' : 'rgba(0,0,0,.25)';
-      for (let i = 0; i < 3; i++) c.fillRect(f.x - f.w / 2 + 14 + i * (f.w - 28) / 3, f.y - 2, (f.w - 40) / 3 - 4, 4);
-      c.fillStyle = '#ff5a7a'; c.fillRect(f.x - f.w / 2, f.y + 14, f.w * Math.max(0, f.hp / f.max), 3);
-    }
-    c.globalAlpha = 1;
-    // Kimo熊
-    if (this.boss) drawKimo(c, this.boss.x, this.boss.y, 46, this.boss.layer !== this.layer, this.time);
-    // 弹幕
-    for (const b of this.bullets) {
-      const own = b.layer === this.layer; c.globalAlpha = own ? 1 : 0.18;
-      if (b.kind === 'bar') {
-        c.fillStyle = b.layer ? '#111' : b.color; c.beginPath(); c.roundRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 6); c.fill();
-        c.strokeStyle = '#fff'; c.lineWidth = 2.5; c.stroke();
-        c.fillStyle = 'rgba(255,255,255,.75)'; c.fillRect(b.x - b.w / 2 + 8, b.y - 1.5, b.w - 16, 3);
-      } else if (b.kind === 'q') {
-        c.fillStyle = b.layer ? '#111' : '#fff'; c.beginPath(); c.arc(b.x, b.y, b.r, 0, 7); c.fill(); c.strokeStyle = b.layer ? '#fff' : '#6a4a8a'; c.lineWidth = 1.5; c.stroke();
-        c.fillStyle = b.layer ? '#fff' : '#6a4a8a'; c.font = 'bold 12px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', b.x, b.y + 1);
-      } else if (b.kind === 'star') {
-        c.fillStyle = b.layer ? '#111' : '#ffd25a'; star(c, b.x, b.y, b.r + 2, b.t * 4); c.fill();
-        c.strokeStyle = b.layer ? '#fff' : 'rgba(80,40,0,.8)'; c.lineWidth = 1.5; c.stroke();
-      } else {
-        c.fillStyle = b.layer ? '#111' : b.color; c.beginPath(); c.arc(b.x, b.y, b.r, 0, 7); c.fill();
-        c.strokeStyle = b.layer ? '#fff' : 'rgba(255,255,255,.95)'; c.lineWidth = 2.5; c.stroke();
-        if (!b.layer) { c.strokeStyle = 'rgba(60,20,60,.6)'; c.lineWidth = 1; c.beginPath(); c.arc(b.x, b.y, b.r + 2, 0, 7); c.stroke(); }
-      }
-    }
-    c.globalAlpha = 1;
-    // 礼物
-    for (const p of this.picks) {
-      if (p.kind === 'heart') { c.fillStyle = '#ff8fb0'; heart(c, p.x, p.y, 6); c.fill(); continue; }
-      const ic = p.kind === 'orange' ? 'orange' : p.kind === 'bomb' ? 'mic' : 'paw';
-      const img = iconImg(ic as IconKind); const s = p.kind === 'big' ? 46 : p.kind === 'gift' ? 18 : 28;
-      if (img.complete) c.drawImage(img, p.x - s / 2, p.y - s / 2, s, s);
-    }
-    // 我的星星
-    for (const s of this.myShots) { c.fillStyle = this.riftT > 0 ? `hsl(${(this.time * 400 + s.x) % 360},90%,65%)` : this.layer ? '#333' : '#4aa8ff'; c.beginPath(); c.moveTo(s.x, s.y - 9); c.lineTo(s.x + 5, s.y); c.lineTo(s.x, s.y + 9); c.lineTo(s.x - 5, s.y); c.closePath(); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.stroke(); }
-    for (const b of this.beams) { c.save(); c.globalAlpha = 1 - b.t / 0.35; c.translate(b.x, b.y); c.rotate(b.a); c.fillStyle = this.layer ? '#222' : '#8fe0ff'; c.fillRect(0, -b.w / 2, 1400, b.w); c.fillStyle = '#fff'; c.fillRect(0, -b.w / 6, 1400, b.w / 3); c.restore(); }
-    // 豆沙
-    const blink = this.inv > 0 && Math.floor(this.time * 15) % 2;
-    if (!blink) {
-      c.save(); c.beginPath(); c.arc(this.px, this.py, 22, 0, 7); c.clip();
-      if (this.imgMe.complete) c.drawImage(this.imgMe, this.px - 22, this.py - 22, 44, 44); c.restore();
-      c.strokeStyle = this.layer ? '#111' : '#fff'; c.lineWidth = 3; c.beginPath(); c.arc(this.px, this.py, 22, 0, 7); c.stroke();
-    }
-    if (this.shieldT > 0 || this.shield > 0) { c.strokeStyle = `rgba(111,166,238,${this.shieldT > 0 ? 0.9 : 0.5})`; c.lineWidth = 4; c.beginPath(); c.arc(this.px, this.py, 30, 0, 7); c.stroke(); }
-    if (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) { c.fillStyle = '#fff'; c.strokeStyle = '#ff5a7a'; c.lineWidth = 2; c.beginPath(); c.arc(this.px, this.py, 4.5, 0, 7); c.fill(); c.stroke(); c.strokeStyle = 'rgba(255,255,255,.25)'; c.beginPath(); c.arc(this.px, this.py, this.grazeR, 0, 7); c.stroke(); }
-    // 小室应援
-    if (this.catT > 0) { c.save(); c.beginPath(); c.arc(this.catX, this.py - 30, 15, 0, 7); c.clip(); if (this.imgCat.complete) c.drawImage(this.imgCat, this.catX - 15, this.py - 45, 30, 30); c.restore(); }
-    // 特效
-    for (const p of this.puffs) { c.globalAlpha = Math.max(0, 1 - p.t / 0.6); c.strokeStyle = p.color; c.lineWidth = 4; c.beginPath(); c.arc(p.x, p.y, p.r * (0.4 + p.t), 0, 7); c.stroke(); }
-    c.globalAlpha = 1;
-    // 烟
-    for (const s of this.smoke) { const g = c.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r); g.addColorStop(0, 'rgba(120,120,128,.85)'); g.addColorStop(1, 'rgba(120,120,128,0)'); c.fillStyle = g; c.beginPath(); c.arc(s.x, s.y, s.r, 0, 7); c.fill(); }
-    if (this.slowT > 0 || this.slowmo > 0) { c.fillStyle = 'rgba(111,166,238,.12)'; c.fillRect(0, 0, W, H); }
-    c.restore(); c.restore();
+    if (this.event === 'wifi' && Math.floor(this.time * 6) % 3 === 0) { c.fillStyle = 'rgba(255,255,255,.08)'; for (let i = 0; i < 6; i++) c.fillRect(0, Math.random() * h, w, 4 + Math.random() * 10); }
   }
 
   private finish(won: boolean) {
@@ -703,80 +794,121 @@ export class StreamRun {
     this.root.querySelectorAll<HTMLDivElement>('div').forEach(d => { if (d.style.zIndex === '10') d.remove(); }); this.tip.style.display = 'none';
     this.hooks.react?.(won ? 'win' : 'lose'); this.hooks.layer?.(0);
     const m = this.meta;
+    const stageReached = won ? 3 : this.stage + (this.seg >= 3 ? 0.75 : this.seg * 0.25);
+    const score = Math.round(this.peak) + this.gifts * 5 + this.kills * 20 + (won ? 3000 : 0) + Math.floor(stageReached * 500);
     m.gifts += this.gifts; m.runs++; if (won) m.wins++; m.best = Math.max(m.best, Math.round(this.peak));
+    const rank = pushRecord(m, { score, stage: this.stage + 1, won, peak: Math.round(this.peak), gifts: this.gifts, kills: this.kills, date: Date.now() });
     saveMeta(m);
     const res = div(this.root, 'position:absolute;inset:0;z-index:20;pointer-events:auto;display:grid;place-items:center;background:rgba(20,14,30,.6);animation:vfade .4s');
     const box = div(res, 'display:flex;flex-direction:column;align-items:center;gap:14px;animation:cpop .5s');
+    div(box, 'color:#fff;font:900 34px "Klee One",system-ui;text-shadow:0 3px 0 #ff6b9a,0 6px 16px rgba(0,0,0,.5)', won ? '下播成功！' : '直播事故……');
     div(box, 'display:flex;align-items:center;gap:20px',
-      `<div style="width:110px;height:110px;border-radius:50%;overflow:hidden;background:#fffaf0;box-shadow:0 0 0 5px #fff"><img src="${emoteUrl(won ? 'e113' : 'e069', true)}" style="width:100%;height:100%;object-fit:cover"/></div>`
-      + `<div style="width:90px;height:90px">${kimoSvg(won ? 'sad' : 'happy')}</div>`);
-    div(box, 'display:flex;gap:16px;color:#fff;font:800 22px system-ui;text-shadow:0 2px 6px rgba(0,0,0,.5)',
-      `<span style="display:flex;align-items:center;gap:6px"><img src="${iconURL('eye', 'none')}" style="width:26px;filter:invert(1)"/>${Math.round(this.peak)}</span><span style="display:flex;align-items:center;gap:6px;color:#ffd25a"><img src="${iconURL('paw', 'none')}" style="width:26px"/>+${this.gifts}</span>`);
-    const go = div(box, 'width:64px;height:64px;border-radius:50%;background:#fffaf0;display:grid;place-items:center;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.4);margin-top:6px', `<img src="${iconURL('play', 'none')}" style="width:34px"/>`);
+      `<div style="width:100px;height:100px;border-radius:50%;overflow:hidden;background:#fffaf0;box-shadow:0 0 0 5px #fff"><img src="${emoteUrl(won ? 'e113' : 'e069', true)}" style="width:100%;height:100%;object-fit:cover"/></div>`
+      + `<div style="width:84px;height:84px">${kimoSvg(won ? 'sad' : 'happy')}</div>`);
+    div(box, 'display:grid;grid-template-columns:auto auto;gap:4px 18px;color:#fff;font:700 16px system-ui;text-shadow:0 2px 6px rgba(0,0,0,.5)',
+      `<span>到达</span><span>${won ? '全部通关' : STAGES[this.stage].name}</span><span>观众峰值</span><span>${Math.round(this.peak)}</span><span>礼物</span><span style="color:#ffd25a">+${this.gifts}</span><span>打下的熊</span><span>${this.kills}</span><span>得分</span><span style="font-size:22px;color:#ffd25a">${score}</span>`);
+    if (rank >= 0) div(box, 'color:#fff;background:#ff5a7a;padding:4px 14px;border-radius:999px;font:800 14px system-ui', rank === 0 ? '新纪录！排行榜第 1' : `进入排行榜第 ${rank + 1}`);
+    const go = div(box, 'padding:10px 30px;border-radius:999px;background:#fffaf0;color:#4a3b33;font:800 17px "Klee One",system-ui;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.4);margin-top:6px', '回到标题');
     (won ? [523, 659, 784, 1046, 1318] : [440, 392, 330]).forEach((f, i) => synthTone(f, 0.3, 'triangle', 0.07, undefined, i * 0.1));
     go.addEventListener('click', () => { this.dispose(); this.onEnd({ won, gifts: this.gifts, peak: Math.round(this.peak) }); });
   }
-  /** 测试用 */
   isOver() { return this.ended; }
   dispose() { this.alive = false; cancelAnimationFrame(this.raf); this.unbind(); this.root.remove(); }
 }
 
-// ---------------- 开播前：直播间（局外升级） ----------------
-export function openStudio(host: HTMLElement, meta: Meta, onStart: () => void, onClose: () => void) {
+// ============================================================
+// 标题界面（开播前）：开播 / 直播间（升级设备）/ 排行榜 / 怎么玩 / 离开
+// ============================================================
+export interface TitleHooks { start(): void; exit(): void; }
+export function openTitle(host: HTMLElement, meta: Meta, hk: TitleHooks) {
   ensureStyles();
-  const root = div(host, 'position:absolute;inset:0;z-index:40;background:rgba(20,14,30,.72);display:grid;place-items:center;font-family:system-ui,sans-serif;animation:vfade .3s');
-  const tip = div(root, 'position:absolute;left:50%;bottom:12%;transform:translateX(-50%);background:#fbf7ef;color:#4a3b33;padding:8px 16px;border-radius:12px;font:15px/1.5 "Klee One","KaiTi",serif;box-shadow:0 6px 20px rgba(0,0,0,.35);display:none;white-space:nowrap');
-  const panel = div(root, 'display:flex;flex-direction:column;align-items:center;gap:18px;animation:cpop .4s');
-  const head = div(panel, 'display:flex;align-items:center;gap:14px;color:#ffd25a;font:800 24px system-ui');
-  const grid = div(panel, 'display:grid;grid-template-columns:repeat(3,120px);gap:14px');
-  const draw = () => {
-    head.innerHTML = `<img src="${iconURL('paw', 'none')}" style="width:32px"/>${meta.gifts}<span style="margin-left:18px;display:flex;align-items:center;gap:6px;color:#fff;font-size:18px"><img src="${iconURL('eye', 'none')}" style="width:24px;filter:invert(1)"/>${meta.best}</span>`;
-    grid.innerHTML = '';
-    for (const g of GEARS) {
-      const lv = meta.gear[g.id], maxed = lv >= g.max, cost = g.cost(lv), can = !maxed && meta.gifts >= cost;
-      const c = div(grid, `height:140px;border-radius:16px;background:#fffaf0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;cursor:${can ? 'pointer' : 'default'};opacity:${maxed || can ? 1 : .55};box-shadow:0 6px 18px rgba(0,0,0,.35);transition:transform .12s`,
-        `<img src="${iconURL(g.icon as IconKind, 'none')}" style="width:60px"/>`
-        + `<div style="display:flex;gap:3px">${Array.from({ length: g.max }, (_, i) => `<span style="width:10px;height:10px;border-radius:50%;background:${i < lv ? '#ffd25a' : '#ddd'}"></span>`).join('')}</div>`
-        + (maxed ? '' : `<div style="display:flex;align-items:center;gap:3px;color:#4a3b33;font:800 14px system-ui"><img src="${iconURL('paw', 'none')}" style="width:18px"/>${cost}</div>`));
-      c.addEventListener('mouseenter', () => { c.style.transform = 'translateY(-6px)'; tip.textContent = g.text; tip.style.display = ''; });
-      c.addEventListener('mouseleave', () => { c.style.transform = ''; tip.style.display = 'none'; });
-      c.addEventListener('click', () => { if (!can) { synthTone(200, 0.12, 'square', 0.04); return; } meta.gifts -= cost; meta.gear[g.id]++; saveMeta(meta); synthTone(988, 0.12, 'triangle', 0.06); synthTone(1318, 0.15, 'triangle', 0.05, undefined, 0.08); draw(); });
-    }
+  if (!document.getElementById('ttlstyle')) {
+    const st = document.createElement('style'); st.id = 'ttlstyle';
+    st.textContent = '@keyframes ttlin{0%{transform:translateY(-30px) scale(.9);opacity:0}100%{transform:none;opacity:1}}@keyframes ttlwob{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg)}}';
+    document.head.appendChild(st);
+  }
+  const root = div(host, 'position:absolute;inset:0;z-index:40;font-family:system-ui,sans-serif;user-select:none;background:linear-gradient(180deg,rgba(20,10,40,.5),rgba(20,10,40,0) 45%,rgba(20,10,40,.6));animation:vfade .5s');
+  div(root, 'position:absolute;left:6%;top:9%;text-align:center;animation:ttlin .7s;white-space:nowrap', `
+    <div style="font:900 clamp(54px,9vw,104px)/1 'Klee One',system-ui;color:#fff;letter-spacing:.08em;text-shadow:0 5px 0 #ff6b9a,0 9px 0 #3d4ba8,0 16px 30px rgba(0,0,0,.45);animation:ttlwob 3s ease-in-out infinite">厕所大战</div>
+    <div style="margin-top:18px;display:inline-flex;align-items:center;gap:10px;padding:6px 18px;border-radius:999px;background:#fff4f8;color:#2a2f4a;font:800 20px 'Klee One',system-ui;box-shadow:0 0 0 4px #ff8fb0">豆沙船 vs Kimo熊</div>`);
+  const rec = div(root, 'position:absolute;left:6%;top:calc(9% + 170px);display:flex;gap:18px;color:#fff;font:800 16px system-ui;text-shadow:0 2px 6px rgba(0,0,0,.5);white-space:nowrap');
+  const drawRec = () => rec.innerHTML = `<span>最高分 ${meta.board?.[0]?.score ?? 0}</span><span>通关 ${meta.wins} 次</span><span style="color:#ffd25a">礼物 ${meta.gifts}</span>`;
+  drawRec();
+  const menu = div(root, 'position:absolute;right:7%;bottom:12%;display:flex;flex-direction:column;align-items:center;gap:11px;animation:ttlin .8s');
+  const btn = (label: string, big: boolean, fn: () => void) => {
+    const b = div(menu, `min-width:${big ? 240 : 210}px;padding:${big ? 14 : 9}px 22px;border-radius:999px;background:${big ? '#ff5a7a' : 'rgba(255,250,240,.93)'};color:${big ? '#fff' : '#4a3b33'};font:800 ${big ? 22 : 17}px 'Klee One',system-ui;text-align:center;cursor:pointer;box-shadow:0 5px 0 ${big ? '#c23a5a' : '#c9b8a6'},0 10px 24px rgba(0,0,0,.35);transition:transform .1s`, label);
+    b.addEventListener('mouseenter', () => { b.style.transform = 'translateY(-2px)'; synthTone(1200, 0.03, 'triangle', 0.02); });
+    b.addEventListener('mouseleave', () => { b.style.transform = ''; });
+    b.addEventListener('click', fn); return b;
   };
-  draw();
-  const row = div(panel, 'display:flex;gap:16px;margin-top:6px');
-  const back = div(row, 'width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.2);display:grid;place-items:center;cursor:pointer', '<svg viewBox="0 0 20 20" width="18" height="18"><path d="M4 4l12 12M16 4L4 16" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>');
-  const go = div(row, 'width:76px;height:76px;border-radius:50%;background:#ff5a7a;display:grid;place-items:center;cursor:pointer;box-shadow:0 0 0 6px rgba(255,255,255,.35),0 6px 20px rgba(0,0,0,.4);animation:vpulse 1.6s infinite', `<img src="${iconURL('play', 'none')}" style="width:38px;filter:invert(1)"/>`);
-  back.addEventListener('click', () => { root.remove(); onClose(); });
-  go.addEventListener('click', () => { root.remove(); onStart(); });
-  return () => root.remove();
+  let panel: HTMLDivElement | null = null;
+  const closePanel = () => { panel?.remove(); panel = null; };
+  const openPanel = (title: string) => {
+    closePanel();
+    panel = div(root, 'position:absolute;inset:0;z-index:5;background:rgba(20,14,30,.72);display:grid;place-items:center;animation:vfade .25s');
+    const box = div(panel, 'display:flex;flex-direction:column;align-items:center;gap:14px;background:rgba(251,247,239,.97);color:#4a3b33;padding:20px 24px;border-radius:20px;box-shadow:0 10px 40px rgba(0,0,0,.5);max-width:min(92vw,640px);max-height:86vh;overflow:auto;animation:cpop .35s;font:15px/1.6 "Klee One",system-ui');
+    div(box, 'font:900 24px "Klee One",system-ui', title);
+    const body = div(box, 'display:flex;flex-direction:column;align-items:center;gap:12px;width:100%');
+    const back = div(box, 'padding:8px 26px;border-radius:999px;background:#4a3b33;color:#fff;font:800 15px system-ui;cursor:pointer', '返回');
+    back.addEventListener('click', closePanel);
+    return body;
+  };
+  btn('开播', true, () => { cleanup(); hk.start(); });
+  btn('直播间（升级设备）', false, () => {
+    const body = openPanel('直播间');
+    const head = div(body, 'display:flex;align-items:center;gap:8px;color:#c9831a;font:800 20px system-ui');
+    const grid = div(body, 'display:grid;grid-template-columns:repeat(3,150px);gap:12px');
+    const draw = () => {
+      head.innerHTML = `<img src="${iconURL('paw', 'none')}" style="width:28px"/>${meta.gifts}`;
+      grid.innerHTML = '';
+      for (const g of GEARS) {
+        const lv = meta.gear[g.id], maxed = lv >= g.max, cost = g.cost(lv), can = !maxed && meta.gifts >= cost;
+        const c = div(grid, `padding:12px 8px;border-radius:16px;background:#fff;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:${can ? 'pointer' : 'default'};opacity:${maxed || can ? 1 : .6};box-shadow:0 4px 14px rgba(0,0,0,.18);transition:transform .12s`,
+          `<img src="${iconURL(g.icon as IconKind, 'none')}" style="width:50px"/><div style="font:900 16px 'Klee One',system-ui">${g.name}</div><div style="font:12px/1.4 'Klee One',system-ui;opacity:.8;text-align:center">${g.text}</div>`
+          + `<div style="display:flex;gap:3px">${Array.from({ length: g.max }, (_, i) => `<span style="width:10px;height:10px;border-radius:50%;background:${i < lv ? '#ffd25a' : '#ddd'}"></span>`).join('')}</div>`
+          + (maxed ? '<div style="font:800 13px system-ui;color:#22b573">满级</div>' : `<div style="display:flex;align-items:center;gap:3px;font:800 14px system-ui"><img src="${iconURL('paw', 'none')}" style="width:18px"/>${cost}</div>`));
+        c.addEventListener('mouseenter', () => { if (can) c.style.transform = 'translateY(-4px)'; });
+        c.addEventListener('mouseleave', () => { c.style.transform = ''; });
+        c.addEventListener('click', () => { if (!can) { synthTone(200, 0.12, 'square', 0.04); return; } meta.gifts -= cost; meta.gear[g.id]++; saveMeta(meta); synthTone(988, 0.12, 'triangle', 0.06); synthTone(1318, 0.15, 'triangle', 0.05, undefined, 0.08); draw(); drawRec(); });
+      }
+    };
+    draw();
+  });
+  btn('排行榜', false, () => {
+    const body = openPanel('排行榜');
+    const rows = meta.board ?? [];
+    if (!rows.length) { div(body, 'opacity:.7', '还没有记录，先开一场吧。'); return; }
+    const d = (t: number) => { const x = new Date(t); return `${x.getMonth() + 1}/${x.getDate()} ${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`; };
+    div(body, 'width:100%', `<table style="width:100%;border-collapse:collapse;font:14px system-ui">
+      <tr style="opacity:.6;font-size:12px"><th>#</th><th style="text-align:right">得分</th><th>到达</th><th style="text-align:right">观众</th><th style="text-align:right">礼物</th><th style="text-align:right">打下</th><th>时间</th></tr>
+      ${rows.map((r, i) => `<tr style="border-top:1px solid #eadfd0;${i === 0 ? 'font-weight:800;color:#c23a5a' : ''}"><td style="text-align:center;padding:5px">${i + 1}</td><td style="text-align:right">${r.score}</td><td style="text-align:center">${r.won ? '通关' : '第' + r.stage + '关'}</td><td style="text-align:right">${r.peak}</td><td style="text-align:right">${r.gifts}</td><td style="text-align:right">${r.kills}</td><td style="text-align:center;opacity:.6">${d(r.date)}</td></tr>`).join('')}
+    </table>`);
+  });
+  btn('怎么玩', false, () => {
+    const body = openPanel('怎么玩');
+    const row = (keys: string[], text: string) => `<div style="display:flex;align-items:center;gap:12px;width:100%"><span style="display:flex;gap:4px;min-width:150px;justify-content:flex-end">${keys.map(k => keycap(k, 28)).join('')}</span><span>${text}</span></div>`;
+    body.innerHTML = row(['W', 'A', 'S', 'D'], '移动豆沙船；星星一直往前打，激光隔一会儿自动打一次')
+      + row(['Q', '右键'], '次元转移：弹幕全部送去漫画次元，几秒后才回来') + row(['␣'], '开麦：清屏，次数有限')
+      + row(['J', 'K'], '技能（开播时挑一个，之后还能再拿）') + row(['Shift'], '慢速，星星收拢，显示判定点') + row(['V'], '切换第一人称驾驶舱')
+      + '<div style="opacity:.8;text-align:center">一共三关：每关先打小兵，然后是精英熊，再一波小兵，最后是关底 Boss。<br>精英和 Boss 会宣言符卡放大招；打完它们可以三选一。第三关的 Boss 就是 Kimo熊 本熊。</div>';
+    const again = div(body, 'padding:6px 16px;border-radius:999px;background:#e8e4ff;cursor:pointer;font:700 14px system-ui', '下次开播重新看教学');
+    again.addEventListener('click', () => { meta.tut = false; saveMeta(meta); again.textContent = '好的，下次开播会先教学'; });
+  });
+  btn('离开', false, () => { cleanup(); hk.exit(); });
+  const kd = (e: KeyboardEvent) => {
+    if (e.code === 'Enter' && !panel) { e.stopPropagation(); cleanup(); hk.start(); }
+    if (e.code === 'Escape') { e.stopPropagation(); if (panel) closePanel(); else { cleanup(); hk.exit(); } }
+  };
+  window.addEventListener('keydown', kd, true);
+  const cleanup = () => { window.removeEventListener('keydown', kd, true); root.remove(); };
+  return cleanup;
 }
 
-// ---------------- 画图小工具 ----------------
-const iconCache = new Map<string, HTMLImageElement>();
-function iconImg(k: IconKind) { if (!iconCache.has(k)) { const i = new Image(); i.src = iconURL(k, 'none'); iconCache.set(k, i); } return iconCache.get(k)!; }
-function heart(c: CanvasRenderingContext2D, x: number, y: number, s: number) {
-  c.beginPath(); c.moveTo(x, y + s); c.bezierCurveTo(x - s * 1.8, y - s * 0.2, x - s * 0.8, y - s * 1.6, x, y - s * 0.4); c.bezierCurveTo(x + s * 0.8, y - s * 1.6, x + s * 1.8, y - s * 0.2, x, y + s);
-}
-function star(c: CanvasRenderingContext2D, x: number, y: number, r: number, rot: number) {
-  c.beginPath(); for (let i = 0; i < 10; i++) { const a = rot + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } c.closePath();
-}
-/** Kimo熊：熊猫玩偶的脸，右脸一颗蓝色小星星 */
-function drawKimo(c: CanvasRenderingContext2D, x: number, y: number, r: number, ghost: boolean, t: number) {
-  c.save(); c.globalAlpha = ghost ? 0.3 : 1;
-  c.fillStyle = '#1b1b22'; for (const s of [-1, 1]) { c.beginPath(); c.arc(x + s * r * 0.72, y - r * 0.72, r * 0.36, 0, 7); c.fill(); }
-  c.fillStyle = '#fafafa'; c.beginPath(); c.ellipse(x, y, r, r * 0.92, 0, 0, 7); c.fill(); c.strokeStyle = '#1b1b22'; c.lineWidth = 3; c.stroke();
-  c.fillStyle = '#1b1b22'; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(x + s * r * 0.38, y - r * 0.02, r * 0.22, r * 0.3, s * 0.5, 0, 7); c.fill(); }
-  c.fillStyle = '#fff'; const blink = Math.sin(t * 2.3) > 0.97; for (const s of [-1, 1]) { c.beginPath(); c.arc(x + s * r * 0.36, y - r * 0.06, blink ? 1 : r * 0.08, 0, 7); c.fill(); }
-  c.fillStyle = '#1b1b22'; c.beginPath(); c.ellipse(x, y + r * 0.3, r * 0.1, r * 0.07, 0, 0, 7); c.fill();
-  c.strokeStyle = '#1b1b22'; c.lineWidth = 2.5; c.beginPath(); c.arc(x, y + r * 0.38, r * 0.16, 0.2, Math.PI - 0.2); c.stroke();
-  c.fillStyle = '#4a8bff'; star(c, x + r * 0.62, y + r * 0.32, r * 0.16, -Math.PI / 2); c.fill();
-  c.restore();
-}
-export function kimoSvg(mood: 'idle' | 'happy' | 'sad' = 'idle') {
+export function kimoSvg(mood: 'idle' | 'happy' | 'sad' | 'angry' = 'idle') {
+  const mouth = mood === 'sad' ? '<path d="M42 78q8-6 16 0" stroke="#1b1b22" stroke-width="3" fill="none" stroke-linecap="round"/>' : mood === 'angry' ? '<path d="M42 76h16" stroke="#1b1b22" stroke-width="3" stroke-linecap="round"/>' : '<path d="M42 72q8 8 16 0" stroke="#1b1b22" stroke-width="3" fill="none" stroke-linecap="round"/>';
+  const brows = mood === 'angry' ? '<path d="M24 36l16 8M76 36l-16 8" stroke="#1b1b22" stroke-width="4" stroke-linecap="round"/>' : '';
   return `<svg viewBox="0 0 100 100"><circle cx="20" cy="20" r="16" fill="#1b1b22"/><circle cx="80" cy="20" r="16" fill="#1b1b22"/><ellipse cx="50" cy="54" rx="44" ry="40" fill="#fafafa" stroke="#1b1b22" stroke-width="4"/>
     <ellipse cx="33" cy="52" rx="10" ry="13" fill="#1b1b22" transform="rotate(-25 33 52)"/><ellipse cx="67" cy="52" rx="10" ry="13" fill="#1b1b22" transform="rotate(25 67 52)"/>
-    <circle cx="34" cy="50" r="3.5" fill="#fff"/><circle cx="66" cy="50" r="3.5" fill="#fff"/><ellipse cx="50" cy="66" rx="4.5" ry="3" fill="#1b1b22"/>
-    ${mood === 'sad' ? '<path d="M42 78q8-6 16 0" stroke="#1b1b22" stroke-width="3" fill="none" stroke-linecap="round"/>' : '<path d="M42 72q8 8 16 0" stroke="#1b1b22" stroke-width="3" fill="none" stroke-linecap="round"/>'}
-    <path d="M78 62l2.6 5.4 6 .8-4.4 4 1.1 5.8-5.3-2.9-5.3 2.9 1.1-5.8-4.4-4 6-.8z" fill="#4a8bff"/></svg>`;
+    <circle cx="34" cy="50" r="3.5" fill="#fff"/><circle cx="66" cy="50" r="3.5" fill="#fff"/><ellipse cx="50" cy="66" rx="4.5" ry="3" fill="#1b1b22"/>${brows}${mouth}
+    <path d="M74 66l2 4.2 4.6.6-3.4 3.1.9 4.5-4.1-2.3-4.1 2.3.9-4.5-3.4-3.1 4.6-.6z" fill="#4a8bff"/></svg>`;
 }

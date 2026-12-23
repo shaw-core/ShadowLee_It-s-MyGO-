@@ -23,7 +23,8 @@ import { iconSprite, iconURL, keycap, IconKind } from './icons';
 import { RhythmLane, ensureStyles, CROWN_SVG } from './stream';
 import { CardGame, COLOR as CARD_COLOR, EMOTE as CARD_EMOTE, ICON as CARD_ICON, COUNTS as CARD_COUNTS } from './cards';
 import { CardTable } from './cardTable';
-import { StreamRun, openStudio, RunResult, ReactKind } from './danmaku';
+import { openCardMenu, addRecord } from './cardMenu';
+import { StreamRun, openTitle, RunResult, ReactKind } from './danmaku';
 import { makeMangaPass } from './mangaPass';
 import { DoushaShip } from './cockpit';
 import { loadMeta, Meta } from './streamMeta';
@@ -470,7 +471,7 @@ export class Villa {
   private bindInput() {
     const el = this.renderer.domElement;
     const kd = (e: KeyboardEvent) => {
-      if (this.cards || this.run || this.studioOpen) return;
+      if (this.cards || this.cardTable || this.run || this.studioOpen) return;
       this.keys.add(e.code);
       if (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); this.press(); }
       if (e.code === 'Escape') { if (this.seated) this.standUp(); else this.hooks.exit(); }
@@ -562,7 +563,7 @@ export class Villa {
     this.inter(P.doorIn, 0.6, 'hand', () => true, () => this.goThrough(true));
     this.inter(P.doorOut, 0.8, 'hand', () => true, () => this.goThrough(false));
     // 餐桌：和小室打牌
-    this.inter(V3(11.6, F, -3.35), 0.7, 'cards', () => !this.carry && !this.seated && !this.cards && (this.phase === 'play' || this.phase === 'after'), () => {
+    this.inter(V3(11.6, F, -3.35), 0.7, 'cards', () => !this.carry && !this.seated && !this.cards && !this.cardTable && (this.phase === 'play' || this.phase === 'after'), () => {
       if (this.shitsuSpot !== 1) { this.puff(this.shitsu.object.position.clone().add(V3(0, 0.8, 0))); this.placeShitsu(1); }
       this.face(P.table); this.goal = null; this.keys.clear();
       this.startCards();
@@ -681,22 +682,32 @@ export class Villa {
     this.camOverride = { pos: V3(P.toilet.x, F + 1.12, P.toilet.z + 0.2), look: V3(P.chair.x, F + 1.02, P.chair.z) };
     this.camera.fov = 52; this.camera.updateProjectionMatrix();
     this.toiletLight.intensity = 0.6;
-    this.showCard('马桶盖当桌子刚好。回声也好，适合开播。');
-    // 开播前：直播间（用礼物升级设备）
+    this.faceBase = { ...this.dousha.face };
+    // 一坐下就进豆沙船：先是标题界面（开播 / 直播间 / 排行榜 / 怎么玩 / 离开）
+    this.enterShip();
+    this.showStreamTitle();
+  }
+  private showStreamTitle() {
     this.studioOpen = true;
-    openStudio(this.host, this.meta, () => {
-      this.studioOpen = false;
-      this.faceBase = { ...this.dousha.face }; this.cardEl.style.display = 'none'; this.cardTimer = 0;
-      this.enterShip();
-      this.run = new StreamRun(this.host, this.meta, r => { this.run = null; this.afterRun(r); }, {
-        mode3d: true,
-        react: k => { this.streamReact(k); if (k === 'hit') this.ship?.bump(0.6); if (k === 'bomb' || k === 'phase') this.ship?.bump(0.35); },
-        layer: l => { this.mangaTarget = l; this.ship?.setLayer(l); synthNoise(0.25, 0.05, 3000, 0.4, 0, 'highpass'); },
-        heat: v => { this.runViewers = v; },
-        aim: (cx, cy) => { const r = this.renderer.domElement.getBoundingClientRect(); return this.ship?.aimAt((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height * 2 - 1)) ?? null; },
-        view: () => this.ship?.toggleView(),
-      });
-    }, () => { this.studioOpen = false; this.standUp(); });
+    openTitle(this.host, this.meta, {
+      start: () => {
+        this.studioOpen = false;
+        this.run = new StreamRun(this.host, this.meta, r => { this.run = null; this.dousha.face = { ...this.faceBase }; this.faceT = 0; this.afterRunBack(r); }, {
+          react: k => { this.streamReact(k); if (k === 'hit') this.ship?.bump(0.6); if (k === 'bomb' || k === 'phase') this.ship?.bump(0.35); },
+          layer: l => { this.mangaTarget = l; this.ship?.setLayer(l); },
+          heat: v => { this.runViewers = v; },
+          view: () => this.ship?.toggleView(),
+        });
+      },
+      exit: () => { this.studioOpen = false; this.afterRun(this.lastRun ?? { won: false, gifts: 0, peak: 0 }); },
+    });
+  }
+  private lastRun: RunResult | null = null;
+  /** 一场打完：回到标题（还在船上） */
+  private afterRunBack(r: RunResult) {
+    this.lastRun = r; this.ship!.fp = false;
+    if (this.meta.wins > 0) { this.crownOnHead.visible = true; this.studioCrown.visible = false; }
+    this.showStreamTitle();
   }
   /** 弹幕里发生的事 → 摄像头里豆沙的表情和动作 */
   private streamReact(k: ReactKind) {
@@ -764,18 +775,33 @@ export class Villa {
       if (m === 'happy') { em.setValue('happy', 1); this.shitsu.play('Sitting_Talking_Loop', { fade: 0.3 }); }
       else { this.shitsu.play('Sitting_Idle_Loop', { fade: 0.3 }); if (m === 'sad') em.setValue('sad', 0.9); if (m === 'think') em.setValue('relaxed', 0.6); }
     };
-    game = new CardGame(this.host, won => {
-      this.cards = null; this.cardTable = null; mood(1, 'idle');
+    let wonAny = false;
+    const leave = () => {
+      this.cards = null; this.cardTable = null; this.cardMenuOpen = false; mood(1, 'idle'); table.dispose();
       this.dousha.object.visible = true; this.bowl.visible = true; if (this.lapPanda) this.lapPanda.visible = this.shitsu.current === 'Sitting_Idle_Loop' || this.shitsu.current === 'Sitting_Talking_Loop'; this.renderer.toneMappingExposure = exp0; this.helpEl.style.opacity = '';
       for (const [l, i] of lights) l.intensity = i;
       for (const o of hidden) o.visible = true;
       this.camera.fov = 55; this.camera.updateProjectionMatrix();
-      this.bubble(won ? 'heart' : 'note', 2.5);
-    }, table, mood);
+      this.bubble(wonAny ? 'heart' : 'note', 2.5);
+    };
     const w = () => this.host.clientWidth || innerWidth, h = () => this.host.clientHeight || innerHeight;
-    game.bubbleAt = who => table.screenOf(who, this.camera, w(), h());
-    this.cards = game;
+    // 先选玩什么（菜单 + 战绩），打完回到菜单
+    const menu = () => {
+      this.cardMenuOpen = true; this.cards = null;
+      openCardMenu(this.host, {
+        pick: id => {
+          this.cardMenuOpen = false;
+          if (id !== 'letter') { menu(); return; }
+          game = new CardGame(this.host, (won, me, her) => { wonAny = wonAny || won; addRecord({ game: id, won, me, her, date: Date.now() }); menu(); }, table, mood);
+          game.bubbleAt = who => table.screenOf(who, this.camera, w(), h());
+          this.cards = game;
+        },
+        exit: leave,
+      });
+    };
+    menu();
   }
+  private cardMenuOpen = false;
   /** 开播：厕所一闪，变成豆沙船 */
   private enterShip() {
     if (!this.ship) { this.ship = new DoushaShip(); }
@@ -896,7 +922,7 @@ export class Villa {
   }
   private movePlayer(dt: number) {
     const d = this.dousha;
-    if (this.seated || this.phase === 'sit' || this.phase === 'photo' || this.phase === 'done' || this.cards || this.run) { this.vel.set(0, 0, 0); return; }
+    if (this.seated || this.phase === 'sit' || this.phase === 'photo' || this.phase === 'done' || this.cards || this.cardTable || this.run) { this.vel.set(0, 0, 0); return; }
     let ix = 0, iz = 0;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) iz -= 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) iz += 1;
@@ -984,7 +1010,7 @@ export class Villa {
     if (this.sofaHint.visible) this.sofaHint.scale.setScalar(0.42 + Math.sin(performance.now() / 200) * 0.04);
     if (this.thronHint.visible) this.thronHint.position.y = F + 1.75 + Math.sin(performance.now() / 300) * 0.05;
     this.updateCamera(dt);
-    const near = this.busy > 0 || this.seated || this.cards || this.phase !== 'play' && this.phase !== 'after' ? null : this.nearest();
+    const near = this.busy > 0 || this.seated || this.cards || this.cardTable || this.phase !== 'play' && this.phase !== 'after' ? null : this.nearest();
     if (this.phase !== 'photo') {
       if (near) {
         const s = near.pos.clone().add(V3(0, 1.75, 0)).project(this.camera);
@@ -996,12 +1022,12 @@ export class Villa {
     if (this.bubbleTimer > 0) {
       this.bubbleTimer -= dt;
       const hpos = this.shitsu.object.position.clone().add(V3(0, this.shitsu.current.startsWith('Sitting') ? 1.45 : 1.85, 0)).project(this.camera);
-      const visible = this.bubbleTimer > 0 && hpos.z < 1 && !this.cards;
+      const visible = this.bubbleTimer > 0 && hpos.z < 1 && !this.cards && !this.cardTable;
       this.bubbleEl.style.display = visible ? '' : 'none';
       this.bubbleEl.style.left = `${(hpos.x + 1) / 2 * 100}%`; this.bubbleEl.style.top = `${(1 - hpos.y) / 2 * 100}%`;
     }
     this.streamTick(dt); this.manga.uniforms.time.value += dt;
-    if (this.run && this.ship) this.ship.update(dt, this.run);
+    if (this.ship && this.renderPass.scene === this.ship.scene) this.ship.update(dt, this.run);
     if (this.cardTable) { this.cardHead?.(); this.cardTable.update(dt); }
     if (!this.noRender) this.composer.render();
   }

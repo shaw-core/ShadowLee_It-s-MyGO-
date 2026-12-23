@@ -107,7 +107,7 @@ export class CardGame {
   }
   private badge(v: V) { return `<span style="display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:${COLOR[v]};color:#fff;font:900 14px system-ui;flex-shrink:0">${v}</span>`; }
 
-  constructor(host: HTMLElement, private onEnd: (won: boolean) => void, private table: CardTable | null = null, private moodHook?: (who: 0 | 1, m: 'idle' | 'happy' | 'sad' | 'think') => void) {
+  constructor(host: HTMLElement, private onEnd: (won: boolean, me: number, her: number) => void, private table: CardTable | null = null, private moodHook?: (who: 0 | 1, m: 'idle' | 'happy' | 'sad' | 'think') => void) {
     ensureStyles();
     if (!document.getElementById('cstyle')) {
       const st = document.createElement('style'); st.id = 'cstyle';
@@ -401,7 +401,7 @@ export class CardGame {
     div(box, 'width:120px;height:120px;border-radius:50%;overflow:hidden;background:#fffaf0;box-shadow:0 0 0 5px #fff', `<img src="${emoteUrl(won ? 'e113' : 'e069', true)}" style="width:100%;height:100%;object-fit:cover"/>`);
     div(box, 'display:flex;gap:4px', Array.from({ length: CardGame.GOAL }, (_, i) => HEART(i < this.p[0].tokens)).join(''));
     div(box, 'width:120px;height:120px;border-radius:50%;overflow:hidden;background:#fffaf0;box-shadow:0 0 0 5px #fff', SHITSU(won ? 'sad' : 'happy'));
-    this.offRules(); setTimeout(() => { this.root.remove(); this.table?.dispose(); this.onEnd(won); }, 2600);
+    this.offRules(); setTimeout(() => { this.root.remove(); this.table?.reset(); this.onEnd(won, this.p[0].tokens, this.p[1].tokens); }, 2600);
   }
 
   // ---------------- 小室怎么打 ----------------
@@ -454,7 +454,7 @@ export class CardGame {
     await this.play(1, v);
   }
 
-  dispose() { this.ended = true; this.offRules(); this.root.remove(); this.table?.dispose(); }
+  dispose() { this.ended = true; this.offRules(); this.root.remove(); this.table?.reset(); }
 }
 const ICON_SHIELD = `<span style="width:26px;height:26px;display:inline-block">${ICON[4]}</span>`;
 void css;

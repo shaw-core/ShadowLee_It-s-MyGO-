@@ -6,7 +6,7 @@ import * as THREE from 'three';
 
 export type IconKind = 'pot' | 'alarm' | 'window' | 'wifi' | 'paper' | 'panda' | 'orange' | 'crown' | 'hand'
   | 'eye' | 'heart' | 'note' | 'seat' | 'camera' | 'bang' | 'bed' | 'fridge' | 'cards' | 'paw'
-  | 'mic' | 'light' | 'phones' | 'chair' | 'laptop' | 'spread' | 'shield' | 'magnet' | 'cat' | 'double' | 'bolt' | 'play';
+  | 'mic' | 'light' | 'phones' | 'chair' | 'laptop' | 'spread' | 'shield' | 'magnet' | 'cat' | 'double' | 'bolt' | 'play' | 'star';
 
 const INK = '#4a3b33';
 function draw(c: CanvasRenderingContext2D, kind: IconKind) {
@@ -132,6 +132,9 @@ function draw(c: CanvasRenderingContext2D, kind: IconKind) {
       break;
     case 'bolt':
       c.fillStyle = '#ffd25a'; c.beginPath(); c.moveTo(70, 14); c.lineTo(36, 70); c.lineTo(60, 70); c.lineTo(52, 114); c.lineTo(92, 52); c.lineTo(66, 52); c.closePath(); c.fill(); c.lineWidth = 4; c.stroke();
+      break;
+    case 'star':
+      c.fillStyle = '#4aa8ff'; c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 20 : 46; c.lineTo(64 + Math.cos(a) * r, 66 + Math.sin(a) * r); } c.closePath(); c.fill(); c.lineWidth = 5; c.stroke();
       break;
     case 'play':
       c.beginPath(); c.moveTo(46, 30); c.lineTo(100, 64); c.lineTo(46, 98); c.closePath(); c.fill();

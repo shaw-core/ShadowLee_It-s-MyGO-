@@ -281,5 +281,7 @@ export class CardTable {
     if (p.z > 1 || p.y < -1.2 || p.y > 1.2) return { x: w * 0.72, y: h * 0.12 };
     return { x: (p.x + 1) / 2 * w, y: (1 - p.y) / 2 * h };
   }
+  /** 一局打完：桌上的牌全收走 */
+  reset() { for (const c of this.cards.values()) this.root.remove(c.g); this.cards.clear(); this.snap = null; this.picking = null; this.hold = null; this.revealing = false; this.h.tip(null); for (const s of this.shields) s.visible = false; for (const t of this.tokens) for (const m of t) (m.material as THREE.MeshLambertMaterial).color.set(0x5a4a44); }
   dispose() { this.unbind(); this.h.scene.remove(this.root); this.h.tip(null); this.h.dom.style.cursor = ''; }
 }
