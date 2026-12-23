@@ -227,34 +227,69 @@ export function makeScissors() {
   }
   return g;
 }
-/** 厕所女王的直播间：马桶 + 王冠 + 补光灯 + 悬臂麦克风架 + 小显示器 + 灯带 */
+/** 厕所女王的直播间：马桶盖放下当桌子，笔记本摆在上面；人坐在对面的椅子上对着马桶直播。
+ *  局部坐标：马桶在原点、朝 +z；椅子在 +z 方向 userData.chairZ 处，背对 +z。 */
 export function makeToiletStudio() {
   const g = new THREE.Group();
-  const white = 0xf6f7fa;
-  // 马桶
+  const white = 0xf6f7fa, dark = 0x2a2a32;
+  // 马桶（盖子放下）
   const bowl = mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.38, 24), toon(white), 0, 0.19, 0.05); bowl.scale.z = 1.25; g.add(bowl);
-  const seat = mesh(new THREE.TorusGeometry(0.17, 0.035, 8, 28), toon(0x6fa6ee), 0, 0.4, 0.06); seat.rotation.x = Math.PI / 2; seat.scale.y = 1.25; g.add(seat);
-  const lid = mesh(new THREE.BoxGeometry(0.38, 0.4, 0.03), toon(0x6fa6ee), 0, 0.62, -0.17); lid.rotation.x = -0.12; g.add(lid);
+  const lid = mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.035, 28), toon(0x6fa6ee), 0, 0.4, 0.06); lid.scale.z = 1.25; g.add(lid);
   g.add(box(0.46, 0.42, 0.2, white, 0, 0.6, -0.3)); // 水箱
-  // 王冠（厕所女王）：第一次坐上王座时戴到豆沙头上
-  const crown = makeCrown(); crown.position.set(0, 0.85, -0.3); crown.rotation.z = 0.15; g.add(crown); g.userData.crown = crown;
-  // 卷纸叠成的小台子 + 小显示器
-  for (let i = 0; i < 3; i++) { const r = mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.1, 16), toon(0xffffff), 0.5, 0.05 + i * 0.1, -0.2); g.add(r); }
-  const mon = box(0.36, 0.22, 0.03, 0x1d1f2a, 0.5, 0.45, -0.2); mon.rotation.y = -0.5; g.add(mon);
-  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.18), new THREE.MeshBasicMaterial({ toneMapped: false, map: canvasTex(256, 144, c => {
-    const gr = c.createLinearGradient(0, 0, 256, 144); gr.addColorStop(0, '#2b3d7a'); gr.addColorStop(1, '#6fa6ee'); c.fillStyle = gr; c.fillRect(0, 0, 256, 144);
-    c.fillStyle = 'rgba(255,255,255,0.85)'; for (let i = 0; i < 9; i++) c.fillRect(20 + rnd() * 160, 12 + i * 14, 30 + rnd() * 60, 6); // 弹幕（只画成条）
-    c.fillStyle = '#ff5a6a'; c.beginPath(); c.arc(234, 18, 8, 0, 7); c.fill();
+  // 王冠（厕所女王）：平时放在水箱上，下播拿到星星以后戴到豆沙头上
+  const crown = makeCrown(); crown.position.set(0.12, 0.84, -0.3); crown.rotation.z = 0.15; g.add(crown); g.userData.crown = crown;
+  // 笔记本（屏幕朝椅子）
+  const lap = new THREE.Group();
+  lap.add(box(0.34, 0.018, 0.24, 0xd8dce4, 0, 0.009, 0));
+  const kb = mesh(new THREE.PlaneGeometry(0.3, 0.12), toon(0x3a3d48), 0, 0.019, 0.03); kb.rotation.x = -Math.PI / 2; lap.add(kb);
+  const lidL = new THREE.Group(); lidL.position.set(0, 0.018, -0.12); lidL.rotation.x = -0.32;
+  lidL.add(box(0.34, 0.23, 0.012, 0xd8dce4, 0, 0.115, 0));
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.31, 0.2), new THREE.MeshBasicMaterial({ toneMapped: false, map: canvasTex(256, 160, c => {
+    const gr = c.createLinearGradient(0, 0, 256, 160); gr.addColorStop(0, '#2b3d7a'); gr.addColorStop(1, '#6fa6ee'); c.fillStyle = gr; c.fillRect(0, 0, 256, 160);
+    c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(14, 14, 150, 110);                        // 直播画面
+    c.fillStyle = 'rgba(255,255,255,0.85)'; for (let i = 0; i < 8; i++) c.fillRect(176, 18 + i * 16, 20 + rnd() * 54, 6); // 弹幕（只画成条）
+    c.fillStyle = '#ff5a6a'; c.beginPath(); c.arc(24, 24, 6, 0, 7); c.fill();
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(89, 62, 22, 0, 7); c.fill(); c.fillStyle = '#1b1b22'; c.beginPath(); c.arc(74, 46, 9, 0, 7); c.arc(104, 46, 9, 0, 7); c.fill(); // 熊猫头像
   }) }));
-  scr.position.set(0.5 + Math.sin(-0.5) * 0.017, 0.45, -0.2 + Math.cos(-0.5) * 0.017); scr.rotation.y = -0.5; g.add(scr);
-  // 环形补光灯
-  const stand = mesh(new THREE.CylinderGeometry(0.01, 0.01, 1.4, 8), toon(0x30303a), -0.55, 0.7, -0.05); g.add(stand);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.022, 10, 40), new THREE.MeshBasicMaterial({ color: 0xfff6e8, toneMapped: false }));
-  ring.position.set(-0.55, 1.42, 0.0); ring.rotation.y = 0.6; g.add(ring);
-  // 悬臂麦克风架（豆沙的麦克风装到这里）
-  const arm1 = mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 8), toon(0x30303a), 0.38, 0.95, -0.15); arm1.rotation.z = 0.9; g.add(arm1);
-  const arm2 = mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.4, 8), toon(0x30303a), 0.18, 1.02, 0.08); arm2.rotation.x = 1.0; arm2.rotation.z = -0.4; g.add(arm2);
-  g.userData.micMount = new THREE.Vector3(0.1, 0.92, 0.25);
+  scr.position.set(0, 0.115, 0.007); lidL.add(scr); lap.add(lidL);
+  lap.position.set(0, 0.42, 0.1); g.add(lap);
+  // 桌面麦克风（小支架 + 防喷罩），摆在马桶盖左前方，对着椅子
+  const mic = new THREE.Group();
+  mic.add(mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.015, 20), toon(dark), 0, 0.008, 0));
+  mic.add(mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.16, 8), toon(0x9aa0aa), 0, 0.09, 0));
+  const head = mesh(new THREE.CapsuleGeometry(0.03, 0.06, 6, 16), toon(0x35353d), 0, 0.2, 0.01); head.rotation.x = 0.45; mic.add(head);
+  const ring = mesh(new THREE.TorusGeometry(0.032, 0.005, 6, 24), toon(0x6fa6ee), 0, 0.19, 0.01); ring.rotation.x = Math.PI / 2 + 0.45; mic.add(ring);
+  const pop = new THREE.Mesh(new THREE.CircleGeometry(0.055, 24), new THREE.MeshBasicMaterial({ color: 0x222228, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
+  pop.position.set(0, 0.21, 0.08); mic.add(pop);
+  mic.position.set(-0.15, 0.42, 0.24); mic.rotation.y = 0.15; g.add(mic);
+  // 耳机：平时挂在水箱上，开播时戴到豆沙头上
+  const phones = makeHeadphones(); phones.position.set(-0.12, 0.88, -0.3); phones.rotation.set(0, 0, 0.2); g.add(phones); g.userData.phones = phones;
+  // 椅子（小电竞椅，靠背朝外）
+  const chairZ = 1.05;
+  const chair = new THREE.Group();
+  chair.add(box(0.46, 0.08, 0.44, 0xff8fb0, 0, 0.47, 0));
+  chair.add(box(0.44, 0.62, 0.07, 0xff8fb0, 0, 0.84, 0.21));
+  chair.add(box(0.2, 0.22, 0.075, 0xffffff, 0, 0.98, 0.215));
+  chair.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.34, 8), toon(dark), 0, 0.26, 0));
+  for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; const leg = box(0.26, 0.03, 0.04, dark, Math.cos(a) * 0.12, 0.06, Math.sin(a) * 0.12); leg.rotation.y = -a; chair.add(leg); }
+  chair.position.z = chairZ; g.add(chair); g.userData.chairZ = chairZ;
+  // 卷纸堆
+  for (let i = 0; i < 3; i++) g.add(mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.1, 16), toon(0xffffff), 0.42, 0.05 + i * 0.1, -0.2));
+  // 环形补光灯（放在马桶后侧，照着椅子）
+  g.add(mesh(new THREE.CylinderGeometry(0.01, 0.01, 1.4, 8), toon(0x30303a), -0.5, 0.7, -0.1));
+  const ringL = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.022, 10, 40), new THREE.MeshBasicMaterial({ color: 0xfff6e8, toneMapped: false }));
+  ringL.position.set(-0.5, 1.4, -0.05); ringL.rotation.y = -0.35; g.add(ringL);
+  return g;
+}
+/** 头戴式耳机（头梁朝上，左右耳罩在 ±x） */
+export function makeHeadphones() {
+  const g = new THREE.Group();
+  const band = mesh(new THREE.TorusGeometry(0.1, 0.012, 8, 28, Math.PI), toon(0x2a2a32), 0, 0, 0); g.add(band);
+  for (const s of [-1, 1]) {
+    const cup = mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.035, 20), toon(0xffffff), s * 0.1, -0.01, 0); cup.rotation.z = Math.PI / 2; g.add(cup);
+    const pad = mesh(new THREE.TorusGeometry(0.034, 0.012, 6, 18), toon(0xff8fb0), s * 0.083, -0.01, 0); pad.rotation.y = Math.PI / 2; g.add(pad);
+    const ear = mesh(new THREE.SphereGeometry(0.022, 10, 8), toon(0x1b1b22), s * 0.12, 0.03, 0); g.add(ear); // 熊猫耳朵小装饰
+  }
   return g;
 }
 export function makeCrown() {

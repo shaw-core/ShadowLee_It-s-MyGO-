@@ -20,7 +20,7 @@ import { Actor, loadDousha, loadShitsu, toonify } from './cast';
 import { pandaDoll } from './doushaAcc';
 import {
   toon, box, canvasTex, rnd, ease, woodFloor, wallpaper, tiles, siding, roofTiles, grass, skyTex,
-  makeBox, makeClock, makeTangerines, makePiano, makeScissors, makeToiletStudio, makeLedStrip, makeCrown,
+  makeBox, makeClock, makeTangerines, makePiano, makeScissors, makeToiletStudio, makeLedStrip, makeCrown, makeHeadphones,
 } from './props';
 import { iconSprite, iconURL, keycap, IconKind } from './icons';
 import { RhythmLane, ensureStyles, CROWN_SVG } from './stream';
@@ -74,7 +74,7 @@ export class Villa {
   private seated = false;
   private hype = 50; private viewers = 7; private peak = 7;
   private incs: Inc[] = []; private nextInc = 12;
-  private studio!: THREE.Group; private crownOnHead!: THREE.Object3D;
+  private studio!: THREE.Group; private crownOnHead!: THREE.Object3D; private phonesOnHead!: THREE.Object3D;
   private toiletLight!: THREE.PointLight; private leds: THREE.Mesh[] = [];
   private stars = 0;
   private phase: 'play' | 'after' | 'sit' | 'photo' | 'done' = 'play';
@@ -437,9 +437,10 @@ export class Villa {
     const sc = makeScissors(); this.add(0, sc, 3.85, 2.75, tableTop + 0.005, 0.6);
     // 厕所直播间（厕所女王）
     this.studio = makeToiletStudio(); this.add(0, this.studio, -4.7, -4.05, 0, 0);
-    this.obstacles.push({ x0: -5.0, x1: -4.4, z0: -4.5, z1: -4.0, y: 0 }); // 水箱
-    this.obstacles.push({ x0: -4.35, x1: -4.05, z0: -4.4, z1: -4.0, y: 0 }); // 卷纸台
-    this.obstacles.push({ x0: -5.35, x1: -5.1, z0: -4.2, z1: -3.9, y: 0 });  // 补光灯
+    this.obstacles.push({ x0: -5.0, x1: -4.4, z0: -4.5, z1: -3.7, y: 0 });   // 水箱 + 马桶
+    this.obstacles.push({ x0: -4.38, x1: -4.18, z0: -4.35, z1: -4.1, y: 0 }); // 卷纸堆
+    this.obstacles.push({ x0: -5.3, x1: -5.1, z0: -4.25, z1: -4.0, y: 0 });   // 补光灯
+    this.obstacles.push({ x0: -4.95, x1: -4.45, z0: -3.25, z1: -2.75, y: 0 }); // 椅子
     for (const [x0, z0, x1, z1, c] of [[-5.95, -2.08, -3.45, -2.08, 0xff7ab0], [-5.92, -4.42, -5.92, -2.1, 0x6fa6ee]] as const) {
       const len = Math.hypot(x1 - x0, z1 - z0), led = makeLedStrip(len, c);
       led.position.set((x0 + x1) / 2, 2.5, (z0 + z1) / 2); led.rotation.y = -Math.atan2(z1 - z0, x1 - x0); this.lv[0].add(led); this.leds.push(led);
@@ -579,12 +580,16 @@ export class Villa {
     let head: THREE.Object3D | null = null;
     this.dousha.body.traverse(o => { if (!head && o.name === 'Head') head = o; });
     this.crownOnHead = makeCrown(); this.crownOnHead.scale.setScalar(1.15); this.crownOnHead.visible = false;
+    this.phonesOnHead = makeHeadphones(); this.phonesOnHead.visible = false;
     if (head) {
       this.dousha.object.updateMatrixWorld(true);
       const hp = new THREE.Vector3(); (head as THREE.Object3D).getWorldPosition(hp);
       this.scene.add(this.crownOnHead);
       this.crownOnHead.position.copy(hp).add(V3(0.03, 0.27, 0.0)); this.crownOnHead.rotation.set(0, 0, 0.18);
       (head as THREE.Object3D).attach(this.crownOnHead);
+      this.scene.add(this.phonesOnHead);
+      this.phonesOnHead.position.copy(hp).add(V3(0, 0.095, -0.01)); this.phonesOnHead.scale.set(1.5, 1.35, 1.35);
+      (head as THREE.Object3D).attach(this.phonesOnHead);
     }
   }
 
@@ -620,8 +625,8 @@ export class Villa {
       this.face(V3(5.6, 0, 0.25)); this.oneShot('Chest_Open', 0.9, () => this.pickUp('orange', this.makeOrange()));
     });
     // 王座
-    this.inter(V3(-4.7, 0, -3.35), 0.85, 'crown', () => !this.carry && !this.streamDone && !this.seated, () => this.sitThrone());
-    this.thronHint = iconSprite('crown', '#fffaf0', 0.42); this.thronHint.position.set(-4.7, 1.9, -3.9); this.scene.add(this.thronHint);
+    this.inter(V3(-4.7, 0, -2.45), 0.9, 'crown', () => !this.carry && !this.streamDone && !this.seated, () => this.sitThrone());
+    this.thronHint = iconSprite('crown', '#fffaf0', 0.42); this.thronHint.position.set(-4.7, 1.6, -3.9); this.scene.add(this.thronHint);
 
     // ---- 状况 ----
     const mk = (id: string, icon: IconKind, level: number, where: THREE.Vector3, start: () => void, stop: () => void, tick?: (dt: number) => void): Inc => {
@@ -743,22 +748,22 @@ export class Villa {
   private sitThrone() {
     this.seated = true; this.goal = null;
     const d = this.dousha;
-    d.object.position.set(-4.7, 0, -3.72); d.object.rotation.y = 0; d.settle();
+    d.object.position.set(-4.7, 0, -3.0); d.object.rotation.y = Math.PI; d.settle();
     d.play('Sitting_Enter', { loop: false, fade: 0.15, done: () => d.play('Sitting_Idle_Loop') });
-    this.studio.userData.crown.visible = false; this.crownOnHead.visible = true;
+    this.studio.userData.phones.visible = false; this.phonesOnHead.visible = true;
     this.thronHint.visible = false;
-    this.camOverride = { pos: V3(-4.55, 1.3, -2.2), look: V3(-4.7, 0.85, -3.8) };
+    this.camOverride = { pos: V3(-4.68, 1.08, -3.98), look: V3(-4.7, 0.98, -2.9) }; // 笔记本摄像头的视角
     this.toiletLight.intensity = 0.7; this.camera.fov = 64; this.camera.updateProjectionMatrix();
     if (!this.streamOn) {
       this.streamOn = true; this.liveEl.style.display = 'flex'; this.helpEl.style.opacity = '0';
-      this.showCard('王座。回声很好，适合开播。');
+      this.showCard('马桶盖当桌子刚好。回声也好，适合开播。');
       this.after(0.9, () => { if (this.seated) this.lane.show(); });
     } else this.lane.show();
   }
   private standUp() {
     if (!this.seated) return;
     this.seated = false; this.lane.hide(); this.camOverride = null;
-    this.dousha.object.position.set(-4.7, 0, -3.3); this.dousha.play('Idle_Loop', { fade: 0.2 });
+    this.dousha.object.position.set(-4.2, 0, -2.5); this.dousha.play('Idle_Loop', { fade: 0.2 });
     this.toiletLight.intensity = 0.25; this.camera.fov = 52; this.camera.updateProjectionMatrix();
   }
   private updateStream(dt: number) {
@@ -801,6 +806,9 @@ export class Villa {
     this.dropCarry();
     this.lane.lag = false;
     this.stars = this.peak >= 4500 ? 3 : this.peak >= 2000 ? 2 : this.peak >= 600 ? 1 : 0;
+    // 下播：耳机挂回水箱；拿到星星就戴上王冠——厕所女王
+    this.phonesOnHead.visible = false; this.studio.userData.phones.visible = true;
+    if (this.stars > 0) { this.crownOnHead.visible = true; this.studio.userData.crown.visible = false; }
     this.liveEl.style.display = 'none'; this.incCol.innerHTML = '';
     const res = document.createElement('div');
     res.style.cssText = 'position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:10px;animation:vpop .5s;pointer-events:none';
@@ -1147,7 +1155,7 @@ export class Villa {
     // 下播后的小光点
     for (const [i, dot] of this.glowDots.entries()) (dot.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.35 * Math.sin(performance.now() / 300 - i * 0.6);
     if (this.atticHint.visible) this.atticHint.scale.setScalar(0.5 + Math.sin(performance.now() / 200) * 0.05);
-    if (this.thronHint.visible) this.thronHint.position.y = 1.9 + Math.sin(performance.now() / 300) * 0.05;
+    if (this.thronHint.visible) this.thronHint.position.y = 1.6 + Math.sin(performance.now() / 300) * 0.05;
     this.updateLevel();
     this.updateCamera(dt);
     // HUD：提示、卡片、小室的图标

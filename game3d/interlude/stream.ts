@@ -49,7 +49,7 @@ export class RhythmLane {
     ensureStyles();
     this.root = div(host, 'position:absolute;inset:0;z-index:20;pointer-events:none;display:none');
     div(this.root, 'position:absolute;inset:3%;border:3px solid rgba(255,255,255,.85);border-radius:18px;box-shadow:0 0 0 999px rgba(20,14,30,.22)');
-    this.dm = div(this.root, 'position:absolute;left:3%;right:3%;top:13%;height:24%;overflow:hidden;opacity:.8');
+    this.dm = div(this.root, 'position:absolute;left:3%;right:3%;top:9%;height:17%;overflow:hidden;opacity:.8');
     this.lane = div(this.root, 'position:absolute;left:6%;right:6%;bottom:9%;height:92px;border-radius:46px;background:rgba(20,16,34,.55);border:2px solid rgba(255,255,255,.35)');
     this.ring = div(this.lane, 'position:absolute;left:8%;top:50%;width:76px;height:76px;margin:-38px 0 0 -38px;border-radius:50%;border:5px solid #fff;box-shadow:0 0 18px rgba(255,255,255,.7), inset 0 0 12px rgba(255,255,255,.5);transition:transform .08s');
     this.comboEl = div(this.root, 'position:absolute;left:8%;bottom:calc(9% + 104px);color:#fff;font:900 34px system-ui,sans-serif;text-shadow:0 2px 8px rgba(0,0,0,.5);opacity:0;transition:opacity .2s');
