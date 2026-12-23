@@ -356,6 +356,24 @@ export async function buildShitsu(base: string, files: ShitsuFiles = SAMPLE_FILE
   // 指甲：A 原本画了蓝色美甲，手指尖那两列也换成 S 的素指甲
   const NAIL = (u: number, v: number) => v > 0.785 && ((u > 0.308 && u < 0.378) || (u > 0.622 && u < 0.692));
   patchFrom(body, legSrc, n => n.includes('Body_00_SKIN'), (u, v) => LEG(u, v) || NAIL(u, v), (u, v) => (u < 0.2 || u > 0.8) && v > 0.05 && v < 0.4);
+  // 内搭：A 原本画的是黑色蕾丝吊带。改成学生气的白色圆领打底衫 + 藏青小领结
+  recolor(body, n => n.includes('Body_00_SKIN'), 'ssBlouse', (r, g, b, a, u, v) => {
+    const l = lum(r, g, b);
+    const torso = u > 0.236 && u < 0.764 && v < 0.455, shoulder = (u < 0.236 || u > 0.764) && v < 0.09;
+    if (!(torso || shoulder) || a === 0) return [r, g, b];
+    const neck = 0.122 + 0.3 * (u - 0.5) ** 2;           // 圆领线
+    const chest = torso && u > 0.34 && u < 0.66 && v > neck; // 原来露出来的胸口也盖上
+    if (l >= 0.42 && !chest) return [r, g, b];
+    // 领结
+    const dx = (u - 0.5) / 0.032, dy = (v - (neck + 0.03)) / 0.022;
+    if ((Math.abs(dx) < 1 && Math.abs(dy) < 0.15 + 0.55 * Math.abs(dx)) || (Math.abs(dx) < 0.28 && Math.abs(dy) < 0.4)) {
+      const k = Math.abs(dx) < 0.28 ? 0.8 : 1 - 0.25 * Math.abs(dx);
+      return [45 * k + 10, 58 * k + 10, 107 * k + 10];
+    }
+    if (chest && Math.abs(v - neck) < 0.004) return [214, 210, 204]; // 领口缝线
+    const k = Math.min(1, 0.84 + (chest && l >= 0.42 ? 0.16 : l * 0.45));
+    return [250 * k, 248 * k, 243 * k];
+  });
   // 下半身：A 的短裤换成 Y 的格子百褶 JK 裙（保留原来的格子花纹）
   const skirtSrc = await loadVRM(base + files.skirt);
   hideByMaterial(body, n => n.includes('Bottoms'));

@@ -83,6 +83,8 @@ export class Retargeter {
     }
     if (this.hipSrc && this.hipDst) {
       const now = this.hipSrc.getWorldPosition(new THREE.Vector3());
+      // 用角色外层（actor.object）的局部坐标：角色在二楼、三楼时不会把楼层高度再加一遍
+      this.srcRoot.parent?.worldToLocal(now);
       const dy = (now.y - this.hipSrcRest.y) * this.hipScale;
       const dx = withRootMotion ? (now.x - this.hipSrcRest.x) * this.hipScale : 0;
       const dz = withRootMotion ? (now.z - this.hipSrcRest.z) * this.hipScale : 0;

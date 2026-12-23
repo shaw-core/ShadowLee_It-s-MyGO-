@@ -428,3 +428,7 @@ export const voiceBlip = (who: string) => {
   tone(v[0] * (0.92 + Math.random() * 0.16), 0.045, v[1], 0.035);
 };
 if (import.meta.env.DEV) (window as any).__walkman = walkman;
+
+/** 给 3D 间章用的原始合成器（钢琴、直播节奏） */
+export const synthTone = tone;
+export const synthNoise = noise;
