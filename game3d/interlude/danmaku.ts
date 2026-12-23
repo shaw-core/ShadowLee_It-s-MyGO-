@@ -498,7 +498,7 @@ export class StreamRun {
   }
   private spawnBoss(def: BossDef) {
     const b: Boss = { def, x: W / 2, y: -160, tx: W / 2, ty: def.elite ? 150 : 140, hp: 1, max: 1, ci: 0, timer: def.cards[0].time, t: 0, cd: 1.6, ang: 0, ang2: 0, sub: 0, slam: 0, hitT: 0, moveT: 0, entering: true };
-    b.max = b.hp = def.cards[0].hp * this.diff * (1 + this.act * 0.25);
+    b.max = b.hp = def.cards[0].hp * this.diff * (1 + this.act * 0.25) * (def.elite ? 1.2 : 1);   // 精英比杂兵波难一点
     this.boss = b;
     if (!def.elite) { this.hooks.react?.('boss'); synthTone(110, 0.8, 'sawtooth', 0.05, 330); synthTone(165, 0.8, 'sawtooth', 0.04, 440, 0.2); }
     else synthTone(220, 0.4, 'sawtooth', 0.04, 440);
@@ -515,9 +515,12 @@ export class StreamRun {
   }
   private spawn(dt: number) {
     this.spawnT -= dt; if (this.spawnT > 0) return;
+    // 同时在场会开火的杂兵有上限（第一幕 4 只，之后每幕 +1）：打得慢也不会越积越多、弹幕越来越密
+    const shooters = this.foes.filter(f => f.type !== 'gift' && f.type !== 'dash').length;
+    if (shooters >= 4 + this.act) { this.spawnT = 0.3; return; }
     const t = pick(ACTS[this.act].foes); this.addFoe(t);
-    if (t === 'basic' && Math.random() < 0.5) this.addFoe('basic');
-    this.spawnT = (t === 'flood' ? 2.4 : t === 'dash' ? 0.8 : 0.95) / Math.sqrt(this.diff * (1 + this.act * 0.25));
+    if (t === 'basic' && Math.random() < 0.4 && shooters + 1 < 4 + this.act) this.addFoe('basic');
+    this.spawnT = (t === 'flood' ? 2.6 : t === 'dash' ? 0.9 : 1.15) / Math.sqrt(this.diff * (1 + this.act * 0.25));
   }
 
   // ============================================================ 三选一（道具 / 藏品）
@@ -648,31 +651,36 @@ export class StreamRun {
     if (this.boss && !this.boss.entering && this.onLine(x, y, a, w, this.boss.x, this.boss.y, this.bossR())) this.damageBoss(dmg);
     if (burn) this.bullets = this.bullets.filter(b => !(b.ghost <= 0 && this.onLine(x, y, a, w, b.x, b.y, (b.r || b.h / 2) + 2)));
   }
+  /** 三把主武器共用的单体 DPS 曲线（伤害倍率 1、攻速 1 时每秒伤害）：1 级 9 → 5 级 22，双声道每层 +25%。
+   *  各自的特点只体现在「怎么打」：星星有散射副弹，激光穿透一条线，音波近身扇形 + 震碎弹幕 */
+  private weaponDps() { return (9 + 3.25 * (this.wlv - 1)) * (1 + 0.25 * this.multi); }
   private fireMain(dt: number) {
-    const focus = this.focus, rate = this.fireRate(), m = this.dmgMul('main');
+    const focus = this.focus, rate = this.fireRate(), m = this.dmgMul('main'), dps = this.weaponDps();
     if (this.weapon === 'star') {
-      this.fireT -= dt * rate;
+      // 用 += 累加而不是直接重置：帧率低时攻速不会被帧间隔吃掉
+      this.fireT = Math.max(this.fireT - dt * rate, -0.11);
       if (this.fireT > 0) return;
-      this.fireT = 0.11;
-      const cols = 1 + Math.floor(this.wlv / 2) + this.multi, gap = focus ? 7 : 12;
-      for (let i = 0; i < cols; i++) this.myShots.push({ x: this.px + (i - (cols - 1) / 2) * gap, y: this.py - 16, vx: 0, vy: -700, dmg: m * (0.8 + this.wlv * 0.1), homing: this.has('chaser'), pierce: 0, split: this.evolved });
-      const side = this.wlv >= 3 ? 1 : 0;
-      for (let i = 1; i <= side; i++) for (const s of [-1, 1]) { const a = FWD + s * (focus ? 0.08 : 0.22) * i; this.myShots.push({ x: this.px, y: this.py, vx: Math.cos(a) * 660, vy: Math.sin(a) * 660, dmg: m * 0.6, homing: this.has('chaser'), pierce: 0, split: this.evolved }); }
+      this.fireT += 0.11;
+      // 正面几列平分这一轮的伤害（列数多 = 更好打中，不是更痛）；3 级起两侧多一对散射副弹（打杂兵用）
+      const cols = 1 + Math.floor((this.wlv - 1) / 2) + this.multi, gap = focus ? 7 : 12, per = dps * 0.11 / cols;
+      for (let i = 0; i < cols; i++) this.myShots.push({ x: this.px + (i - (cols - 1) / 2) * gap, y: this.py - 16, vx: 0, vy: -700, dmg: m * per, homing: this.has('chaser'), pierce: 0, split: this.evolved });
+      const side = this.wlv >= 5 ? 2 : this.wlv >= 3 ? 1 : 0;
+      for (let i = 1; i <= side; i++) for (const s of [-1, 1]) { const a = FWD + s * (focus ? 0.08 : 0.2) * i; this.myShots.push({ x: this.px, y: this.py, vx: Math.cos(a) * 660, vy: Math.sin(a) * 660, dmg: m * per * 0.7, homing: this.has('chaser'), pierce: 0, split: this.evolved }); }
     } else if (this.weapon === 'laser') {
       // 一直往前照的光束；每 0.08 秒结算一次伤害
       const w = 14 + this.wlv * 4 + this.multi * 6;
       const angs = this.evolved ? [FWD - 0.25, FWD, FWD + 0.25] : [FWD];
-      this.fireT -= dt * rate;
-      const tickNow = this.fireT <= 0; if (tickNow) this.fireT = 0.08;
+      this.fireT = Math.max(this.fireT - dt * rate, -0.08);
+      const tickNow = this.fireT <= 0; if (tickNow) this.fireT += 0.08;
       for (const a of angs) {
         this.beams.push({ x: this.px, y: this.py - 10, a, t: 0, w, life: 0.06 });
-        if (tickNow) this.laserHit(this.px, this.py - 10, a, w, m * (0.55 + this.wlv * 0.12), this.wlv >= 4);
+        if (tickNow) this.laserHit(this.px, this.py - 10, a, w, m * dps * 0.08 * 0.95, this.wlv >= 4);
       }
     } else {
       // 音波：往前推的弧，碰到弹幕震碎，伤害高、射程短
-      this.waveT -= dt * rate;
+      this.waveT = Math.max(this.waveT - dt * rate, -0.32);
       if (this.waveT <= 0) {
-        this.waveT = 0.32;
+        this.waveT += 0.32;
         this.waves.push({ x: this.px, y: this.py - 10, r: 20, t: 0, life: 0.55 + this.wlv * 0.06, arc: 0.9 + this.multi * 0.3 + (focus ? -0.3 : 0), full: false, hit: new Set() });
         synthTone(240 + this.wlv * 20, 0.06, 'sine', 0.02);
       }
@@ -680,12 +688,13 @@ export class StreamRun {
     }
   }
   private updateWaves(dt: number) {
-    const m = this.dmgMul('main');
+    // 一道音波（0.32 秒一发）的伤害：单体比另外两把高 15%（要贴近才打得到）；杂兵随距离稍微衰减
+    const m = this.dmgMul('main'), hitDmg = this.weaponDps() * 0.32 * 1.15;
     for (const w of this.waves) {
       w.t += dt; w.r += (w.full ? 900 : 520) * dt;
       const inArc = (x: number, y: number, pad: number) => { const dx = x - w.x, dy = y - w.y, d = Math.hypot(dx, dy); if (Math.abs(d - w.r) > 22 + pad) return false; if (w.full) return true; let da = Math.atan2(dy, dx) - FWD; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) < w.arc / 2; };
-      for (const f of this.foes) if (!w.hit.has(f) && inArc(f.x, f.y, f.r)) { w.hit.add(f); f.hp -= m * (2.2 + this.wlv * 0.5) * (1 - w.t / w.life * 0.5); f.hitT = 0.12; }
-      const b = this.boss; if (b && !b.entering && !w.hit.has(b) && inArc(b.x, b.y, this.bossR())) { w.hit.add(b); this.damageBoss(m * (2.2 + this.wlv * 0.5)); }
+      for (const f of this.foes) if (!w.hit.has(f) && inArc(f.x, f.y, f.r)) { w.hit.add(f); f.hp -= m * hitDmg * (w.full ? 0.6 : 0.85 - w.t / w.life * 0.3); f.hitT = 0.12; }
+      const b = this.boss; if (b && !b.entering && !w.hit.has(b) && inArc(b.x, b.y, this.bossR())) { w.hit.add(b); this.damageBoss(m * hitDmg * (w.full ? 0.6 : 1)); }
       this.bullets = this.bullets.filter(x => !(x.ghost <= 0 && inArc(x.x, x.y, 6)));
     }
     this.waves = this.waves.filter(w => w.t < w.life);
@@ -815,11 +824,15 @@ export class StreamRun {
   private foeStep(f: Foe, dt: number) {
     f.t += dt; f.cd -= dt;
     const s = 160;
+    // 杂兵到位后 0.9 秒才开第一枪（给反应时间）；待满 9 秒就退场、不再开火（不会一直堆在屏幕上）
+    if (f.t > 9 && (f.type === 'basic' || f.type === 'triple' || f.type === 'ring' || f.type === 'sniper')) f.ty = -320;
+    const ready = f.t > 0.9 && f.t < 9;
+    if (!ready && f.cd < 0.3) f.cd = 0.3;
     const settle = () => { f.y += (f.ty - f.y) * Math.min(1, dt * 1.6); f.x += Math.sin(f.t * 0.8 + f.fan) * 30 * dt; };
     switch (f.type) {
       case 'basic': settle(); if (f.cd <= 0 && f.y > 30) { this.shoot(f.x, f.y + 10, this.aimFrom(f.x, f.y), s); f.cd = rand(1.1, 1.7); } break;
       case 'triple': settle(); if (f.cd <= 0 && f.y > 30) { const a = this.aimFrom(f.x, f.y); for (const o of [-0.25, 0, 0.25]) this.shoot(f.x, f.y + 10, a + o, s * 0.9, { color: '#ff9f1a' }); f.cd = rand(1.4, 2); } break;
-      case 'ring': settle(); if (f.cd <= 0 && f.y > 30) { this.ring(f.x, f.y, 10, Math.random() * 6, s * 0.75, 'q', '#fff'); f.cd = rand(1.8, 2.4); } break;
+      case 'ring': settle(); if (f.cd <= 0 && f.y > 30) { this.ring(f.x, f.y, 8, Math.random() * 6, s * 0.75, 'q', '#fff'); f.cd = rand(2.0, 2.6); } break;
       case 'flood':
         f.x += f.vx * dt;
         if (f.cd <= 0) { this.shoot(f.x, f.y + 20, Math.PI / 2, 130, { kind: 'bar' }); f.cd = 0.32; }
@@ -918,7 +931,7 @@ export class StreamRun {
     b.ci++;
     if (b.ci >= b.def.cards.length) { this.bossDown(); return; }
     const card = b.def.cards[b.ci];
-    b.max = b.hp = card.hp * this.diff * (1 + this.act * 0.25); b.timer = card.time; b.ang = 0; b.ang2 = 0;
+    b.max = b.hp = card.hp * this.diff * (1 + this.act * 0.25) * (b.def.elite ? 1.2 : 1); b.timer = card.time; b.ang = 0; b.ang2 = 0;
     setTimeout(() => { if (this.boss === b) this.declare(); }, 700); b.cd = 99;
   }
   private bossDown() {
