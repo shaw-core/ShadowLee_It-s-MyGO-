@@ -6,6 +6,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { emoteUrl } from '../../core/fanAssets';
+import { pandaDoll } from './doushaAcc';
 
 export type V = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 export interface TableSnap {
@@ -29,7 +30,7 @@ interface Card { g: THREE.Group; v: V; face: boolean; tp: THREE.Vector3; tq: THR
 export class CardTable {
   private root = new THREE.Group();
   private cards = new Map<string, Card>();
-  private faceTex = new Map<V, THREE.Texture>(); private backTex!: THREE.Texture; private edgeMat = new THREE.MeshLambertMaterial({ color: 0xf4efe4 });
+  private faceTex = new Map<V, THREE.Texture>(); private backTex!: THREE.Texture; private edgeMat = new THREE.MeshBasicMaterial({ color: 0xe8e2d6 });
   private geo = new THREE.BoxGeometry(CW, 0.0016, CH);
   private candle!: THREE.PointLight; private flame!: THREE.Mesh;
   private tokens: THREE.Mesh[][] = [[], []]; private shields: THREE.Mesh[] = [];
@@ -51,13 +52,19 @@ export class CardTable {
     const wax = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.12, 16), new THREE.MeshLambertMaterial({ color: 0xfff4e0, emissive: 0x3a2a10 })); wax.position.y = 0.07; candle.add(wax);
     this.flame = new THREE.Mesh(new THREE.SphereGeometry(0.012, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffc860, toneMapped: false })); this.flame.scale.y = 2; this.flame.position.y = 0.15; candle.add(this.flame);
     this.candle = new THREE.PointLight(0xffb060, 1.6, 4, 1.2); this.candle.position.y = 0.2; candle.add(this.candle);
-    candle.position.set(0.42, 0, -0.12); this.root.add(candle);
+    candle.position.set(-0.47, 0, -0.16); this.root.add(candle);
+    // Kimo熊：小室的熊猫玩偶，坐在桌上她的左手边（右脸一颗蓝星星）
+    const kimo = pandaDoll(0.1);
+    const st = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? 0.006 : 0.013; i ? st.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : st.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+    const star = new THREE.Mesh(new THREE.ShapeGeometry(st), new THREE.MeshBasicMaterial({ color: 0x4a8bff, side: THREE.DoubleSide }));
+    star.position.set(0.024, 0.074, 0.045); star.rotation.y = 0.45; kimo.add(star);
+    kimo.position.set(0.3, 0.062, -0.34); kimo.rotation.y = -0.35; this.root.add(kimo);
     // 心形筹码（各自右手边），护盾（躲）光圈
     const hs = new THREE.Shape(); hs.moveTo(0, -0.5); hs.bezierCurveTo(-0.9, 0.1, -0.4, 0.8, 0, 0.3); hs.bezierCurveTo(0.4, 0.8, 0.9, 0.1, 0, -0.5);
     const hg = new THREE.ExtrudeGeometry(hs, { depth: 0.18, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 2 }); hg.rotateX(-Math.PI / 2); hg.scale(0.035, 0.035, 0.035);
     for (const who of [0, 1] as const) for (let i = 0; i < 3; i++) {
       const m = new THREE.Mesh(hg, new THREE.MeshLambertMaterial({ color: 0x5a4a44 }));
-      m.position.set(who ? -0.4 + i * 0.06 : 0.24 + i * 0.06, 0.006, who ? -0.2 : 0.3); if (who) m.rotation.y = Math.PI;
+      m.position.set(who ? -0.24 + i * 0.06 : 0.24 + i * 0.06, 0.006, who ? -0.36 : 0.3); if (who) m.rotation.y = Math.PI;
       this.root.add(m); this.tokens[who].push(m);
     }
     for (const who of [0, 1] as const) {
@@ -110,7 +117,8 @@ export class CardTable {
   }
   private makeCard(v: V): THREE.Group {
     const g = new THREE.Group();
-    const front = new THREE.MeshLambertMaterial({ map: this.face(v) }), back = new THREE.MeshLambertMaterial({ map: this.backTex });
+    // 牌面不吃灯光：屋里再暗，牌也看得清
+    const front = new THREE.MeshBasicMaterial({ map: this.face(v), color: 0xd6d6d6 }), back = new THREE.MeshBasicMaterial({ map: this.backTex, color: 0xbdbdbd });
     const m = new THREE.Mesh(this.geo, [this.edgeMat, this.edgeMat, front, back, this.edgeMat, this.edgeMat]); m.name = 'card';
     g.add(m); this.root.add(g); return g;
   }
@@ -134,15 +142,15 @@ export class CardTable {
     for (let i = 0; i < Math.min(s.deck, 14); i++) want.set('deck' + i, { v: 1, face: false, p: deckPos(i), q: this.flat(false, 0, (i % 3 - 1) * 0.02) });
     const fromDeck = deckPos(Math.min(s.deck, 14)).add(V3(0, 0.01, 0));
     // 明置的三张
-    s.faceUp.forEach((v, i) => want.set('fu' + i, { v, face: true, p: V3(0.12 + i * 0.075, 0.001, -0.02), q: this.flat(true, 0), s: 0.78, from: fromDeck }));
+    s.faceUp.forEach((v, i) => want.set('fu' + i, { v, face: true, p: V3(0.1 + i * 0.095, 0.001, -0.02), q: this.flat(true, 0), s: 1, from: fromDeck }));
     // 我的手牌：立在面前，扇形
     const mk = count(s.meHand), nM = s.meHand.length;
     s.meHand.forEach((v, i) => {
       const off = i - (nM - 1) / 2;
       const reveal = this.revealing && nM === 1;
-      const p = reveal ? V3(-0.09, 0.09, 0.08) : V3(off * 0.1, 0.11 + Math.abs(off) * -0.008, 0.36);
+      const p = reveal ? V3(-0.09, 0.09, 0.08) : V3(off * 0.13, 0.12 + Math.abs(off) * -0.01, 0.34);
       const q = reveal ? this.upright(0.6) : this.upright(0.95, -off * 0.12);
-      want.set('m' + mk[i], { v, face: true, p, q, from: fromDeck });
+      want.set('m' + mk[i], { v, face: true, p, q, s: 1.35, from: fromDeck });
     });
     // 小室的手牌：平放在她面前，背面朝上（偷看到 / 亮牌时翻开）
     const ok = count(s.opHand), nO = s.opHand.length;
@@ -159,7 +167,7 @@ export class CardTable {
         const last = i === d.length - 1 && this.hold?.who === who;
         const p = last ? V3(0, 0.14, who ? -0.06 : 0.12) : who ? V3(0.2 - i * 0.05, 0.001 + i * 0.0005, -0.14) : V3(-0.24 + i * 0.05, 0.001 + i * 0.0005, 0.2);
         const q = last ? this.upright(0.7) : this.flat(true, 0, who ? 0.05 : -0.05);
-        want.set(`d${who}.${i}`, { v, face: true, p, q, s: last ? 1.5 : 0.72, from: who ? V3(0, 0.05, -0.27) : V3(0, 0.12, 0.34) });
+        want.set(`d${who}.${i}`, { v, face: true, p, q, s: last ? 1.6 : 0.9, from: who ? V3(0, 0.05, -0.27) : V3(0, 0.12, 0.34) });
       });
     }
     // 对齐：新的从 from 飞出来，没了的直接收走

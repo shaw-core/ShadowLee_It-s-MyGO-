@@ -747,6 +747,7 @@ export class Villa {
     this.shitsu.object.updateMatrixWorld(true);
     const oppHead = headNode ? headNode.getWorldPosition(new THREE.Vector3()).add(V3(0, 0.05, 0)) : this.shitsu.object.position.clone().add(V3(0, 1.2, 0));
     this.dousha.object.visible = false; this.bowl.visible = false; this.helpEl.style.opacity = '0';
+    if (this.lapPanda) this.lapPanda.visible = false;   // 熊猫放到桌上去
     // 关灯，只留桌上的蜡烛
     const lights: [THREE.Light, number][] = [];
     this.scene.traverse(o => { const l = o as THREE.Light; if (l.isLight) { lights.push([l, l.intensity]); l.intensity *= 0.18; } });
@@ -765,7 +766,7 @@ export class Villa {
     };
     game = new CardGame(this.host, won => {
       this.cards = null; this.cardTable = null; mood(1, 'idle');
-      this.dousha.object.visible = true; this.bowl.visible = true; this.renderer.toneMappingExposure = exp0; this.helpEl.style.opacity = '';
+      this.dousha.object.visible = true; this.bowl.visible = true; if (this.lapPanda) this.lapPanda.visible = this.shitsu.current === 'Sitting_Idle_Loop' || this.shitsu.current === 'Sitting_Talking_Loop'; this.renderer.toneMappingExposure = exp0; this.helpEl.style.opacity = '';
       for (const [l, i] of lights) l.intensity = i;
       for (const o of hidden) o.visible = true;
       this.camera.fov = 55; this.camera.updateProjectionMatrix();
