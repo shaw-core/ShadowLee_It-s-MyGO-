@@ -22,6 +22,8 @@ import { toon, box, rnd, ease, skyTex, makeBox, makeClock, makeTangerines, makeS
 import { iconSprite, iconURL, keycap, IconKind } from './icons';
 import { RhythmLane, ensureStyles, CROWN_SVG } from './stream';
 import { CardGame } from './cards';
+import { StreamRun, openStudio, RunResult } from './danmaku';
+import { loadMeta, Meta } from './streamMeta';
 import { loadHome, HomeScene, FLOOR as F } from './homeScene';
 import { synthTone, synthNoise, sfx } from '../../core/audio';
 
@@ -85,6 +87,7 @@ export class Villa {
   private examined = new Set<string>();
   private extraTick: ((dt: number) => void)[] = [];
   private cards: CardGame | null = null;
+  private run: StreamRun | null = null; private studioOpen = false; private meta: Meta = loadMeta();
   private lapPanda!: THREE.Group;
 
   // HUD
@@ -461,7 +464,7 @@ export class Villa {
   private bindInput() {
     const el = this.renderer.domElement;
     const kd = (e: KeyboardEvent) => {
-      if (this.cards) return;
+      if (this.cards || this.run || this.studioOpen) return;
       this.keys.add(e.code);
       if (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); this.press(); }
       if (e.code === 'Escape') { if (this.seated) this.standUp(); else this.hooks.exit(); }
@@ -547,7 +550,7 @@ export class Villa {
       this.face(V3(10.1, F, -7.4)); this.oneShot('Chest_Open', 0.9, () => this.pickUp('orange', this.makeOrange()));
     });
     // 王座（厕所门口的椅子）
-    this.inter(V3(P.chair.x, F, P.chair.z + 0.55), 0.7, 'crown', () => !this.carry && !this.streamDone && !this.seated, () => this.sitThrone());
+    this.inter(V3(P.chair.x, F, P.chair.z + 0.55), 0.7, 'crown', () => !this.carry && !this.seated && !this.run && (this.phase === 'play' || this.phase === 'after'), () => this.sitThrone());
     this.thronHint = iconSprite('crown', '#fffaf0', 0.36); this.thronHint.position.set(P.chair.x, F + 1.75, P.chair.z); this.scene.add(this.thronHint);
     // 前门：进出（门口传送）
     this.inter(P.doorIn, 0.6, 'hand', () => true, () => this.goThrough(true));
@@ -665,21 +668,42 @@ export class Villa {
 
   // ======================================================== 直播
   private sitThrone() {
-    this.seated = true; this.goal = null;
+    this.seated = true; this.goal = null; this.keys.clear();
     const d = this.dousha;
     d.object.position.copy(P.chair); d.object.rotation.y = Math.PI; d.settle();
     d.play('Sitting_Enter', { loop: false, fade: 0.15, done: () => d.play('Sitting_Idle_Loop') });
     this.studioPhones.visible = false; this.phonesOnHead.visible = true;
-    this.thronHint.visible = false;
+    this.thronHint.visible = false; this.helpEl.style.opacity = '0';
     // 笔记本摄像头的视角（从马桶上往门口看）
     this.camOverride = { pos: V3(P.toilet.x, F + 1.2, P.toilet.z + 0.15), look: V3(P.chair.x, F + 1.08, P.chair.z) };
     this.camera.fov = 66; this.camera.updateProjectionMatrix();
     this.toiletLight.intensity = 0.6;
-    if (!this.streamOn) {
-      this.streamOn = true; this.liveEl.style.display = 'flex'; this.helpEl.style.opacity = '0';
-      this.showCard('马桶盖当桌子刚好。回声也好，适合开播。');
-      this.after(0.9, () => { if (this.seated) this.lane.show(); });
-    } else this.lane.show();
+    this.showCard('马桶盖当桌子刚好。回声也好，适合开播。');
+    // 开播前：直播间（用礼物升级设备）
+    this.studioOpen = true;
+    openStudio(this.host, this.meta, () => {
+      this.studioOpen = false;
+      this.run = new StreamRun(this.host, this.meta, r => { this.run = null; this.afterRun(r); });
+    }, () => { this.studioOpen = false; this.standUp(); });
+  }
+  /** 一场直播结束 */
+  private afterRun(r: RunResult) {
+    this.standUp();
+    this.phonesOnHead.visible = false; this.studioPhones.visible = true;
+    if (this.meta.wins > 0) { this.crownOnHead.visible = true; this.studioCrown.visible = false; }
+    this.thronHint.visible = true;
+    this.bubble(r.won ? 'heart' : 'note', 2.5);
+    if (this.phase === 'play') {
+      // 第一场播完：小室在沙发上等你，沿路亮起小光点（MV 里门缝的金光）
+      this.puff(this.shitsu.object.position.clone().add(V3(0, 0.8, 0)));
+      this.placeShitsu(0);
+      this.phase = 'after'; this.sofaHint.visible = true;
+      for (let i = 0; i < 12; i++) {
+        const t = i / 11, p = V3(P.chair.x + (10.0 - P.chair.x) * t, F + 0.02, P.chair.z + 0.6 + (-4.6 - P.chair.z - 0.6) * t + Math.sin(t * 6) * 0.15);
+        const dot = new THREE.Mesh(new THREE.CircleGeometry(0.06, 12), new THREE.MeshBasicMaterial({ color: 0xffd890, transparent: true, opacity: 0, toneMapped: false }));
+        dot.rotation.x = -Math.PI / 2; dot.position.copy(p); this.scene.add(dot); this.glowDots.push(dot);
+      }
+    }
   }
   private standUp() {
     if (!this.seated) return;
@@ -760,7 +784,7 @@ export class Villa {
   }
   private movePlayer(dt: number) {
     const d = this.dousha;
-    if (this.seated || this.phase === 'sit' || this.phase === 'photo' || this.phase === 'done' || this.cards) { this.vel.set(0, 0, 0); return; }
+    if (this.seated || this.phase === 'sit' || this.phase === 'photo' || this.phase === 'done' || this.cards || this.run) { this.vel.set(0, 0, 0); return; }
     let ix = 0, iz = 0;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) iz -= 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) iz += 1;
@@ -870,7 +894,7 @@ export class Villa {
 
   dispose() {
     cancelAnimationFrame(this.raf); this.unbind();
-    this.lane?.dispose(); this.hud?.remove(); this.cards?.dispose();
+    this.lane?.dispose(); this.hud?.remove(); this.cards?.dispose(); this.run?.dispose();
     this.scene.traverse(o => { const m = o as THREE.Mesh; m.geometry?.dispose(); });
     this.composer?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove();
   }

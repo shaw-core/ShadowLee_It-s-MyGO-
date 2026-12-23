@@ -29,7 +29,7 @@ function div(parent: HTMLElement, style: string, html = '') { const d = document
 export function ensureStyles() {
   if (document.getElementById('vstyle')) return;
   const st = document.createElement('style'); st.id = 'vstyle';
-  st.textContent = '@keyframes vpulse{50%{opacity:.35}}@keyframes vfade{from{opacity:0}}@keyframes vpop{0%{transform:translate(-50%,-50%) scale(.3)}60%{transform:translate(-50%,-50%) scale(1.15)}100%{transform:translate(-50%,-50%) scale(1)}}@keyframes vrise{to{transform:translateY(-220px) scale(.6);opacity:0}}@keyframes vburst{to{transform:translate(-50%,-50%) scale(2.2);opacity:0}}@keyframes vshake{25%{transform:rotate(-8deg)}75%{transform:rotate(8deg)}}@keyframes vbob{50%{transform:translate(-50%,calc(-100% - 4px))}}@keyframes vin{from{transform:scale(.3);opacity:0}}';
+  st.textContent = '@keyframes vpulse{50%{opacity:.35}}@keyframes vfade{from{opacity:0}}@keyframes vpop{0%{transform:translate(-50%,-50%) scale(.3)}60%{transform:translate(-50%,-50%) scale(1.15)}100%{transform:translate(-50%,-50%) scale(1)}}@keyframes vrise{to{transform:translateY(-220px) scale(.6);opacity:0}}@keyframes vburst{to{transform:translate(-50%,-50%) scale(2.2);opacity:0}}@keyframes vshake{25%{transform:rotate(-8deg)}75%{transform:rotate(8deg)}}@keyframes vbob{50%{transform:translate(-50%,calc(-100% - 4px))}}@keyframes vin{from{transform:scale(.3);opacity:0}}@keyframes cin{from{transform:translateY(40px) scale(.8);opacity:0}}@keyframes cpop{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.2)}100%{transform:scale(1);opacity:1}}';
   document.head.appendChild(st);
 }
 

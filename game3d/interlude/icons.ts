@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 
 export type IconKind = 'pot' | 'alarm' | 'window' | 'wifi' | 'paper' | 'panda' | 'orange' | 'crown' | 'hand'
-  | 'eye' | 'heart' | 'note' | 'seat' | 'camera' | 'bang' | 'bed' | 'fridge' | 'cards' | 'paw';
+  | 'eye' | 'heart' | 'note' | 'seat' | 'camera' | 'bang' | 'bed' | 'fridge' | 'cards' | 'paw'
+  | 'mic' | 'light' | 'phones' | 'chair' | 'laptop' | 'spread' | 'shield' | 'magnet' | 'cat' | 'double' | 'bolt' | 'play';
 
 const INK = '#4a3b33';
 function draw(c: CanvasRenderingContext2D, kind: IconKind) {
@@ -91,6 +92,49 @@ function draw(c: CanvasRenderingContext2D, kind: IconKind) {
       c.fillStyle = '#a8c6f0'; c.fillRect(20, 66, 88, 22); c.strokeRect(20, 66, 88, 22);
       c.fillStyle = '#fff'; c.fillRect(24, 54, 28, 14); c.strokeRect(24, 54, 28, 14);
       c.lineWidth = 6; c.beginPath(); c.moveTo(64, 46); c.lineTo(64, 20); c.moveTo(52, 30); c.lineTo(64, 18); c.lineTo(76, 30); c.stroke();
+      break;
+    case 'mic':
+      c.fillStyle = INK; c.beginPath(); c.roundRect(50, 20, 28, 50, 14); c.fill();
+      c.lineWidth = 7; c.beginPath(); c.moveTo(38, 56); c.quadraticCurveTo(64, 96, 90, 56); c.stroke(); c.fillRect(60, 84, 8, 18); c.fillRect(46, 100, 36, 8);
+      break;
+    case 'light':
+      c.lineWidth = 12; c.strokeStyle = '#ffd25a'; c.beginPath(); c.arc(64, 52, 30, 0, 7); c.stroke();
+      c.lineWidth = 6; c.strokeStyle = INK; c.beginPath(); c.moveTo(64, 82); c.lineTo(64, 112); c.moveTo(48, 112); c.lineTo(80, 112); c.stroke();
+      break;
+    case 'phones':
+      c.lineWidth = 9; c.beginPath(); c.arc(64, 66, 34, Math.PI, 0); c.stroke();
+      c.fillStyle = '#ff8fb0'; c.beginPath(); c.roundRect(22, 62, 20, 34, 8); c.roundRect(86, 62, 20, 34, 8); c.fill();
+      break;
+    case 'chair':
+      c.fillStyle = '#ff8fb0'; c.beginPath(); c.roundRect(40, 22, 48, 50, 10); c.fill(); c.fillRect(34, 70, 60, 12);
+      c.fillStyle = INK; c.fillRect(60, 82, 8, 18); c.fillRect(38, 100, 52, 6);
+      break;
+    case 'laptop':
+      c.fillStyle = '#d8dce4'; c.beginPath(); c.roundRect(30, 28, 68, 46, 6); c.fill(); c.fillStyle = '#6fa6ee'; c.fillRect(36, 34, 56, 34);
+      c.fillStyle = INK; c.beginPath(); c.moveTo(22, 80); c.lineTo(106, 80); c.lineTo(98, 94); c.lineTo(30, 94); c.closePath(); c.fill();
+      break;
+    case 'spread':
+      c.lineWidth = 7; for (const a of [-0.5, 0, 0.5]) { c.beginPath(); c.moveTo(64, 100); c.lineTo(64 + Math.sin(a) * 60, 100 - Math.cos(a) * 70); c.stroke(); }
+      break;
+    case 'double':
+      c.fillStyle = '#ff6b8b'; for (const x of [46, 82]) { c.beginPath(); c.moveTo(x, 96); c.bezierCurveTo(x - 24, 74, x - 16, 44, x, 60); c.bezierCurveTo(x + 16, 44, x + 24, 74, x, 96); c.fill(); }
+      break;
+    case 'shield':
+      c.fillStyle = '#6fa6ee'; c.beginPath(); c.moveTo(64, 18); c.lineTo(100, 32); c.lineTo(100, 62); c.quadraticCurveTo(98, 94, 64, 110); c.quadraticCurveTo(30, 94, 28, 62); c.lineTo(28, 32); c.closePath(); c.fill();
+      break;
+    case 'magnet':
+      c.lineWidth = 18; c.strokeStyle = '#e86a6a'; c.beginPath(); c.arc(64, 58, 28, Math.PI, 0); c.stroke();
+      c.fillStyle = '#e86a6a'; c.fillRect(27, 56, 18, 30); c.fillRect(83, 56, 18, 30); c.fillStyle = '#ddd'; c.fillRect(27, 86, 18, 14); c.fillRect(83, 86, 18, 14);
+      break;
+    case 'cat':
+      c.fillStyle = '#e8793a'; c.beginPath(); c.moveTo(30, 60); c.lineTo(34, 22); c.lineTo(56, 44); c.lineTo(72, 44); c.lineTo(94, 22); c.lineTo(98, 60); c.quadraticCurveTo(98, 104, 64, 104); c.quadraticCurveTo(30, 104, 30, 60); c.fill();
+      circle(50, 70, 5); circle(78, 70, 5);
+      break;
+    case 'bolt':
+      c.fillStyle = '#ffd25a'; c.beginPath(); c.moveTo(70, 14); c.lineTo(36, 70); c.lineTo(60, 70); c.lineTo(52, 114); c.lineTo(92, 52); c.lineTo(66, 52); c.closePath(); c.fill(); c.lineWidth = 4; c.stroke();
+      break;
+    case 'play':
+      c.beginPath(); c.moveTo(46, 30); c.lineTo(100, 64); c.lineTo(46, 98); c.closePath(); c.fill();
       break;
     case 'paw':
       c.fillStyle = '#c99a62'; c.beginPath(); c.roundRect(22, 34, 84, 66, 8); c.fill(); c.lineWidth = 5; c.stroke();
