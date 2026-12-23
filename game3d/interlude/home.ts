@@ -25,6 +25,8 @@ import { CardGame, COLOR as CARD_COLOR, EMOTE as CARD_EMOTE, ICON as CARD_ICON, 
 import { CardTable } from './cardTable';
 import { openCardMenu, addRecord } from './cardMenu';
 import { CarveGame } from './carve';
+import { HanamiGame } from './hanami';
+import { TenHalfGame } from './tenhalf';
 import { StreamRun, openTitle, RunResult, ReactKind } from './danmaku';
 import { makeMangaPass } from './mangaPass';
 import { DoushaShip } from './cockpit';
@@ -819,6 +821,8 @@ export class Villa {
           this.cardMenuOpen = false;
           const done = (won: boolean, me: number, her: number) => { wonAny = wonAny || won; addRecord({ game: id, won, me, her, date: Date.now() }); this.cards = null; menu(); };
           if (id === 'carve') { this.cards = new CarveGame(this.host, table, done, mood) as any; return; }
+          if (id === 'hanami') { this.cards = new HanamiGame(this.host, table, done, mood) as any; return; }
+          if (id === 'tenhalf') { this.cards = new TenHalfGame(this.host, table, done, mood) as any; return; }
           if (id !== 'letter') { menu(); return; }
           game = new CardGame(this.host, done, table, mood);
           game.bubbleAt = who => table.screenOf(who, this.camera, w(), h());

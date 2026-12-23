@@ -4,12 +4,14 @@
 // ============================================================
 import { ensureStyles } from './stream';
 import { synthTone } from '../../core/audio';
-import { iconURL } from './icons';
+import { iconURL, IconKind } from './icons';
 
 export interface TableGame { id: string; name: string; sub: string; ready: boolean; }
 export const TABLE_GAMES: TableGame[] = [
   { id: 'letter', name: '情书对决', sub: '16 张牌的推理小游戏，先拿 3 颗心的人赢', ready: true },
   { id: 'carve', name: '熊猫铭刻', sub: '摆卡牌、献祭熊猫崽、把天平压到小室那边', ready: true },
+  { id: 'hanami', name: '熊猫小路', sub: '四个行动抢 7 样东西的好感，11 分或 4 样就赢', ready: true },
+  { id: 'tenhalf', name: '黑白10点半', sub: '21 点的翻版：凑 10.5，小室当庄，带爆牌概率提示', ready: true },
 ];
 export interface MatchRec { game: string; won: boolean; me: number; her: number; date: number; }
 export interface CardRecords { matches: MatchRec[]; }
@@ -24,13 +26,13 @@ export function openCardMenu(host: HTMLElement, hk: { pick(id: string): void; ex
   const root = div(host, 'position:absolute;inset:0;z-index:40;font-family:system-ui,sans-serif;user-select:none;background:radial-gradient(ellipse at center,rgba(10,5,0,.25) 30%,rgba(10,5,0,.7) 100%);animation:vfade .4s');
   div(root, 'position:absolute;left:50%;top:7%;transform:translateX(-50%);text-align:center;white-space:nowrap;animation:cin .5s', `
     <div style="font:900 clamp(38px,6vw,64px)/1.1 'Klee One',system-ui;color:#fff4e0;text-shadow:0 4px 0 #8a4a2a,0 10px 24px rgba(0,0,0,.6)">和小室玩什么？</div>`);
-  const list = div(root, 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;gap:20px;flex-wrap:wrap;justify-content:center;max-width:92vw');
+  const list = div(root, 'position:absolute;left:50%;top:54%;transform:translate(-50%,-50%);display:flex;gap:16px;flex-wrap:nowrap;justify-content:center;max-width:96vw');
   const rec = loadRecords();
   const stat = (id: string) => { const m = rec.matches.filter(x => x.game === id); const w = m.filter(x => x.won).length; return { n: m.length, w, l: m.length - w }; };
   for (const g of TABLE_GAMES) {
     const s = stat(g.id);
-    const card = div(list, `width:220px;padding:20px 16px;box-sizing:border-box;border-radius:18px;background:${g.ready ? '#fffaf0' : 'rgba(255,250,240,.6)'};color:#4a3b33;box-shadow:0 10px 30px rgba(0,0,0,.5);display:flex;flex-direction:column;align-items:center;gap:10px;cursor:${g.ready ? 'pointer' : 'default'};transition:transform .12s;border:4px solid ${g.ready ? '#e8a25a' : '#bbb'};animation:cin .4s`,
-      `<div style="width:90px;height:120px;border-radius:10px;background:${g.id === 'letter' ? 'repeating-linear-gradient(45deg,#2b3d7a 0 8px,#33478a 8px 16px)' : 'repeating-linear-gradient(-45deg,#5a3b2c 0 8px,#6a4630 8px 16px)'};border:4px solid #fffaf0;box-shadow:0 4px 10px rgba(0,0,0,.3);display:grid;place-items:center"><img src="${iconURL(g.id === 'letter' ? 'heart' : 'panda', '#fffaf0')}" style="width:54px;border-radius:12px"/></div>
+    const card = div(list, `width:180px;padding:14px 12px;box-sizing:border-box;border-radius:18px;background:${g.ready ? '#fffaf0' : 'rgba(255,250,240,.6)'};color:#4a3b33;box-shadow:0 10px 30px rgba(0,0,0,.5);display:flex;flex-direction:column;align-items:center;gap:10px;cursor:${g.ready ? 'pointer' : 'default'};transition:transform .12s;border:4px solid ${g.ready ? '#e8a25a' : '#bbb'};animation:cin .4s`,
+      `<div style="width:72px;height:96px;border-radius:10px;background:${({ letter: 'repeating-linear-gradient(45deg,#2b3d7a 0 8px,#33478a 8px 16px)', carve: 'repeating-linear-gradient(-45deg,#5a3b2c 0 8px,#6a4630 8px 16px)', hanami: 'repeating-linear-gradient(45deg,#7a3a4a 0 8px,#8a4a5a 8px 16px)', tenhalf: 'repeating-linear-gradient(-45deg,#1f5a3e 0 8px,#2a6a4a 8px 16px)' } as Record<string, string>)[g.id]};border:4px solid #fffaf0;box-shadow:0 4px 10px rgba(0,0,0,.3);display:grid;place-items:center"><img src="${iconURL(({ letter: 'heart', carve: 'panda', hanami: 'orange', tenhalf: 'star' } as Record<string, IconKind>)[g.id] ?? 'heart', '#fffaf0')}" style="width:54px;border-radius:12px"/></div>
        <div style="font:900 22px 'Klee One',system-ui">${g.name}</div>
        <div style="font:13px/1.5 'Klee One',system-ui;text-align:center;opacity:.8">${g.sub}</div>
        <div style="font:700 13px system-ui;opacity:.75">${s.n ? `${s.w} 胜 ${s.l} 负` : g.ready ? '还没玩过' : '敬请期待'}</div>`);
