@@ -28,7 +28,7 @@ import { StreamRun, openTitle, RunResult, ReactKind } from './danmaku';
 import { makeMangaPass } from './mangaPass';
 import { DoushaShip } from './cockpit';
 import { loadMeta, Meta } from './streamMeta';
-import { loadHome, HomeScene, FLOOR as F } from './homeScene';
+import { loadHome, loadArea, HomeScene, AreaId, UP_ORIGIN, FLOOR as F } from './homeScene';
 import { synthTone, synthNoise, sfx } from '../../core/audio';
 
 const V3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -45,6 +45,8 @@ interface Inc {
 type Carry = 'roll' | 'panda' | 'orange' | 'parcel';
 
 // 关键位置（世界坐标，一楼地板 y = F）
+/** 二楼房间里的入口（楼梯口），相对 UP_ORIGIN */
+const UP_SPAWN = new THREE.Vector3(0, 0, -7.1);
 const P = {
   spawn: V3(10.4, F, -2.9),
   doorIn: V3(6.2, F, -7.0), doorOut: V3(4.35, 0, -7.0),     // 前门里外（门口传送）
@@ -121,7 +123,7 @@ export class Villa {
     this.hooks.progress(0.05);
     const homeP = loadHome();
     const castP = Promise.all([loadDousha(), loadShitsu()]);
-    this.home = await homeP;
+    this.home = await homeP; this.areas.house = this.home;
     this.scene.add(this.home.root);
     this.hooks.progress(0.35);
     this.buildWorld();
@@ -258,7 +260,7 @@ export class Villa {
     glasses.position.set(0, 0.115, 0.06); this.panda.add(glasses);
     this.put(this.panda, 7.65, -3.25, Math.PI / 2, F + 1.0, 0.1); this.pandaHome.copy(this.panda.position);
     // ---- 玄关、客厅角落：爪印纸箱 ----
-    for (const [x, z, w, h, d, r, ic] of [[7.6, -2.6, 0.6, 0.45, 0.5, 0.2, 'paw'], [8.2, -2.45, 0.5, 0.4, 0.4, -0.3, 'panda'], [13.2, -4.9, 0.5, 0.4, 0.42, 0.1, 'paw']] as const) {
+    for (const [x, z, w, h, d, r, ic] of [[7.6, -2.6, 0.6, 0.45, 0.5, 0.2, 'paw']] as const) {
       const b = makeBox(w, h, d, ic); this.put(b, x, z, r, F + 0.3);
     }
     // ---- 客厅南窗：窗帘（会被风吹起来） ----
@@ -548,7 +550,9 @@ export class Villa {
     this.examine('clock', V3(10.6, F, -6.9), 0.7, '熊猫闹钟。指针一直停在七点。');
     this.examine('boxes', V3(7.9, F, -3.0), 0.7, '纸箱上按着一个爪印。谁按的？');
     this.examine('tv', V3(8.3, F, -4.1), 0.6, '电视还没插电。');
-    this.examine('stairs', P.stairs, 0.8, '二楼还在收拾，先别上去。');
+    // 上二楼：二楼是单独的场景，走到楼梯口才加载
+    this.inter(P.stairs, 0.8, 'hand', () => this.area === 'house' && !this.carry, () => this.goArea('up', UP_ORIGIN.clone().add(UP_SPAWN), 0));
+    this.inter(UP_ORIGIN.clone().add(UP_SPAWN).add(V3(0, 0, -0.45)), 0.6, 'hand', () => this.area === 'up', () => this.goArea('house', P.stairs.clone().add(V3(0.5, 0, 0.6)), Math.PI / 2));
     this.examine('bath', V3(14.4, F, -6.6), 0.7, '浴缸里放着一只小黄鸭。');
     // 床——没有床，沙发上蹦一下
     this.inter(V3(9.9, F, -4.2), 0.5, 'bed', () => !this.carry && this.phase === 'play' && this.shitsuSpot !== 0, () => this.bounce());
@@ -560,8 +564,15 @@ export class Villa {
     this.inter(V3(P.chair.x, F, P.chair.z + 0.55), 0.7, 'crown', () => !this.carry && !this.seated && !this.run && (this.phase === 'play' || this.phase === 'after'), () => this.sitThrone());
     this.thronHint = iconSprite('crown', '#fffaf0', 0.36); this.thronHint.position.set(P.chair.x, F + 1.75, P.chair.z); this.scene.add(this.thronHint);
     // 前门：进出（门口传送）
-    this.inter(P.doorIn, 0.6, 'hand', () => true, () => this.goThrough(true));
-    this.inter(P.doorOut, 0.8, 'hand', () => true, () => this.goThrough(false));
+    // 二楼的房间：能看的几样东西
+    const up = (x: number, z: number) => UP_ORIGIN.clone().add(V3(x, 0, z));
+    this.examine('upTv', up(0.9, -2.6), 0.7, '二楼的电视。两个人打游戏的时候抢遥控器。');
+    this.examine('upSofa', up(-0.6, -2.9), 0.7, '小沙发上堆着小室的抱枕。');
+    this.examine('upWindow', up(0, -0.6), 0.8, '从二楼的窗户能看到对面楼的灯。');
+    this.examine('upKitchen', up(-0.9, -6.6), 0.7, '二楼的小厨房。泡面放在最上面那层。');
+    // 出门：外面的街道是单独的场景，第一次出门时才加载
+    this.inter(P.doorIn, 0.6, 'hand', () => this.area === 'house' && this.carry?.kind !== 'parcel', () => this.goArea('street', P.doorOut.clone().add(V3(-0.4, 0, 0)), -Math.PI / 2));
+    this.inter(P.doorOut, 0.8, 'hand', () => this.area === 'street', () => this.goArea('house', P.doorIn.clone().add(V3(0.45, 0, 0)), Math.PI / 2));
     // 餐桌：和小室打牌
     this.inter(V3(11.6, F, -3.35), 0.7, 'cards', () => !this.carry && !this.seated && !this.cards && !this.cardTable && (this.phase === 'play' || this.phase === 'after'), () => {
       if (this.shitsuSpot !== 1) { this.puff(this.shitsu.object.position.clone().add(V3(0, 0.8, 0))); this.placeShitsu(1); }
@@ -654,21 +665,35 @@ export class Villa {
     this.sofaHint = iconSprite('camera', '#ffd25a', 0.42); this.sofaHint.position.set(9.4, F + 1.7, -4.15); this.sofaHint.visible = false; this.scene.add(this.sofaHint);
   }
 
-  /** 前门：淡出 → 换到门的另一边 → 淡入 */
-  private goThrough(out: boolean) {
-    this.busy = 0.9; this.goal = null;
+  /** 换场景：淡出 → （没加载过就加载）→ 换掉场景里的建筑和碰撞 → 把豆沙放到入口 → 淡入 */
+  private areas: Partial<Record<AreaId, HomeScene>> = {};
+  area: AreaId = 'house';
+  private async goArea(id: AreaId, spawn: THREE.Vector3, yaw: number) {
+    if (this.busy > 0 || id === this.area) return;
+    this.busy = 99; this.goal = null; this.keys.clear();
     const fade = this.flashEl; fade.style.background = '#1b1622'; fade.style.display = ''; fade.style.opacity = '1';
     synthNoise(0.3, 0.06, 600, 1);
-    this.after(0.35, () => {
-      const p = out ? P.doorOut.clone().add(V3(-0.4, 0, 0)) : P.doorIn.clone().add(V3(0.45, 0, 0));
-      this.dousha.object.position.copy(p); this.dousha.object.rotation.y = out ? -Math.PI / 2 : Math.PI / 2;
-      this.vel.set(0, 0, 0); this.dousha.settle();
-      this.camYaw = out ? Math.PI / 2 : -Math.PI / 2;
-      this.camera.position.copy(p).add(V3(Math.sin(this.camYaw) * 3, 2, Math.cos(this.camYaw) * 3)); this.camLook.copy(p).add(V3(0, 1.2, 0));
-      fade.style.opacity = '0';
-      setTimeout(() => { fade.style.background = '#fff'; fade.style.display = 'none'; }, 500);
-    });
+    await new Promise(r => setTimeout(r, 380));
+    if (!this.areas[id]) {
+      fade.innerHTML = '<div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:46px;height:46px;border-radius:50%;border:5px solid rgba(255,255,255,.25);border-top-color:#fff;animation:spin .8s linear infinite"></div><style>@keyframes spin{to{transform:translate(-50%,-50%) rotate(360deg)}}</style>';
+      this.areas[id] = await loadArea(id);
+      fade.innerHTML = '';
+    }
+    this.scene.remove(this.home.root);
+    this.home = this.areas[id]!; this.area = id;
+    this.scene.add(this.home.root); this.home.root.updateMatrixWorld(true);
+    // 落脚点：从上往下找地面
+    const hit = this.home.bvh.raycastFirst(new THREE.Ray(spawn.clone().add(V3(0, 1.5, 0)), V3(0, -1, 0)), THREE.DoubleSide);
+    const p = spawn.clone(); if (hit) p.y = spawn.y + 1.5 - hit.distance;
+    this.dousha.object.position.copy(p); this.dousha.object.rotation.y = yaw;
+    this.vel.set(0, 0, 0); this.dousha.settle();
+    this.camYaw = yaw + Math.PI;
+    this.camera.position.copy(p).add(V3(Math.sin(this.camYaw) * 3, 2, Math.cos(this.camYaw) * 3)); this.camLook.copy(p).add(V3(0, 1.2, 0));
+    this.busy = 0;
+    fade.style.opacity = '0';
+    setTimeout(() => { fade.style.background = '#fff'; fade.style.display = 'none'; }, 500);
   }
+
 
   // ======================================================== 直播
   private sitThrone() {

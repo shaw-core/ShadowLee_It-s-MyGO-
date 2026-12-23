@@ -31,12 +31,23 @@ const PALETTE: Record<string, number> = {
 const GLASS = /glass|window|Window/;
 
 export interface HomeScene { root: THREE.Group; bvh: MeshBVH; collider: THREE.Mesh; }
+/** 场景分区：家里（只有房子）、外面（街道 + 房子外观）、二楼（单独的房间）——用到哪个才加载哪个 */
+export type AreaId = 'house' | 'street' | 'up';
+const AREA_FILES: Record<AreaId, string[]> = { house: ['house.glb'], street: ['town.glb', 'house.glb'], up: ['upstairs.glb'] };
+/** 二楼房间在世界里的位置（离一楼很远，互不干扰） */
+export const UP_ORIGIN = new THREE.Vector3(60, 0, 0);
 
-export async function loadHome(): Promise<HomeScene> {
+export function loadHome() { return loadArea('house'); }
+export async function loadArea(id: AreaId): Promise<HomeScene> {
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
-  const [house, town] = await Promise.all([loader.loadAsync(BASE + 'house.glb'), loader.loadAsync(BASE + 'town.glb')]);
+  const parts = await Promise.all(AREA_FILES[id].map(f => loader.loadAsync(BASE + f)));
   const root = new THREE.Group();
-  root.add(town.scene, house.scene);
+  for (const g of parts) root.add(g.scene);
+  if (id === 'up') {
+    root.position.copy(UP_ORIGIN);
+    // 二楼是封闭的房间，太阳照不进来：加两盏暖色的吸顶灯
+    for (const z of [-2.2, -5.8]) { const l = new THREE.PointLight(0xfff0dc, 0.9, 7, 1.6); l.position.set(0, 2.35, z); root.add(l); }
+  }
   root.updateMatrixWorld(true);
   const mats = new Map<string, THREE.Material>();
   const glass = new THREE.MeshBasicMaterial({ color: 0xcfe6f2, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
