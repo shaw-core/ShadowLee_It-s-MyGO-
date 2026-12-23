@@ -15,6 +15,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { buildCharacter, buildCheckpointPanda, CharacterRig } from '../game3d/characters3d';
 import { LEVELS3D } from '../game3d/levels3d';
@@ -70,41 +71,100 @@ const pedestal = (w = 1.6, h = 0.5, d = 1.6) => {
   return g;
 };
 
-// ---------------- 和 Kimo 的对话（草稿，等 Kan 定稿） ----------------
+// ---------------- 和 Kimo熊的对话 ----------------
+// Kimo熊躲在角落那台旧电视里。说话还是第二章里那只毛绒熊的口气（自称「Kimo熊」，说起主角叫「小李」），
+// 喊来的人「小豆」——电视头小豆，另一条线上的小李。
+// 被找到以后，它愿意回答几个问题：每个问题对应档案馆里的一份记录，回答说得很直接，帮玩家把这些碎片拼起来。
 type TalkLine = { who: 'kimo' | 'tv'; t: string };
-const KIMO_FIRST: TalkLine[] = [
-  { who: 'kimo', t: '……你又来了。' },
+type Talk = { lines: TalkLine[]; i: number; menu: boolean; end?: boolean };
+const KIMO_FOUND: TalkLine[] = [
+  { who: 'kimo', t: '……被你发现了啊。' },
+  { who: 'kimo', t: '嘿嘿，Kimo熊明明躲得很好的。' },
+  { who: 'tv', t: '你怎么在电视里。' },
+  { who: 'kimo', t: '这里看得最清楚嘛。小李走到哪里，Kimo熊都看得见。' },
+  { who: 'kimo', t: '……你是小豆吧？' },
   { who: 'tv', t: '……' },
-  { who: 'kimo', t: '这里没有时间戳。你从哪一条线过来，我不问。' },
-  { who: 'tv', t: '她们走到第五块了。' },
-  { who: 'kimo', t: '我看见了。' },
-  { who: 'kimo', t: '路上的熊猫，有一半是我放的。' },
-  { who: 'kimo', t: '另一半，是你吧。' },
-  { who: 'tv', t: '上一次，她们没走到门口。' },
-  { who: 'kimo', t: '……所以你把那一条线也带过来了。' },
-  { who: 'tv', t: '只带了一句话。' },
-  { who: 'kimo', t: '哪一句？' },
-  { who: 'tv', t: '这一次，走到门外去。' },
-  { who: 'kimo', t: '那就别发出去。' },
-  { who: 'kimo', t: '门要她们自己推开，才算数。' },
-  { who: 'kimo', t: '他们以为我一直在看那道缝。' },
-  { who: 'kimo', t: '其实我在看她们。' },
-  { who: 'kimo', t: '……去吧。你要找的东西，在树底下。' },
-];
-const KIMO_SEALED: TalkLine[] = [
-  { who: 'kimo', t: '你听到那段录音了。' },
-  { who: 'tv', t: '嗯。' },
-  { who: 'kimo', t: '我本来想让它删掉的。' },
-  { who: 'tv', t: '你只是把它藏起来了。' },
-  { who: 'kimo', t: '……' },
-  { who: 'kimo', t: '那就替我保管好。' },
-  { who: 'kimo', t: '等她们走出去的那一天——' },
-  { who: 'kimo', t: '也别放给她们听。' },
+  { who: 'kimo', t: '不说也没关系。小豆走路的样子，和小李一模一样。' },
+  { who: 'kimo', t: '既然被小豆找到了，那 Kimo熊就回答你几个问题吧。' },
 ];
 const KIMO_AGAIN: TalkLine[] = [
-  { who: 'kimo', t: '这里很安静吧。' },
-  { who: 'tv', t: '……嗯。' },
-  { who: 'kimo', t: '去吧。' },
+  { who: 'kimo', t: '小豆又来看 Kimo熊啦？' },
+  { who: 'kimo', t: '还有想问的吗？' },
+];
+const KIMO_JUST_OPENED: TalkLine[] = [
+  { who: 'kimo', t: '……小豆把树底下那个盒子打开了呀。' },
+  { who: 'kimo', t: '有什么想问的，就问吧。' },
+];
+interface KimoTopic { id: string; q: string; a: TalkLine[]; aOpened?: TalkLine[]; end?: boolean }
+const KIMO_TOPICS: KimoTopic[] = [
+  { id: 'place', q: '这里是什么地方？', a: [
+    { who: 'kimo', t: '这里是 P.A.N.D.A. 的档案馆。漫画的世界、方块的世界，所有记录都存在这里。' },
+    { who: 'kimo', t: '外面的世界发生了「折叠」，变得像一页纸那么薄。被折进去的人，就那样不见了。' },
+    { who: 'kimo', t: '活下来的人把自己做成「延续体」，住进造出来的世界里。小李和小室，也是这样住进来的。' },
+    { who: 'tv', t: '所以小李住的地方，是被造出来的。' },
+    { who: 'kimo', t: '是。可是她在里面过的日子，都是真的。' },
+  ] },
+  { id: 'plan', q: '计划书最后那个签名……是你？', a: [
+    { who: 'kimo', t: '是我签的。这个计划一共三个人批准，我是第三个。' },
+    { who: 'kimo', t: '计划书里有三条规矩。' },
+    { who: 'kimo', t: '一，住在里面的人，不能知道自己是延续体。' },
+    { who: 'kimo', t: '二，每个世界都要留一条没写死的路——就是那道裂缝。' },
+    { who: 'kimo', t: '三，掉下去的人一次都不能漏，必须回滚回来。路边的小熊猫就是干这个的。' },
+  ] },
+  { id: 'panda', q: '路边那些熊猫是什么？', a: [
+    { who: 'kimo', t: '是锚点。小李掉下去，就会被回滚到最近的那一只小熊猫旁边。' },
+    { who: 'kimo', t: '大部分是我放的。剩下那些，是小豆你偷偷写进去的临时锚点，记录里都有。' },
+    { who: 'tv', t: '……怕她摔下去。' },
+    { who: 'kimo', t: '我知道。所以我一只都没删。' },
+  ] },
+  { id: 'pair', q: '小李和小室，为什么没有被收回去？', a: [
+    { who: 'kimo', t: '记录里的 A-04 和 A-05，就是小李和小室。' },
+    { who: 'kimo', t: '第二期的方块世界还没做完，她们俩就自己跑出了构建沙箱，一起跑进了漫画的世界。' },
+    { who: 'kimo', t: '按规定，要把她们收回去重做。' },
+    { who: 'kimo', t: '可是她们俩的羁绊参数互相引用。拆开的话，两个人都会校验失败。' },
+    { who: 'kimo', t: '所以我一个人签了字：不回收，让她们一起走，路上的锚点加一倍。没有等另外两个人同意。' },
+  ] },
+  { id: 'me', q: '我是谁？', a: [
+    { who: 'kimo', t: '你是另一条世界线上的小李。签名和她一致率 99.97%。' },
+    { who: 'kimo', t: '你那条线已经归档了，回不去了。' },
+    { who: 'kimo', t: '你身上带着比这个系统更高的写入权限，我吊销不了，也不想吊销。' },
+    { who: 'kimo', t: '你在第五区的边上停了 41 拍，一直看着那道缝。' },
+    { who: 'tv', t: '上一次，她没走到门口。' },
+    { who: 'kimo', t: '我知道。这一次，她身边有小室。' },
+  ] },
+  { id: 'crack', q: '那道裂缝是什么？', a: [
+    { who: 'kimo', t: '裂缝-09。计划书里预留的那条没写死的路，也是出口。' },
+    { who: 'kimo', t: '小李走过去以后，锚点就够不着她了，我没办法再把她回滚回来。' },
+    { who: 'kimo', t: '有人想把它关掉，我用覆写权限把它无限期挂起了。所以它一直开着。' },
+    { who: 'tv', t: '我有一句话，一直没发出去。' },
+    { who: 'kimo', t: '「这一次，走到门外去」。别发。门要她们自己推开，才算数。' },
+  ] },
+  { id: 'box', q: '树底下那个盒子里是什么？密钥是什么？', a: [
+    { who: 'kimo', t: '是我留下的一段录音，加密了。' },
+    { who: 'kimo', t: '密钥是 22966160。' },
+    { who: 'kimo', t: '小李一路捡到的纸条，边角都印着字母：C、C、J、G、G、B、G、A。按 A 是 0 往后数，就是这串数字。' },
+    { who: 'kimo', t: '……也是小李直播间的门牌号。' },
+  ], aOpened: [
+    { who: 'kimo', t: '你听到了。那段是我自己录的。' },
+    { who: 'kimo', t: '我会一直留在这里。总要有人把掉下去的人回滚回来。' },
+    { who: 'kimo', t: '录音你收好，别给小李听。她听了会哭的。' },
+    { who: 'tv', t: '……她本来就很爱哭。' },
+    { who: 'kimo', t: '嗯。' },
+  ] },
+  { id: 'kimo', q: '你到底是谁？', a: [
+    { who: 'kimo', t: '我是 O3-3，P.A.N.D.A. 的三个负责人之一。计划书上第三个签名，就是我。' },
+    { who: 'kimo', t: '在小李面前，我是 Kimo熊。路边那些小熊猫，都是照着我的样子做的。' },
+    { who: 'kimo', t: '这个温室是我们造的，所以住在里面的人，我得负责到底。' },
+  ] },
+  { id: 'w03', q: 'world_03.plan 为什么打不开？', a: [
+    { who: 'kimo', t: '那是下一期世界的计划。权限比我还高，我也打不开。' },
+    { who: 'kimo', t: '计划书里写的最终目标，是让延续体有一天能回到外面去。可是那一节，后来被删掉了。' },
+    { who: 'kimo', t: '小李走出那道门以后会去哪里……我也不知道。我只知道，那是她自己选的路。' },
+  ] },
+  { id: 'bye', q: '没有了。', end: true, a: [
+    { who: 'kimo', t: '那就去吧。你看着路，我负责把她送回来。' },
+    { who: 'kimo', t: '……小豆，你也要走到门外去。' },
+  ] },
 ];
 
 // ---------------- 记录点 ----------------
@@ -127,11 +187,14 @@ const Archive3D: React.FC<Props> = ({ files, pageCipher, collectedPages, sealedC
   const [pw, setPw] = useState('');
   const [pwErr, setPwErr] = useState(false);
   const [readCount, setReadCount] = useState(0);
-  const [talk, setTalk] = useState<{ lines: TalkLine[]; i: number } | null>(null);
+  const [talk, setTalk] = useState<Talk | null>(null);
+  const [asked, setAsked] = useState<string[]>([]);
+  const [sealedOpen, setSealedOpen] = useState(false);
   const talkRef = useRef(talk); talkRef.current = talk;
   const api = useRef<{ trigger: (name: string, kind?: string) => void; unlock: () => void } | null>(null);
   const openRef = useRef(open); openRef.current = open;
   const talkAdvance = useRef<() => void>(() => {});
+  const talkChoose = useRef<(id: string) => void>(() => {});
 
   useEffect(() => { const t = setTimeout(() => setTitle(false), 3800); return () => clearTimeout(t); }, []);
 
@@ -163,6 +226,21 @@ const Archive3D: React.FC<Props> = ({ files, pageCipher, collectedPages, sealedC
     bloom.enabled = !zoneOpts.low;   // 低画质：关掉泛光，几何一件不少
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
+    // 和 Kimo熊说话时：整个世界换成黑白的那一层（mono），切换的瞬间先黑一下（black）
+    const monoPass = new ShaderPass({
+      uniforms: { tDiffuse: { value: null }, mono: { value: 0 }, black: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform sampler2D tDiffuse; uniform float mono; uniform float black; varying vec2 vUv;
+        void main(){
+          vec4 c = texture2D(tDiffuse, vUv);
+          float g = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+          g = clamp((g - 0.5) * 1.35 + 0.52, 0.0, 1.0);
+          float vig = smoothstep(0.95, 0.35, distance(vUv, vec2(0.5)));
+          vec3 m = vec3(g) * mix(0.82, 1.0, vig);
+          gl_FragColor = vec4(mix(c.rgb, m, mono) * (1.0 - black), c.a);
+        }`,
+    });
+    composer.addPass(monoPass);
 
     // 整个档案馆放在一个根节点里（「变薄」的时候一起压扁）
     const world = new THREE.Group();
@@ -585,13 +663,85 @@ const Archive3D: React.FC<Props> = ({ files, pageCipher, collectedPages, sealedC
       };
     }, '[ 离开 ]', 3.9);
 
-    // 角落：一只看着裂缝的熊猫（不弹任何文字）
-    const kimo = buildCheckpointPanda();
-    kimo.group.position.set(KIMO_POS.x, 0, KIMO_POS.z); kimo.group.scale.setScalar(1.4);
-    kimo.group.lookAt(crack.position.x, 0, crack.position.z);
+    // 角落：一台看着裂缝的旧电视。Kimo熊躲在里面——平时只是雪花屏，偶尔闪过一对熊猫耳朵；
+    // 走过去按 F 敲一下，屏幕一闪，换成 Kimo熊的脸：「……被你发现了啊。」
+    const kimo = { group: new THREE.Group() };
+    kimo.group.position.set(KIMO_POS.x, 0, KIMO_POS.z);
+    {
+      const caseMat = new THREE.MeshStandardMaterial({ color: 0xe6e3da, roughness: 0.85 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x3a3f4a, roughness: 0.7 });
+      const base = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.0, 1.5), darkMat); base.position.y = 0.5; kimo.group.add(base);   // 底下垫一台坏掉的
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.3, 1.3), caseMat); body.position.y = 1.0 + 0.65; kimo.group.add(body);
+      const bezel = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.1, 0.06), darkMat); bezel.position.set(0, 1.65, 0.66); kimo.group.add(bezel);
+      // 天线：两根，顶端是两颗圆球——远看像一对熊猫耳朵
+      for (const sx of [-1, 1]) {
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.55, 6), darkMat);
+        rod.position.set(sx * 0.32, 2.5, 0); rod.rotation.z = -sx * 0.45; kimo.group.add(rod);
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), new THREE.MeshStandardMaterial({ color: 0x16182a, roughness: 0.6 }));
+        ball.position.set(sx * 0.44, 2.74, 0); kimo.group.add(ball);
+      }
+    }
+    const KTW = 160, KTH = 120;
+    const kimoCanvas = document.createElement('canvas'); kimoCanvas.width = KTW; kimoCanvas.height = KTH;
+    const kx = kimoCanvas.getContext('2d')!;
+    const kimoTex = new THREE.CanvasTexture(kimoCanvas); kimoTex.colorSpace = THREE.SRGBColorSpace; kimoTex.magFilter = THREE.NearestFilter;
+    const kimoScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.36, 0.98), new THREE.MeshBasicMaterial({ map: kimoTex, toneMapped: false, color: new THREE.Color(0.58, 0.58, 0.58) }));
+    kimoScreen.position.set(0, 1.65, 0.695); kimo.group.add(kimoScreen);
+    const kimoGlow = softSprite(0xffe7a8, 1.6, 0); kimoGlow.position.set(0, 1.65, 0.9); kimo.group.add(kimoGlow);
+    /** 画 Kimo熊：白脸、黑耳朵、黑眼圈，右脸一颗蓝色小星星（和路边熊猫一样） */
+    const drawKimoFace = (blink: boolean, talking: boolean, t: number) => {
+      const g = kx.createRadialGradient(KTW / 2, KTH / 2, 8, KTW / 2, KTH / 2, KTW * 0.7);
+      g.addColorStop(0, '#fff3cf'); g.addColorStop(1, '#f2c76a'); kx.fillStyle = g; kx.fillRect(0, 0, KTW, KTH);
+      const bob = Math.round(Math.sin(t * 2.2) * 2) + (talking ? Math.round(Math.abs(Math.sin(t * 14)) * 2) : 0);
+      const cx = KTW / 2, cy = 66 + bob;
+      kx.fillStyle = '#16182a';
+      kx.beginPath(); kx.arc(cx - 34, cy - 34, 14, 0, Math.PI * 2); kx.arc(cx + 34, cy - 34, 14, 0, Math.PI * 2); kx.fill();
+      kx.fillStyle = '#ffffff'; kx.beginPath(); kx.ellipse(cx, cy, 46, 38, 0, 0, Math.PI * 2); kx.fill();
+      kx.fillStyle = '#16182a';
+      kx.beginPath(); kx.ellipse(cx - 18, cy - 4, 11, 13, -0.35, 0, Math.PI * 2); kx.ellipse(cx + 18, cy - 4, 11, 13, 0.35, 0, Math.PI * 2); kx.fill();
+      if (blink) { kx.fillStyle = '#ffffff'; kx.fillRect(cx - 24, cy - 5, 12, 3); kx.fillRect(cx + 12, cy - 5, 12, 3); }
+      else { kx.fillStyle = '#ffffff'; kx.fillRect(cx - 19, cy - 8, 5, 6); kx.fillRect(cx + 15, cy - 8, 5, 6); }
+      kx.fillStyle = '#16182a'; kx.fillRect(cx - 4, cy + 10, 8, 5);
+      kx.fillStyle = '#ff9fbf'; kx.fillRect(cx - 34, cy + 10, 9, 4); kx.fillRect(cx + 25, cy + 10, 9, 4);
+      // 右脸的蓝色小星星
+      kx.fillStyle = '#4f86f7'; const sx0 = cx + 28, sy0 = cy - 2;
+      kx.fillRect(sx0 - 1, sy0 - 5, 3, 11); kx.fillRect(sx0 - 5, sy0 - 1, 11, 3);
+      kx.fillStyle = 'rgba(0,0,0,.10)'; for (let y = 0; y < KTH; y += 3) kx.fillRect(0, y, KTW, 1);
+    };
+    const drawKimoStatic = (peek: number) => {
+      const img = kx.createImageData(KTW, KTH);
+      for (let i = 0; i < img.data.length; i += 4) { const v = 60 + Math.random() * 150; img.data[i] = v * 0.86; img.data[i + 1] = v * 0.92; img.data[i + 2] = v; img.data[i + 3] = 255; }
+      kx.putImageData(img, 0, 0);
+      if (peek > 0) {   // 雪花里一闪而过的熊猫耳朵和眼圈
+        kx.fillStyle = `rgba(16,18,32,${0.75 * peek})`;
+        kx.beginPath(); kx.arc(46, 34, 14, 0, Math.PI * 2); kx.arc(114, 34, 14, 0, Math.PI * 2); kx.ellipse(62, 62, 11, 13, -0.35, 0, Math.PI * 2); kx.ellipse(98, 62, 11, 13, 0.35, 0, Math.PI * 2); kx.fill();
+      }
+      kx.fillStyle = 'rgba(0,0,0,.16)'; for (let y = 0; y < KTH; y += 3) kx.fillRect(0, y, KTW, 1);
+    };
+    const kimoState = { found: false, foundAt: -1, lastDraw: -1, flash: 0 };
+    drawKimoStatic(0); kimoTex.needsUpdate = true;
+    const updateKimoTV = (t: number, talking: boolean) => {
+      if (!kimoState.found) {
+        if (t - kimoState.lastDraw < 0.09) return;
+        kimoState.lastDraw = t;
+        const ph = t % 4.2;   // 每 4 秒多一点，雪花里会闪一下熊猫耳朵
+        drawKimoStatic(ph < 0.35 ? 1 - ph / 0.35 : 0);
+      } else {
+        if (t - kimoState.lastDraw < 1 / 20) return;
+        kimoState.lastDraw = t;
+        const since = t - kimoState.foundAt;
+        if (since < 0.45) drawKimoStatic(1);   // 刚被敲的那一下：雪花 + 熊猫轮廓，再切到脸
+        else drawKimoFace((t % 3.6) < 0.14, talking, t);
+        if (since < 0.6) { kx.fillStyle = `rgba(255,255,255,${0.9 * (1 - since / 0.6)})`; kx.fillRect(0, 0, KTW, KTH); }
+      }
+      kimoTex.needsUpdate = true;
+      (kimoGlow.material as THREE.SpriteMaterial).opacity = kimoState.found ? 0.14 + Math.sin(t * 1.7) * 0.04 : 0.04;
+    };
+    // 只转 y：lookAt 会带上 x/z 翻转，之后只改 rotation.y 时屏幕会背过去
+    kimo.group.rotation.set(0, Math.atan2(crack.position.x - KIMO_POS.x, crack.position.z - KIMO_POS.z), 0);
     world.add(kimo.group);
-    const kimoLabel = label('O3-3', 'none'); kimoLabel.position.set(0, 1.9, 0); kimoLabel.visible = false; kimo.group.add(kimoLabel);
-    const kimoSt: Station = { name: '__kimo', pos: kimo.group.position.clone(), radius: 1.2, group: kimo.group, activeAt: -1, update: () => {} };
+    const kimoLabel = label('O3-3', 'none'); kimoLabel.position.set(0, 3.1, 0); kimoLabel.visible = false; kimo.group.add(kimoLabel);
+    const kimoSt: Station = { name: '__kimo', pos: kimo.group.position.clone(), radius: 1.4, group: kimo.group, activeAt: -1, update: () => {} };
     stations.push(kimoSt);
     const kimoBaseRot = kimo.group.rotation.y;
 
@@ -603,8 +753,10 @@ const Archive3D: React.FC<Props> = ({ files, pageCipher, collectedPages, sealedC
       if (e.target instanceof HTMLInputElement) return;
       if (openRef.current) { if (e.code === 'Escape') { e.preventDefault(); setOpen(null); blip(600, 0.05, 'square', 0.05); } return; }
       if (talkRef.current) {
-        if (['KeyF', 'Space', 'Enter'].includes(e.code)) { e.preventDefault(); if (!e.repeat) advanceTalk(); }
-        else if (e.code === 'Escape') setTalk(null);
+        const m = /^Digit([0-9])$/.exec(e.code);
+        if (talkRef.current.menu && m) { const tp = KIMO_TOPICS[m[1] === '0' ? 9 : +m[1] - 1]; if (tp) chooseTopic(tp.id); e.preventDefault(); }
+        else if (['KeyF', 'Space', 'Enter'].includes(e.code)) { e.preventDefault(); if (!e.repeat) advanceTalk(); }
+        else if (e.code === 'Escape') endTalk();
         return;
       }
       switch (e.code) {
@@ -634,11 +786,37 @@ const Archive3D: React.FC<Props> = ({ files, pageCipher, collectedPages, sealedC
     window.addEventListener('wheel', wheel, { passive: true });
 
     const clock = { t: 0 };
-    const advanceTalk = () => {
-      const tk = talkRef.current; if (!tk) return;
-      blip(tk.lines[tk.i]?.who === 'tv' ? 1400 : 520, 0.04, 'square', 0.03);
-      if (tk.i + 1 >= tk.lines.length) setTalk(null); else setTalk({ lines: tk.lines, i: tk.i + 1 });
+    // 黑一下再切换：0~0.18s 变黑，0.18~0.7s 全黑（中途切 mono），0.7~1.3s 亮回来
+    const blink = { start: -1, toMono: 0, then: null as null | (() => void), fired: false };
+    const runBlink = (toMono: number, delay: number, then?: () => void) => { blink.start = clock.t + delay; blink.toMono = toMono; blink.then = then ?? null; blink.fired = false; };
+    const updateBlink = (t: number) => {
+      if (blink.start < 0) return;
+      const k = t - blink.start;
+      if (k < 0) return;
+      monoPass.uniforms.black.value = k < 0.18 ? k / 0.18 : k < 0.7 ? 1 : Math.max(0, 1 - (k - 0.7) / 0.6);
+      if (k >= 0.44) monoPass.uniforms.mono.value = blink.toMono;
+      if (k >= 0.75 && !blink.fired) { blink.fired = true; blink.then?.(); }
+      if (k > 1.3) { blink.start = -1; monoPass.uniforms.black.value = 0; }
     };
+    let inKimoSpace = false;
+    const endTalk = () => {
+      setTalk(null);
+      if (inKimoSpace) { inKimoSpace = false; blip(330, 0.12, 'square', 0.04, 160); runBlink(0, 0); }
+    };
+    const advanceTalk = () => {
+      const tk = talkRef.current; if (!tk || tk.menu) return;
+      blip(tk.lines[tk.i]?.who === 'tv' ? 1400 : 520, 0.04, 'square', 0.03);
+      if (tk.i + 1 < tk.lines.length) { setTalk({ ...tk, i: tk.i + 1 }); return; }
+      if (tk.end) endTalk(); else setTalk({ ...tk, menu: true });
+    };
+    const chooseTopic = (id: string) => {
+      const tk = talkRef.current; if (!tk || !tk.menu) return;
+      const tp = KIMO_TOPICS.find(x => x.id === id); if (!tp) return;
+      blip(880, 0.05, 'square', 0.04);
+      setAsked(a => (a.includes(id) ? a : [...a, id]));
+      setTalk({ lines: unlockedAt >= 0 && tp.aOpened ? tp.aOpened : tp.a, i: 0, menu: false, end: tp.end });
+    };
+    (talkChoose as { current: (id: string) => void }).current = chooseTopic;
     (talkAdvance as { current: () => void }).current = advanceTalk;
     let readingSt: Station | null = null;
     const kimoMem = { first: false, sealed: false };
@@ -647,11 +825,21 @@ const Archive3D: React.FC<Props> = ({ files, pageCipher, collectedPages, sealedC
       readingSt = s;
       if (s.name === '__exit') { onExit(); return; }
       if (s.name === '__kimo') {
-        s.activeAt = t; blip(1046, 0.08, 'sine', 0.05);
-        const lines = unlockedAt >= 0 && !kimoMem.sealed ? KIMO_SEALED : !kimoMem.first ? KIMO_FIRST : KIMO_AGAIN;
-        if (lines === KIMO_SEALED) kimoMem.sealed = true;
+        if (blink.start >= 0 || inKimoSpace) return;   // 正在切换 / 已经在说话
+        s.activeAt = t;
+        const opened = unlockedAt >= 0 && !kimoMem.sealed;
+        const lines = !kimoMem.first ? KIMO_FOUND : opened ? KIMO_JUST_OPENED : KIMO_AGAIN;
+        if (unlockedAt >= 0) kimoMem.sealed = true;
+        let delay = 0;
+        if (!kimoState.found) {   // 第一次：敲一下电视，雪花一闪，再整个黑下去，换到黑白的那一层
+          kimoState.found = true; kimoState.foundAt = t;
+          blip(220, 0.12, 'square', 0.06, 880);
+          delay = 0.45;
+        } else blip(1046, 0.08, 'sine', 0.05);
         kimoMem.first = true;
-        setTalk({ lines, i: 0 });
+        inKimoSpace = true;
+        setTalk(null);
+        runBlink(1, delay, () => { blip(1046, 0.1, 'sine', 0.05); setTalk({ lines, i: 0, menu: false }); });
         return;
       }
       const f = fileByName(s.name);
@@ -668,7 +856,7 @@ const Archive3D: React.FC<Props> = ({ files, pageCipher, collectedPages, sealedC
     api.current = {
       trigger: (name: string) => { const s = stations.find(x => x.name === name); if (s) interact(s); },
       unlock: () => {
-        unlockedAt = clock.t; vault.activeAt = clock.t;
+        unlockedAt = clock.t; vault.activeAt = clock.t; setSealedOpen(true);
         // 往后退几步，好看清盒子里的东西
         const d = new THREE.Vector2(P.x - vault.pos.x, P.z - vault.pos.z); if (d.lengthSq() < 0.01) d.set(0, 1); d.normalize();
         d.rotateAround(new THREE.Vector2(0, 0), 0.95);   // 站到斜前方，不挡镜头
@@ -745,9 +933,11 @@ const Archive3D: React.FC<Props> = ({ files, pageCipher, collectedPages, sealedC
         (s.label.element as HTMLElement).dataset.near = s === near ? '1' : '0';
         (s.label.element as HTMLElement).style.opacity = String(Math.max(0.15, 1 - (d - 4) / 12));
       }
-      kimoLabel.visible = Math.hypot(P.x - kimoSt.pos.x, P.z - kimoSt.pos.z) < 4;
+      kimoLabel.visible = kimoState.found && Math.hypot(P.x - kimoSt.pos.x, P.z - kimoSt.pos.z) < 4;
+      updateKimoTV(t, !!talkRef.current && !talkRef.current.menu && talkRef.current.lines[talkRef.current.i]?.who === 'kimo');
+      updateBlink(t);
       const pr = !near || reading ? null
-        : near.name === '__exit' ? 'F 穿过这扇门，离开这里' : near.name === '__kimo' ? 'F 和它说话'
+        : near.name === '__exit' ? 'F 穿过这扇门，离开这里' : near.name === '__kimo' ? (kimoState.found ? 'F 和 Kimo熊说话' : 'F 敲敲这台电视')
           : fileByName(near.name)?.content === null ? `F 读取 ${near.name}（权限不足）`
             : fileByName(near.name)?.content === 'ENCRYPTED' ? (unlockedAt >= 0 ? `F 重新查看 ${near.name}` : `F 输入密钥 · ${near.name}`)
               : `F 读取 ${near.name}`;
@@ -755,7 +945,7 @@ const Archive3D: React.FC<Props> = ({ files, pageCipher, collectedPages, sealedC
 
       // 各个记录点自己的动画
       for (const s of stations) s.update(t, dt, s);
-      // 熊猫：被拍了以后回头看你一眼，再转回去看裂缝
+      // 电视：说话的时候转过来看你，说完再转回去看裂缝
       { const k = since(kimoSt, t); const look2 = k < 3 ? Math.atan2(P.x - kimo.group.position.x, P.z - kimo.group.position.z) : kimoBaseRot; let d = look2 - kimo.group.rotation.y; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; kimo.group.rotation.y += d * Math.min(1, dt * 3); }
 
       // 镜子：镜像跟着你动；读过追踪记录后，它会转头去看裂缝
@@ -912,15 +1102,34 @@ const Archive3D: React.FC<Props> = ({ files, pageCipher, collectedPages, sealedC
         WASD 移动 · 空格 跳 · 拖动鼠标转视角 · F 读取 · Esc 关闭 · 离开请走南边的门
       </div>
 
-      {/* 和 Kimo 说话 */}
+      {/* 和 Kimo熊说话：一句一句，说完弹出问题选项 */}
       {talk && (
-        <div data-ui className="absolute z-10 left-1/2 -translate-x-1/2 bottom-12 w-[min(760px,calc(100vw-24px))] cursor-pointer"
-             onClick={() => talkAdvance.current()}>
-          {(() => {
+        <div data-ui className="absolute z-10 left-1/2 -translate-x-1/2 bottom-12 w-[min(760px,calc(100vw-24px))]"
+             onClick={() => { if (!talk.menu) talkAdvance.current(); }} style={{ cursor: talk.menu ? 'default' : 'pointer' }}>
+          {talk.menu ? (
+            <div className="relative border px-5 pt-6 pb-4" style={{ borderColor: 'rgba(245,196,81,.6)', background: 'rgba(3,6,16,.9)', boxShadow: '0 0 30px rgba(245,196,81,.15)', animation: 'arc-decode .35s ease-out' }}>
+              <span className="absolute -top-3 left-4 px-2 text-xs font-bold tracking-[0.2em]" style={{ background: '#03060f', color: AMBER }}>Kimo熊 · O3-3</span>
+              <p className="text-base md:text-lg mb-3" style={{ color: '#ffe7a8' }}>想问 Kimo熊什么？</p>
+              <div className="grid sm:grid-cols-2 gap-1.5">
+                {KIMO_TOPICS.map((tp, i) => {
+                  const done = asked.includes(tp.id);
+                  const fresh = tp.id === 'box' && sealedOpen && !done;
+                  return (
+                    <button key={tp.id} onClick={e => { e.stopPropagation(); talkChoose.current(tp.id); }}
+                            className="text-left px-3 py-2 border text-sm md:text-base transition-colors hover:bg-white/5"
+                            style={{ borderColor: done ? 'rgba(125,180,255,.25)' : 'rgba(125,180,255,.6)', color: done ? 'rgba(207,227,255,.5)' : '#cfe3ff' }}>
+                      <span className="mr-2 text-xs" style={{ color: DIM }}>{(i + 1) % 10}</span>{tp.q}{fresh && <span className="ml-2 text-[10px]" style={{ color: AMBER }}>新</span>}
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="block mt-2 text-right text-[10px]" style={{ color: DIM }}>数字键 / 点击 选择 · Esc 离开</span>
+            </div>
+          ) : (() => {
             const ln = talk.lines[talk.i];
             const kimo = ln.who === 'kimo';
             return (
-              <div key={talk.i} className="relative border px-6 pt-6 pb-5" style={{ borderColor: kimo ? 'rgba(245,196,81,.6)' : 'rgba(125,180,255,.7)', background: 'rgba(3,6,16,.88)', boxShadow: `0 0 30px ${kimo ? 'rgba(245,196,81,.15)' : 'rgba(125,180,255,.2)'}`, animation: 'arc-decode .35s ease-out' }}>
+              <div key={talk.i + ln.t} className="relative border px-6 pt-6 pb-5" style={{ borderColor: kimo ? 'rgba(245,196,81,.6)' : 'rgba(125,180,255,.7)', background: 'rgba(3,6,16,.88)', boxShadow: `0 0 30px ${kimo ? 'rgba(245,196,81,.15)' : 'rgba(125,180,255,.2)'}`, animation: 'arc-decode .35s ease-out' }}>
                 <span className="absolute -top-3 left-4 px-2 text-xs font-bold tracking-[0.2em]" style={{ background: '#03060f', color: kimo ? AMBER : '#9cc6ff' }}>{kimo ? 'Kimo熊 · O3-3' : '电视头'}</span>
                 <p className="text-base md:text-lg leading-relaxed" style={{ color: kimo ? '#ffe7a8' : '#cfe3ff', textShadow: kimo ? 'none' : '0 0 8px rgba(125,180,255,.6)' }}>{ln.t}</p>
                 <span className="absolute bottom-2 right-3 text-[10px]" style={{ color: DIM }}>F / 点击 继续 · {talk.i + 1}/{talk.lines.length}</span>

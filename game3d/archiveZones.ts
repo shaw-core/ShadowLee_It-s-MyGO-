@@ -126,7 +126,7 @@ export class ScreenBank {
         tex.needsUpdate = true;
       };
       img.src = emoteUrl(em);
-      m.color.setScalar(0.85);
+      m.color.setScalar(0.62);   // 亮色表情包在泛光下会糊成一片白，压暗一点
     }
     this.mats.set(kind, m);
     return m;
