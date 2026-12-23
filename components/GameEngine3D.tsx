@@ -54,6 +54,8 @@ const GRAVITY = 22;
 const COYOTE_TIME = 0.1;
 const JUMP_BUFFER = 0.12;
 const LAYER_COOLDOWN = 400;
+/** 在线框层里每秒增加的眩晕（满 100 晕倒）：约 11 秒晕满，小豆（毛绒）减半 */
+const WIRE_DIZZY_PER_S = 9;
 const KILL_Y = -8;
 const PLAYER = { hw: 0.32, hh: 0.55, hd: 0.32 };
 const PASTEL = [0xffd36e, 0xf5a3cf, 0xb79cff, 0x7fd497, 0xffb38a];
@@ -795,7 +797,7 @@ const GameEngine3D: React.FC<Props> = ({ level, skin, cleared, paused, onFinish,
       const now = performance.now();
       if (now - s.lastSwitch < LAYER_COOLDOWN || s.stunT > 0 || s.isDead || s.yua || s.finishing >= 0) return;
       s.lastSwitch = now;
-      if (dizzyEnabled && !s.panda) s.dizzy = Math.min(100, s.dizzy + 30 * dizzyMul);
+      // v0.18：切层本身不再加眩晕（不惩罚核心操作）；改成在线框层里待久了才会晕，见下方逐帧结算
       s.layer = s.layer === Layer.REAL ? Layer.MANGA : Layer.REAL;
       applyLayer(s.layer);
       sfx(s.layer === Layer.MANGA ? 'switch' : 'switchBack');
@@ -1115,7 +1117,10 @@ const GameEngine3D: React.FC<Props> = ({ level, skin, cleared, paused, onFinish,
       if (s.idleT > 9) { bark('idle'); s.idleT = 0; }
 
       if (dizzyEnabled) {
-        s.dizzy = Math.max(0, s.dizzy - (s.panda ? 8 : (ilen > 0 || !p.grounded ? 1.2 : 5)) * STEP);
+        // 线框层（借来的那一层）里每秒累积；回到现实层就慢慢缓过来，停下来缓得更快
+        if (s.panda) s.dizzy = Math.max(0, s.dizzy - 8 * STEP);
+        else if (s.layer === Layer.MANGA && !s.yua) s.dizzy = Math.min(100, s.dizzy + WIRE_DIZZY_PER_S * dizzyMul * STEP);
+        else s.dizzy = Math.max(0, s.dizzy - (ilen > 0 || !p.grounded ? 7 : 14) * STEP);
         if (s.dizzy >= 100 && s.stunT <= 0) {
           s.stunT = 1.2; setStunned(true); sfx('stun'); bark('stun', true);
           particles.burst(new THREE.Vector3(p.x, p.y + 0.6, p.z), 0xa78bfa, 26, 2, 2.5);
@@ -1567,7 +1572,7 @@ const GameEngine3D: React.FC<Props> = ({ level, skin, cleared, paused, onFinish,
         </div>
         {dizzyOn && (
           <div className={`px-3 py-1.5 border-2 ${wire ? 'bg-black/80 border-white/60 text-white' : 'bg-white/90 border-[#7c3aed] text-[#6d28d9]'}`}
-               title="切换次元和从高处落下会晕，吃薄荷糖缓解，晕满会当场倒下">
+               title="在线框层待久了、从高处落下会晕；回到现实层或吃薄荷糖缓解，晕满会当场倒下">
             <div className="text-[10px] font-bold leading-none mb-1">晕3D {stunned ? '· 晕倒了' : dizzy >= 80 ? '· 呜…' : ''}</div>
             <div className={`w-28 h-2 border ${wire ? 'border-white/60' : 'border-[#7c3aed]/50 bg-violet-50'}`}>
               <div className={`h-full transition-[width] duration-200 ${dizzy >= 80 || stunned ? 'bg-violet-600 animate-pulse' : 'bg-violet-400'}`} style={{ width: `${dizzy}%` }} />

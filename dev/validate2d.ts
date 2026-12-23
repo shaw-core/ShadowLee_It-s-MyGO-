@@ -9,7 +9,11 @@ type State = { x: number; y: number; layer: L; t: number; mover: number };
 let nearMover: (x: number, y: number) => boolean = () => false;
 const key = (s: State) => `${Math.round(s.x / 4)},${Math.round(s.y)},${s.layer},${s.mover},${(s.mover >= 0 || nearMover(s.x, s.y)) ? Math.floor(s.t * 2) % 48 : ''}`;
 
+// 可选：ONLY=2,5 只验证这几话；NOSWITCH=1 禁止切层；NOAIR=1 只允许在地面切层（用来确认某段确实需要切层 / 半空切层）
+const ONLY = (process.env.ONLY || '').split(',').filter(Boolean).map(Number);
+const NOSWITCH = !!process.env.NOSWITCH, NOAIR = !!process.env.NOAIR;
 for (const lv of LEVELS2D) {
+  if (ONLY.length && !ONLY.includes(lv.id)) continue;
   const w = new World(lv);
   nearMover = (x: number, y: number) => w.movers.some(m => {
     const x0 = Math.min(m.bx, m.bx + m.dx) - 7 * TILE, x1 = Math.max(m.bx, m.bx + m.dx) + m.w + 7 * TILE;
@@ -48,9 +52,9 @@ for (const lv of LEVELS2D) {
       const kw = key(ws);
       if (!seen.has(kw)) { seen.add(kw); queue.push(ws); }
     }
-    const layers: L[] = [s.layer, s.layer === 'R' ? 'M' : 'R'];
+    const layers: L[] = NOSWITCH ? [s.layer] : [s.layer, s.layer === 'R' ? 'M' : 'R'];
     for (const startLayer of layers) {
-      for (const dir of [-1, 0, 1]) for (const runup of [0, 6, 14]) for (const hold of [0, 6, 30]) for (const sw of [-1, 8, 18]) {
+      for (const dir of [-1, 0, 1]) for (const runup of [0, 6, 14]) for (const hold of [0, 6, 30]) for (const sw of (NOSWITCH || NOAIR ? [-1] : [-1, 8, 18])) {
         if (dir === 0 && runup > 0) continue;
         const b = newBody(s.x, s.y);
         b.ground = true; b.mover = s.mover; b.coyote = PH.coyote;
