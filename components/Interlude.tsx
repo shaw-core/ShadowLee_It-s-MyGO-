@@ -3,7 +3,7 @@
 // 现在做好的是第 1 张（别墅里的直播救火）。整段间章不用字：照片墙也只有照片。
 // ============================================================
 import React, { useEffect, useRef, useState } from 'react';
-import { Villa } from '../game3d/interlude/villa';
+import { Villa } from '../game3d/interlude/home';
 import { sfx } from '../core/audio';
 
 export const MEMORY_CAPTIONS = [

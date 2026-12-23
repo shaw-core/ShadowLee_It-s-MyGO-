@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 
 export type IconKind = 'pot' | 'alarm' | 'window' | 'wifi' | 'paper' | 'panda' | 'orange' | 'crown' | 'hand'
-  | 'eye' | 'heart' | 'note' | 'seat' | 'camera' | 'bang' | 'bed' | 'fridge' | 'cards';
+  | 'eye' | 'heart' | 'note' | 'seat' | 'camera' | 'bang' | 'bed' | 'fridge' | 'cards' | 'paw';
 
 const INK = '#4a3b33';
 function draw(c: CanvasRenderingContext2D, kind: IconKind) {
@@ -91,6 +91,11 @@ function draw(c: CanvasRenderingContext2D, kind: IconKind) {
       c.fillStyle = '#a8c6f0'; c.fillRect(20, 66, 88, 22); c.strokeRect(20, 66, 88, 22);
       c.fillStyle = '#fff'; c.fillRect(24, 54, 28, 14); c.strokeRect(24, 54, 28, 14);
       c.lineWidth = 6; c.beginPath(); c.moveTo(64, 46); c.lineTo(64, 20); c.moveTo(52, 30); c.lineTo(64, 18); c.lineTo(76, 30); c.stroke();
+      break;
+    case 'paw':
+      c.fillStyle = '#c99a62'; c.beginPath(); c.roundRect(22, 34, 84, 66, 8); c.fill(); c.lineWidth = 5; c.stroke();
+      c.fillStyle = INK; c.beginPath(); c.ellipse(64, 76, 13, 10, 0, 0, 7); c.fill();
+      for (const [x, y] of [[47, 62], [57, 54], [71, 54], [81, 62]]) { c.beginPath(); c.ellipse(x, y, 5, 6, 0, 0, 7); c.fill(); }
       break;
     case 'cards':
       c.save(); c.translate(52, 66); c.rotate(-0.25); c.fillStyle = '#2b3d7a'; c.beginPath(); c.roundRect(-20, -30, 40, 58, 6); c.fill(); c.restore();

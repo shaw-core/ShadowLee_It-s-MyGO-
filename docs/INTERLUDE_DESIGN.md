@@ -43,7 +43,7 @@
 - 小室：VRoid 官方样例 A（身体、开衫）+ J（长发、猫耳）+ Y（百褶裙）+ S（光腿贴图）运行时拼接改色（`vrmchars.ts`），四个来源文件先用 `glbprune.py` 裁掉用不到的网格、缩贴图、形态键改稀疏存储。
 - 画风统一：两人和家具都换成同一套 MeshToon 材质（三段色阶 + 边缘光，不描黑边），场景用 NeutralToneMapping + 泛光。
 - 动作：Quaternius Universal Animation Library 1/2（CC0）只留 20 个动作，`retarget.ts` 在世界空间里把 UE 骨骼的旋转变化量套到两人身上（先把 T 字和 A 字的手臂方向对齐）。
-- 家具：KayKit Furniture Bits（CC0），缩到真实比例；书架、纸箱、熊猫闹钟、麦克风、窗外夕阳是程序生成的。
+- 场景（v0.22 起）：Comicaroid 的 House_[1F interior] / House_[exterior] / Street_[town]（CC BY 4.0），用 Blender 脚本拼好、清掉街道里的一块空地放房子，再用 gltf-transform（meshopt）压缩到 2.3MB；纸箱、熊猫闹钟、直播间、橘子、剪刀等小物件是程序生成的。
 
 ## 第一版范围
 先做第 1 天「搬进来的第一天」的完整可玩样板（进入动画、房间、交互、拍照、回到墙上），Kan 看过画面和手感以后再做其余 7 天。

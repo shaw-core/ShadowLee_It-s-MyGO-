@@ -13,7 +13,8 @@
     "lucide-react": "^0.555.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "three": "^0.185.1"
+    "three": "^0.185.1",
+    "three-mesh-bvh": "^0.9.18"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",

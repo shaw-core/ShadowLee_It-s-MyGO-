@@ -255,7 +255,14 @@ npm run preview
 
 间章里豆沙的 3D 模型是 psplive 官方的「熊猫大墨镜」李豆沙（[模之屋](https://www.aplaybox.com/details/model/hgdYl3dKSMjn)），版权归 psplive 所有，模型制作：MoyerWind。仅用于本非商业同人游戏，请勿从本仓库单独取用、再分发或移植该模型。
 
-间章里小室的 3D 模型由 VRoid Studio 官方样例模型（AvatarSample A / J / Y / S，© pixiv，条款允许改造与再分发）拼接改色而成。人物动作来自 Quaternius 的 [Universal Animation Library 1 / 2](https://quaternius.com/)（CC0），房间家具来自 Kay Lousberg 的 [KayKit : Furniture Bits](https://kaylousberg.itch.io/furniture-bits)（CC0）。
+间章里小室的 3D 模型由 VRoid Studio 官方样例模型（AvatarSample A / J / Y / S，© pixiv，条款允许改造与再分发）拼接改色而成。人物动作来自 Quaternius 的 [Universal Animation Library 1 / 2](https://quaternius.com/)（CC0）。
+
+间章的房子和街道来自 Comicaroid（[@yuuuusukeeee](https://sketchfab.com/yuuuusukeeee)）的漫画背景模型，CC BY 4.0：
+- This work is based on "[House_[1F interior]](https://sketchfab.com/3d-models/house-1f-interior-160df5b536274da5805ed969aea8afc2)" by yuuuusukeeee licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/)
+- This work is based on "[House_[exterior]](https://sketchfab.com/3d-models/house-exterior-7023194f8bb44f398329005a2848c8ae)" by yuuuusukeeee licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/)
+- This work is based on "[Street_[town]](https://sketchfab.com/3d-models/street-town-f6ffeb1103814fd08f093c21575776e5)" by Comicaroid licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/)
+
+（改动：拼在一起、把房子放进街道里的一块空地、拿掉厕所门板、换成卡通材质并压缩。）间章的卡牌小游戏卡面用的是粉丝站「沙按钮」的表情包（已获二创授权）。
 
 人物体素模型的画法参考了 [@Douglath](https://github.com/Douglath) 的开源 skill [voxel-chibi-character](https://github.com/Douglath/voxel-chibi-character)（代码与文档为 Apache-2.0）。本项目只借鉴其中的画法规则，没有复制该仓库或其角色模型包里的任何角色资产。未经许可，请勿将本项目整体或其中的原创内容用于商业用途。
 

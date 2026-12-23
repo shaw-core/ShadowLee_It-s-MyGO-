@@ -1,0 +1,877 @@
+// ============================================================
+// 间章 · 她们的家（日式一户建 + 门外的小镇）——「直播救火」
+//
+// 房子和街道是 Comicaroid 的 CC BY 模型（见 homeScene.ts）。
+// 豆沙坐在厕所门口的椅子上，笔记本放在马桶盖上，对着马桶直播（厕所女王）。
+// 坐着时节奏打礼物涨热度；家里和门外会出状况：锅溢了、闹钟响了、窗帘被风吹起来、
+// 网线松了、卷纸用完、熊猫从电视柜上掉下来、小室想吃橘子、门铃响了有快递……
+// 图标会标出在哪里，跑去处理再赶回来。进度环走满一圈下播，观众峰值决定星星。
+// 下播以后和小室坐在沙发上拍一张合照。餐桌上可以随时和小室打牌。
+//
+// 整段没有字：提示是图标，只有「查看」物品时有一两句说明。
+// ============================================================
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { Line3 } from 'three';
+import { Actor, loadDousha, loadShitsu } from './cast';
+import { pandaDoll } from './doushaAcc';
+import { toon, box, rnd, ease, skyTex, makeBox, makeClock, makeTangerines, makeScissors, makeCrown, makeHeadphones, makeLedStrip, canvasTex } from './props';
+import { iconSprite, iconURL, keycap, IconKind } from './icons';
+import { RhythmLane, ensureStyles, CROWN_SVG } from './stream';
+import { CardGame } from './cards';
+import { loadHome, HomeScene, FLOOR as F } from './homeScene';
+import { synthTone, synthNoise, sfx } from '../../core/audio';
+
+const V3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const STREAM_LEN = 150;
+const R = 0.24, HEIGHT = 1.55;      // 角色碰撞胶囊
+
+export interface VillaHooks { progress(p: number): void; photo(url: string): void; exit(): void; }
+interface Inter { pos: THREE.Vector3; r: number; icon: IconKind; ok: () => boolean; act: () => void; }
+interface Inc {
+  id: string; icon: IconKind; level: number; where: THREE.Vector3;
+  active: boolean; t: number; sprite: THREE.Sprite; card?: HTMLDivElement;
+  start: () => void; stop: () => void; tick?: (dt: number) => void;
+}
+type Carry = 'roll' | 'panda' | 'orange' | 'parcel';
+
+// 关键位置（世界坐标，一楼地板 y = F）
+const P = {
+  spawn: V3(10.4, F, -2.9),
+  doorIn: V3(6.2, F, -7.0), doorOut: V3(4.35, 0, -7.0),     // 前门里外（门口传送）
+  chair: V3(13.25, F, -5.78),                                  // 厕所门口的椅子
+  toilet: V3(13.22, F, -7.35),
+  sofaD: V3(9.38, F, -4.55), sofaS: V3(9.38, F, -3.75),        // 沙发上两个位置（面朝电视 -x）
+  table: V3(11.6, F, -4.1),
+  stairs: V3(8.55, F, -8.3),
+};
+
+export class Villa {
+  renderer: THREE.WebGLRenderer;
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(55, 1, 0.05, 400);
+  composer!: EffectComposer;
+  private home!: HomeScene;
+  private sun!: THREE.DirectionalLight;
+  private raf = 0; private last = 0;
+  private keys = new Set<string>();
+  private dousha!: Actor; private shitsu!: Actor;
+  private camYaw = 0.25; private camPitch = 0.38; private camDist = 3.2;
+  private camOverride: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
+  private inters: Inter[] = [];
+  private tweens: { t: number; dur: number; fn: (k: number) => void; end?: () => void }[] = [];
+  private busy = 0; private goal: THREE.Vector3 | null = null;
+  private carry: { kind: Carry; obj: THREE.Object3D } | null = null;
+  private vel = V3(0, 0, 0); private onGround = false;
+  private camLook = V3(6.5, F + 1.2, -7);
+
+  // 直播
+  private lane!: RhythmLane;
+  private streamOn = false; private streamT = 0; private streamDone = false;
+  private seated = false;
+  private hype = 50; private viewers = 7; private peak = 7;
+  private incs: Inc[] = []; private nextInc = 12;
+  private studio = new THREE.Group(); private crownOnHead!: THREE.Object3D; private phonesOnHead!: THREE.Object3D;
+  private studioCrown!: THREE.Object3D; private studioPhones!: THREE.Object3D;
+  private toiletLight!: THREE.PointLight; private leds: THREE.Mesh[] = [];
+  private stars = 0;
+  private phase: 'play' | 'after' | 'sit' | 'photo' | 'done' = 'play';
+  private shitsuSpot = 0;
+  private glowDots: THREE.Mesh[] = [];
+  private sofaHint!: THREE.Sprite; private thronHint!: THREE.Sprite;
+  private examined = new Set<string>();
+  private extraTick: ((dt: number) => void)[] = [];
+  private cards: CardGame | null = null;
+  private lapPanda!: THREE.Group;
+
+  // HUD
+  private hud!: HTMLDivElement; private promptEl!: HTMLDivElement; private cardEl!: HTMLDivElement;
+  private liveEl!: HTMLDivElement; private viewersEl!: HTMLSpanElement; private hypeBar!: HTMLDivElement; private clockHand!: HTMLDivElement;
+  private incCol!: HTMLDivElement; private bubbleEl!: HTMLImageElement; private carryEl!: HTMLImageElement;
+  private finder!: HTMLDivElement; private flashEl!: HTMLDivElement; private helpEl!: HTMLDivElement;
+  private cardTimer = 0; private bubbleTimer = 0;
+  private unbind = () => {};
+
+  constructor(private host: HTMLElement, private hooks: VillaHooks) {
+    (window as any).__villa = this;
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.NeutralToneMapping; this.renderer.toneMappingExposure = 1.0;
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    host.appendChild(this.renderer.domElement);
+    this.renderer.domElement.style.cssText = 'width:100%;height:100%;display:block;touch-action:none';
+  }
+
+  async load() {
+    this.hooks.progress(0.05);
+    const homeP = loadHome();
+    const castP = Promise.all([loadDousha(), loadShitsu()]);
+    this.home = await homeP;
+    this.scene.add(this.home.root);
+    this.hooks.progress(0.35);
+    this.buildWorld();
+    this.furnish();
+    const [d, s] = await castP;
+    this.dousha = d; this.shitsu = s;
+    this.hooks.progress(0.9);
+    d.object.position.copy(P.spawn); d.object.rotation.y = Math.PI;
+    this.scene.add(d.object, s.object);
+    this.placeShitsu(0);
+    d.settle();
+    this.setupCrown();
+    this.buildIncidents();
+    this.buildHud();
+    this.setupPost();
+    this.bindInput();
+    this.resize();
+    this.hooks.progress(1);
+  }
+
+  // ======================================================== 世界：天、光
+  private buildWorld() {
+    this.scene.background = new THREE.Color(0x8fa6d8);
+    this.scene.fog = new THREE.Fog(0xc8b8c8, 60, 180);
+    const sky = new THREE.Mesh(new THREE.CylinderGeometry(150, 150, 110, 48, 1, true), new THREE.MeshBasicMaterial({ map: skyTex(), side: THREE.BackSide, toneMapped: false, fog: false }));
+    (sky.material as THREE.MeshBasicMaterial).map!.wrapS = THREE.RepeatWrapping; (sky.material as THREE.MeshBasicMaterial).map!.repeat.x = 3;
+    sky.position.y = 40; this.scene.add(sky);
+    this.scene.add(new THREE.HemisphereLight(0xfff0e0, 0x8a7a72, 1.35));
+    this.scene.add(new THREE.AmbientLight(0xfff2e6, 0.45));      // 室内背光面不至于太暗
+    const sun = new THREE.DirectionalLight(0xffcf9e, 2.2);
+    sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+    Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 90 });
+    this.scene.add(sun, sun.target); this.sun = sun;
+    // 屋里的暖灯
+    for (const [x, z, i] of [[9.4, -4.2, 1.3], [11.8, -6.4, 1.1], [13.3, -6.2, 0.8], [6.8, -7.0, 0.8], [11.6, -3.2, 1.0]] as const) {
+      const l = new THREE.PointLight(0xffe2c0, i, 7, 1.5); l.position.set(x, F + 2.2, z); this.scene.add(l);
+    }
+  }
+
+  // ======================================================== 小工具：在家具表面放东西
+  /** 从上往下找 (x, z) 处的表面高度（maxY 以下第一个） */
+  private surfaceY(x: number, z: number, maxY = F + 1.6) {
+    const ray = new THREE.Ray(V3(x, maxY, z), V3(0, -1, 0));
+    const hit = this.home.bvh.raycastFirst(ray, THREE.DoubleSide);
+    return hit ? hit.point.y : F;
+  }
+  private put(o: THREE.Object3D, x: number, z: number, ry = 0, maxY?: number, dy = 0) {
+    o.position.set(x, this.surfaceY(x, z, maxY) + dy, z); o.rotation.y = ry; this.scene.add(o);
+    o.traverse(c => { const m = c as THREE.Mesh; if (m.isMesh) { m.castShadow = m.receiveShadow = true; } });
+    return o;
+  }
+
+  private pot!: THREE.Group; private steam: THREE.Mesh[] = [];
+  private alarm!: THREE.Group; private router!: THREE.Group; private routerLed!: THREE.Mesh;
+  private holderRoll!: THREE.Mesh; private panda!: THREE.Group; private pandaHome = V3(0, 0, 0);
+  private winOpen = 0; private curtains: THREE.Mesh[] = [];
+  private bowl!: THREE.Object3D; private parcel!: THREE.Object3D; private parcelSpot = V3(3.4, 0, -6.2);
+
+  // ======================================================== 家里的小东西（MV 物件 + 直播间）
+  private furnish() {
+    // ---- 厕所直播间：马桶盖放下当桌子，笔记本对着门口；门口一把椅子 ----
+    const st = this.studio; this.scene.add(st);
+    const seatY = this.surfaceY(P.toilet.x, P.toilet.z, F + 0.75);
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.03, 28), toon(0x6fa6ee)); lid.scale.z = 1.15; lid.position.set(P.toilet.x, seatY + 0.03, P.toilet.z + 0.02); st.add(lid);
+    const lap = new THREE.Group();
+    lap.add(box(0.34, 0.018, 0.24, 0xd8dce4, 0, 0.009, 0));
+    const lidL = new THREE.Group(); lidL.position.set(0, 0.018, -0.12); lidL.rotation.x = -0.32;
+    lidL.add(box(0.34, 0.23, 0.012, 0xd8dce4, 0, 0.115, 0));
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.31, 0.2), new THREE.MeshBasicMaterial({ toneMapped: false, map: canvasTex(256, 160, c => {
+      const gr = c.createLinearGradient(0, 0, 256, 160); gr.addColorStop(0, '#2b3d7a'); gr.addColorStop(1, '#6fa6ee'); c.fillStyle = gr; c.fillRect(0, 0, 256, 160);
+      c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(14, 14, 150, 110);
+      c.fillStyle = 'rgba(255,255,255,0.85)'; for (let i = 0; i < 8; i++) c.fillRect(176, 18 + i * 16, 20 + rnd() * 54, 6);
+      c.fillStyle = '#ff5a6a'; c.beginPath(); c.arc(24, 24, 6, 0, 7); c.fill();
+    }) }));
+    scr.position.set(0, 0.115, 0.007); lidL.add(scr); lap.add(lidL);
+    lap.position.set(P.toilet.x, seatY + 0.045, P.toilet.z + 0.04); st.add(lap);
+    // 桌面麦克风
+    const mic = new THREE.Group();
+    mic.add(box(0.08, 0.012, 0.08, 0x2a2a32, 0, 0.006, 0));
+    mic.add(box(0.012, 0.15, 0.012, 0x9aa0aa, 0, 0.08, 0));
+    const mh = new THREE.Mesh(new THREE.CapsuleGeometry(0.028, 0.05, 6, 16), toon(0x35353d)); mh.position.set(0, 0.18, 0.01); mh.rotation.x = 0.45; mic.add(mh);
+    mic.position.set(P.toilet.x - 0.14, seatY + 0.045, P.toilet.z + 0.17); mic.rotation.y = 0.2; st.add(mic);
+    // 水箱上：耳机、王冠
+    const tankY = this.surfaceY(P.toilet.x, -7.8, F + 1.2);
+    this.studioPhones = makeHeadphones(); this.studioPhones.position.set(P.toilet.x - 0.1, tankY + 0.1, -7.8); this.studioPhones.rotation.z = 0.25; st.add(this.studioPhones);
+    this.studioCrown = makeCrown(); this.studioCrown.position.set(P.toilet.x + 0.12, tankY + 0.03, -7.8); st.add(this.studioCrown);
+    // 环形补光灯（厕所角落，照着门口）
+    st.add(box(0.02, 1.35, 0.02, 0x30303a, 13.52, F + 0.68, -7.72));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.02, 10, 40), new THREE.MeshBasicMaterial({ color: 0xfff6e8, toneMapped: false }));
+    ring.position.set(13.48, F + 1.38, -7.7); st.add(ring);
+    // 灯带（门框上沿）
+    for (const [c, z] of [[0xff7ab0, -6.29], [0x6fa6ee, -6.27]] as const) { const led = makeLedStrip(0.66, c); led.position.set(13.26, F + 2.2, z); st.add(led); this.leds.push(led); }
+    // 椅子（小电竞椅，背对客厅，面朝厕所）
+    const chair = new THREE.Group();
+    chair.add(box(0.46, 0.08, 0.44, 0xff8fb0, 0, 0.47, 0));
+    chair.add(box(0.44, 0.62, 0.07, 0xff8fb0, 0, 0.84, 0.21));
+    chair.add(box(0.2, 0.22, 0.075, 0xffffff, 0, 0.98, 0.215));
+    chair.add(box(0.06, 0.34, 0.06, 0x2a2a32, 0, 0.26, 0));
+    for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; const leg = box(0.26, 0.03, 0.04, 0x2a2a32, Math.cos(a) * 0.12, 0.06, Math.sin(a) * 0.12); leg.rotation.y = -a; chair.add(leg); }
+    chair.position.set(P.chair.x, F, P.chair.z + 0.05); st.add(chair);
+    st.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.castShadow = true; });
+    this.toiletLight = new THREE.PointLight(0xffd8f0, 0.25, 4, 1.6); this.toiletLight.position.set(13.25, F + 2.0, -5.3); this.scene.add(this.toiletLight);
+    // 厕所墙上的卷纸
+    this.holderRoll = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.1, 16), toon(0xffffff)); this.holderRoll.rotation.x = Math.PI / 2;
+    this.holderRoll.position.set(12.93, F + 0.68, -6.94); this.holderRoll.rotation.set(0, 0, Math.PI / 2); this.scene.add(this.holderRoll);
+    // 洗衣机上的一摞卷纸（拿去补）
+    const rolls = new THREE.Group();
+    for (let i = 0; i < 6; i++) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.1, 14), toon(0xffffff)); r.position.set((i % 3) * 0.12 - 0.12, Math.floor(i / 3) * 0.1 + 0.05, 0); rolls.add(r); }
+    this.put(rolls, 14.95, -5.3, 0);
+
+    // ---- 厨房：锅 ----
+    this.pot = new THREE.Group();
+    this.pot.add(box(0.26, 0.18, 0.26, 0x8a96a8, 0, 0.09, 0)); this.pot.add(box(0.28, 0.025, 0.28, 0x6a7686, 0, 0.19, 0));
+    this.put(this.pot, 11.58, -7.35, 0);
+    for (let i = 0; i < 6; i++) {
+      const s = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
+      this.scene.add(s); this.steam.push(s);
+    }
+    // ---- 餐桌：一碗橘子、剪刀 ----
+    this.bowl = makeTangerines(); this.put(this.bowl, 11.85, -4.05, 0.3);
+    this.put(makeScissors(), 12.0, -3.85, 0.6, F + 1.2, 0.005);
+    // ---- 熊猫闹钟（停在七点）挂在厨房墙上 ----
+    const clock = makeClock(); clock.position.set(10.6, F + 1.95, -7.6); this.scene.add(clock);
+    // ---- 东墙柜子上：闹钟（会响的那只） ----
+    this.alarm = makeClock(); this.alarm.scale.setScalar(0.85); this.put(this.alarm, 13.86, -2.9, -Math.PI / 2, F + 1.6, 0.15);
+    // ---- 电视柜：路由器、窗台熊猫 ----
+    this.router = new THREE.Group();
+    this.router.add(box(0.3, 0.05, 0.2, 0xf4f4f8, 0, 0.025, 0));
+    for (const s of [-1, 1]) { const ant = box(0.015, 0.18, 0.015, 0xf4f4f8, s * 0.12, 0.12, -0.08); ant.rotation.z = s * 0.2; this.router.add(ant); }
+    this.routerLed = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), new THREE.MeshBasicMaterial({ color: 0x5aff8a, toneMapped: false })); this.routerLed.position.set(0.08, 0.052, 0.1); this.router.add(this.routerLed);
+    this.put(this.router, 7.65, -4.85, Math.PI / 2, F + 1.0);
+    this.panda = pandaDoll(0.13);
+    const glasses = new THREE.Group();
+    for (const s of [-1, 1]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.01, 14), toon(0x1a1a22)); l.rotation.x = Math.PI / 2; l.position.set(s * 0.032, 0, 0); glasses.add(l); }
+    glasses.position.set(0, 0.115, 0.06); this.panda.add(glasses);
+    this.put(this.panda, 7.65, -3.25, Math.PI / 2, F + 1.0, 0.1); this.pandaHome.copy(this.panda.position);
+    // ---- 玄关、客厅角落：爪印纸箱 ----
+    for (const [x, z, w, h, d, r, ic] of [[7.6, -2.6, 0.6, 0.45, 0.5, 0.2, 'paw'], [8.2, -2.45, 0.5, 0.4, 0.4, -0.3, 'panda'], [13.2, -4.9, 0.5, 0.4, 0.42, 0.1, 'paw']] as const) {
+      const b = makeBox(w, h, d, ic); this.put(b, x, z, r, F + 0.3);
+    }
+    // ---- 客厅南窗：窗帘（会被风吹起来） ----
+    const curtainMat = new THREE.MeshToonMaterial({ color: 0xf6e2c8, side: THREE.DoubleSide });
+    for (const x of [9.35, 13.55]) {
+      const geo = new THREE.PlaneGeometry(0.6, 2.1, 12, 8);
+      const p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 40) * 0.03);
+      geo.computeVertexNormals(); geo.userData.base = (p.array as Float32Array).slice();
+      const c = new THREE.Mesh(geo, curtainMat); c.position.set(x, F + 1.1, -2.05); c.castShadow = true; this.scene.add(c); this.curtains.push(c);
+    }
+    // ---- 门外的快递（门铃响了才出现） ----
+    this.parcel = makeBox(0.45, 0.32, 0.38, 'paw'); this.parcel.visible = false;
+    this.put(this.parcel, this.parcelSpot.x, this.parcelSpot.z, 0.4, 1.5);
+    this.parcelSpot.y = this.parcel.position.y;
+    // 门口外的落脚点：从门廊顶下面往下找地面
+    P.doorOut.y = this.surfaceY(P.doorOut.x, P.doorOut.z, F + 0.8);
+  }
+
+  // ======================================================== 演员
+  private shitsuSpots = [
+    { p: P.sofaS, ry: -Math.PI / 2, clip: 'Sitting_Idle_Loop' as const },                 // 沙发
+    { p: V3(11.6, F, -4.72), ry: 0, clip: 'Sitting_Idle_Loop' as const },                  // 餐桌北侧
+    { p: V3(11.4, F, -6.6), ry: Math.PI, clip: 'Idle_Talking_Loop' as const },             // 厨房
+    { p: V3(12.0, F, -2.6), ry: Math.PI, clip: 'Idle_Loop' as const },                     // 南窗前
+    { p: V3(7.2, F, -6.9), ry: Math.PI / 2, clip: 'Idle_Loop' as const },                  // 玄关
+  ];
+
+  private setupCrown() {
+    let head: THREE.Object3D | null = null;
+    this.dousha.body.traverse(o => { if (!head && o.name === 'Head') head = o; });
+    this.crownOnHead = makeCrown(); this.crownOnHead.scale.setScalar(1.15); this.crownOnHead.visible = false;
+    this.phonesOnHead = makeHeadphones(); this.phonesOnHead.visible = false;
+    if (head) {
+      this.dousha.object.updateMatrixWorld(true);
+      const hp = new THREE.Vector3(); (head as THREE.Object3D).getWorldPosition(hp);
+      this.scene.add(this.crownOnHead);
+      this.crownOnHead.position.copy(hp).add(V3(0.03, 0.27, 0.0)); this.crownOnHead.rotation.set(0, 0, 0.18);
+      (head as THREE.Object3D).attach(this.crownOnHead);
+      this.scene.add(this.phonesOnHead);
+      this.phonesOnHead.position.copy(hp).add(V3(0, 0.095, -0.01)); this.phonesOnHead.scale.set(1.5, 1.35, 1.35);
+      (head as THREE.Object3D).attach(this.phonesOnHead);
+    }
+  }
+  private placeShitsu(i: number) {
+    const sp = this.shitsuSpots[i]; this.shitsuSpot = i;
+    const s = this.shitsu.object; s.position.copy(sp.p); s.rotation.y = sp.ry;
+    if (sp.clip === 'Sitting_Idle_Loop' && i === 0) s.position.add(V3(0.08, 0, 0));
+    this.shitsu.play(sp.clip, { fade: 0 }); this.shitsu.settle();
+    // 坐着的时候怀里抱一只熊猫（裙子坐下会张开，熊猫正好挡在腿上）
+    if (!this.lapPanda) { this.lapPanda = pandaDoll(0.17); this.lapPanda.position.set(0, 0.6, 0.3); this.shitsu.object.add(this.lapPanda); }
+    this.lapPanda.visible = sp.clip === 'Sitting_Idle_Loop';
+  }
+  private inter(pos: THREE.Vector3, r: number, icon: IconKind, ok: () => boolean, act: () => void) { this.inters.push({ pos, r, icon, ok, act }); }
+  private examine(id: string, pos: THREE.Vector3, r: number, text: string | (() => string), icon: IconKind = 'eye') {
+    this.inter(pos, r, icon, () => !this.carry, () => { this.examined.add(id); this.showCard(typeof text === 'string' ? text : text()); this.face(pos); this.oneShot('Interact', 0.8); });
+  }
+  private makeOrange() { const g = new THREE.Group(); const o = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12), toon(0xf08a24)); o.scale.y = 0.85; g.add(o); const lf = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 4), toon(0x4f9a4a)); lf.position.y = 0.045; lf.scale.set(1.6, 0.5, 0.8); g.add(lf); return g; }
+  private pickUp(kind: Carry, obj: THREE.Object3D) {
+    this.carry = { kind, obj };
+    this.dousha.object.add(obj); obj.position.set(0, kind === 'panda' ? 0.85 : 0.95, 0.3); obj.rotation.set(0, 0, 0);
+    obj.traverse(o => { o.layers.set(0); });
+    this.carryEl.src = iconURL(kind === 'roll' ? 'paper' : kind === 'parcel' ? 'paw' : kind); this.carryEl.style.display = '';
+    sfx('pat');
+  }
+  private dropCarry() {
+    if (!this.carry) return;
+    const { kind, obj } = this.carry; this.carry = null; this.carryEl.style.display = 'none';
+    if (kind === 'panda') {
+      this.scene.attach(obj);
+      const from = obj.position.clone(), to = this.pandaHome.clone();
+      this.tween(0.5, k => { obj.position.lerpVectors(from, to, ease(k)); obj.position.y += Math.sin(k * Math.PI) * 0.15; obj.rotation.set(0, Math.PI / 2 * k, 0); });
+    } else if (kind === 'parcel') {
+      this.scene.attach(obj);
+      const from = obj.position.clone(), to = V3(7.3, F, -6.3);
+      this.tween(0.5, k => { obj.position.lerpVectors(from, to, ease(k)); obj.position.y += Math.sin(k * Math.PI) * 0.15; });
+    } else obj.removeFromParent();
+  }
+  private resolve(inc: Inc) {
+    inc.active = false; inc.sprite.visible = false; inc.stop(); inc.card?.remove(); inc.card = undefined;
+    const quick = inc.t < 20;
+    this.hype = Math.min(100, this.hype + (quick ? 10 : 5));
+    this.viewers += Math.round((quick ? 40 : 15) + this.viewers * 0.05);
+    this.puff(inc.where.clone().add(V3(0, -0.4, 0)));
+    this.floatIcon('heart', inc.where.clone());
+    [784, 988, 1318].forEach((f, i) => synthTone(f, 0.2, 'triangle', 0.06, undefined, i * 0.07));
+  }
+  private spawnIncident() {
+    const free = this.incs.filter(i => !i.active && !(i.id === 'panda' && this.carry?.kind === 'panda'));
+    if (!free.length || this.incs.filter(i => i.active).length >= 3) return;
+    const inc = free[Math.floor(rnd() * free.length)];
+    inc.active = true; inc.t = 0; inc.start(); inc.sprite.visible = true;
+    inc.card = document.createElement('div');
+    inc.card.style.cssText = 'display:flex;align-items:center;gap:6px;background:rgba(30,22,40,.6);border-radius:14px;padding:4px 10px 4px 4px;box-shadow:0 2px 8px rgba(0,0,0,.3)';
+    inc.card.innerHTML = `<img src="${iconURL(inc.icon, '#ff6b6b')}" style="width:48px;height:48px;flex:none;animation:vshake .4s infinite"/>` + '<div style="width:44px;height:6px;border-radius:3px;background:rgba(255,255,255,.2);overflow:hidden"><div class="t" style="height:100%;width:0;background:#ffd25a"></div></div>';
+    this.incCol.appendChild(inc.card);
+    synthTone(880, 0.12, 'square', 0.05); synthTone(660, 0.16, 'square', 0.05, undefined, 0.12);
+  }
+  private updateStream(dt: number) {
+    if (!this.streamOn || this.streamDone) return;
+    this.streamT += dt;
+    this.lane.update(dt);
+    // 状况
+    this.nextInc -= dt;
+    if (this.nextInc <= 0) { this.spawnIncident(); this.nextInc = this.streamT < 70 ? 13 + rnd() * 6 : 8 + rnd() * 5; }
+    let drain = this.seated ? 0 : 1.6;
+    for (const inc of this.incs) if (inc.active) {
+      inc.t += dt; inc.tick?.(dt);
+      drain += inc.t > 20 ? 2.4 : 0.7;
+      const s = 0.5 + Math.sin(performance.now() / 150) * 0.06; inc.sprite.scale.setScalar(inc.t > 20 ? s * 1.25 : s);
+      const bar = inc.card?.querySelector('.t') as HTMLDivElement | null; if (bar) { bar.style.width = `${Math.min(100, inc.t / 20 * 100)}%`; bar.style.background = inc.t > 20 ? '#ff4d5e' : '#ffd25a'; }
+    }
+    this.hype = THREE.MathUtils.clamp(this.hype - drain * dt, 0, 100);
+    const g = (this.hype - 45) / 45;
+    if (g > 0) this.viewers += (0.07 * this.viewers * (1 - this.viewers / 6000) + 3) * g * dt;
+    else this.viewers += g * (0.04 * this.viewers + 2) * dt;
+    this.viewers = Math.max(7, this.viewers); this.peak = Math.max(this.peak, this.viewers);
+    this.lane.heat = this.hype / 100;
+    // 灯带跟着热度闪
+    const hue = (performance.now() / 3000) % 1;
+    for (const [i, l] of this.leds.entries()) (l.material as THREE.MeshBasicMaterial).color.setHSL((hue + i * 0.3) % 1, 0.8, 0.55 + this.hype / 400);
+    if (this.seated) this.toiletLight.color.setHSL((hue + 0.1) % 1, 0.5, 0.75);
+    // HUD
+    this.viewersEl.textContent = String(Math.round(this.viewers));
+    this.hypeBar.style.width = `${this.hype}%`;
+    this.hypeBar.style.background = this.hype > 70 ? '#ff6b8b' : this.hype > 40 ? '#ffd25a' : '#8aa0c0';
+    this.clockHand.style.background = `conic-gradient(#ff6b8b ${Math.min(1, this.streamT / STREAM_LEN) * 360}deg,rgba(255,255,255,.25) 0deg)`; // 这一场直播还剩多久（不对应具体几点）
+    if (this.streamT >= STREAM_LEN) this.endStream();
+  }
+  private onHit(perfect: boolean, combo: number) { this.hype = Math.min(100, this.hype + (perfect ? 4.5 : 2.5) + Math.min(3, combo * 0.1)); if (this.hype >= 100) this.viewers += 3; }
+  private onMiss() { this.hype = Math.max(0, this.hype - 3); }
+  private shutter() {
+    if (this.phase !== 'photo') return;
+    this.phase = 'done'; this.finder.style.display = 'none'; this.promptEl.style.display = 'none';
+    this.hud.style.visibility = 'hidden';
+    this.composer.render();
+    const url = this.renderer.domElement.toDataURL('image/jpeg', 0.92);
+    this.hud.style.visibility = '';
+    this.flashEl.style.display = ''; this.flashEl.style.opacity = '1';
+    synthNoise(0.08, 0.12, 3000, 1); synthTone(1200, 0.05, 'square', 0.04, undefined, 0.05);
+    setTimeout(() => { this.flashEl.style.opacity = '0'; }, 80);
+    setTimeout(() => this.hooks.photo(url), 500);
+  }
+  private bounce() {
+    const d = this.dousha.object, y0 = d.position.y;
+    this.busy = 1.1;
+    this.tween(1.0, k => { d.position.y = y0 + Math.abs(Math.sin(k * Math.PI * 2)) * 0.35 * (1 - k * 0.4); }, () => { d.position.y = y0; });
+    sfx('bounce'); this.after(0.5, () => sfx('bounce'));
+  }
+  private oneShot(clip: Parameters<Actor['play']>[0], dur: number, then?: () => void) {
+    this.busy = dur; this.dousha.play(clip, { loop: false, fade: 0.15 });
+    if (then) this.after(dur * 0.6, then);
+  }
+  private face(p: THREE.Vector3) { const o = this.dousha.object.position; this.dousha.object.rotation.y = Math.atan2(p.x - o.x, p.z - o.z); }
+  private near(p: THREE.Vector3, play: (vol: number) => void) {
+    const d = this.dousha.object.position.distanceTo(p); const v = THREE.MathUtils.clamp(1.15 - d / 12, 0.15, 1); play(v);
+  }
+  private floatIcon(kind: IconKind, at: THREE.Vector3) {
+    const s = iconSprite(kind, 'none', 0.3); s.position.copy(at); this.scene.add(s);
+    const y0 = at.y;
+    this.tween(1.2, k => { s.position.y = y0 + k * 0.7; (s.material as THREE.SpriteMaterial).opacity = 1 - k; }, () => { this.scene.remove(s); });
+  }
+  private puff(at: THREE.Vector3) {
+    const g = new THREE.Group(); this.scene.add(g);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xfff3e0, transparent: true, opacity: 0.8, depthWrite: false });
+    const parts: { m: THREE.Mesh; v: THREE.Vector3 }[] = [];
+    for (let i = 0; i < 14; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.06 + rnd() * 0.05, 8, 6), mat); m.position.copy(at); g.add(m); parts.push({ m, v: V3(rnd() - 0.5, rnd() * 0.6, rnd() - 0.5).multiplyScalar(1.4) }); }
+    this.tween(0.8, k => { for (const p of parts) { p.m.position.addScaledVector(p.v, 0.016); p.m.scale.setScalar(1 + k * 1.5); } mat.opacity = 0.8 * (1 - k); }, () => this.scene.remove(g));
+  }
+  private tween(dur: number, fn: (k: number) => void, end?: () => void) { this.tweens.push({ t: 0, dur, fn, end }); }
+  private after(sec: number, fn: () => void) { this.tween(sec, () => {}, fn); }
+  private buildHud() {
+    ensureStyles();
+    const h = this.hud = document.createElement('div');
+    h.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:25;font-family:system-ui,sans-serif';
+    this.host.appendChild(h);
+    const el = (style: string, html = '') => { const d = document.createElement('div'); d.style.cssText = style; d.innerHTML = html; h.appendChild(d); return d; };
+    // 直播状态：红点 + 眼睛 + 观众数 / 热度条 / 这场直播的进度环
+    this.liveEl = el('position:absolute;left:16px;top:14px;display:none;align-items:center;gap:10px');
+    this.liveEl.innerHTML = `<div style="display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.45);padding:6px 12px;border-radius:999px;color:#fff;font-weight:800;font-size:18px"><div style="width:12px;height:12px;border-radius:50%;background:#ff4d5e;animation:vpulse 1s infinite"></div><img src="${iconURL('eye', 'none')}" style="width:22px;filter:invert(1)"/><span class="v">7</span></div>`
+      + `<div style="display:flex;align-items:center;gap:6px;background:rgba(0,0,0,.35);padding:6px 10px;border-radius:999px"><img src="${iconURL('heart', 'none')}" style="width:20px"/><div style="width:120px;height:10px;border-radius:5px;background:rgba(255,255,255,.2);overflow:hidden"><div class="h" style="height:100%;width:50%;background:#ffd25a;transition:width .2s"></div></div></div>`
+      + `<div class="m" style="width:34px;height:34px;border-radius:50%;background:conic-gradient(#ff6b8b 0deg,rgba(255,255,255,.25) 0deg);box-shadow:0 0 0 3px rgba(0,0,0,.25);display:grid;place-items:center"><div style="width:22px;height:22px;border-radius:50%;background:#2a2230"></div></div>`;
+    this.viewersEl = this.liveEl.querySelector('.v')!; this.hypeBar = this.liveEl.querySelector('.h')!; this.clockHand = this.liveEl.querySelector('.m')!;
+    this.incCol = el('position:absolute;left:16px;top:70px;display:flex;flex-direction:column;gap:8px');
+    // 离开
+    const ex = el('position:absolute;right:14px;top:12px;width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.35);display:grid;place-items:center;cursor:pointer;pointer-events:auto',
+      '<svg viewBox="0 0 20 20" width="16" height="16"><path d="M4 4l12 12M16 4L4 16" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>');
+    ex.addEventListener('click', () => this.hooks.exit());
+    // 交互提示：键帽 + 图标，跟着物体走
+    this.promptEl = el('position:absolute;display:none;align-items:center;gap:6px;transform:translate(-50%,-100%);animation:vbob 1.2s infinite');
+    // 查看物品的说明（唯一的文字）
+    this.cardEl = el('position:absolute;left:50%;bottom:64px;transform:translateX(-50%);max-width:min(80vw,520px);background:#fbf7ef;color:#4a3b33;padding:10px 18px;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.3);font:16px/1.6 "Klee One","KaiTi",serif;display:none');
+    // 小室头上的图标
+    this.bubbleEl = document.createElement('img'); this.bubbleEl.style.cssText = 'position:absolute;width:46px;height:46px;transform:translate(-50%,-100%);display:none;filter:drop-shadow(0 2px 4px rgba(0,0,0,.3))'; h.appendChild(this.bubbleEl);
+    // 手上拿着的东西
+    this.carryEl = document.createElement('img'); this.carryEl.style.cssText = 'position:absolute;left:50%;bottom:18px;width:44px;transform:translateX(-50%);display:none'; h.appendChild(this.carryEl);
+    // 操作说明（键帽 + 小图）
+    this.helpEl = el('position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;opacity:.85;transition:opacity 1s',
+      `<span style="display:flex;gap:3px">${['W', 'A', 'S', 'D'].map(k => keycap(k)).join('')}</span>`
+      + `<span style="display:flex;gap:3px;align-items:center">${keycap('E')}<img src="${iconURL('hand')}" style="width:30px"/></span>`
+      + `<span style="display:flex;gap:3px;align-items:center">${keycap('Shift', 50)}<svg width="26" height="20" viewBox="0 0 26 20"><path d="M2 10h18M14 4l6 6-6 6" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/></svg></span>`);
+    this.finder = el('position:absolute;inset:8%;display:none',
+      ['left:0;top:0;border-left:4px solid;border-top:4px solid', 'right:0;top:0;border-right:4px solid;border-top:4px solid', 'left:0;bottom:0;border-left:4px solid;border-bottom:4px solid', 'right:0;bottom:0;border-right:4px solid;border-bottom:4px solid']
+        .map(s => `<span style="position:absolute;width:40px;height:40px;${s};border-color:rgba(255,255,255,.9)"></span>`).join('')
+      + '<span style="position:absolute;left:12px;top:8px;width:12px;height:12px;border-radius:50%;background:#ff4d5e;animation:vpulse 1s infinite"></span>');
+    this.flashEl = el('position:absolute;inset:0;background:#fff;display:none;opacity:0;transition:opacity .5s');
+    this.lane = new RhythmLane(this.host, { hit: (p, c) => this.onHit(p, c), miss: () => this.onMiss() });
+  }
+  private showCard(text: string) { this.cardEl.textContent = text; this.cardEl.style.display = ''; this.cardTimer = 3.5; }
+  private bubble(kind: IconKind, sec: number) { this.bubbleEl.src = iconURL(kind); this.bubbleEl.style.display = ''; this.bubbleTimer = sec; }
+  private bindInput() {
+    const el = this.renderer.domElement;
+    const kd = (e: KeyboardEvent) => {
+      if (this.cards) return;
+      this.keys.add(e.code);
+      if (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); this.press(); }
+      if (e.code === 'Escape') { if (this.seated) this.standUp(); else this.hooks.exit(); }
+      if (this.seated && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) this.standUp();
+    };
+    const ku = (e: KeyboardEvent) => this.keys.delete(e.code);
+    let drag: { x: number; y: number; moved: number } | null = null;
+    const pd = (e: PointerEvent) => { drag = { x: e.clientX, y: e.clientY, moved: 0 }; el.setPointerCapture(e.pointerId); };
+    const pm = (e: PointerEvent) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
+      if (!this.camOverride) { this.camYaw -= dx * 0.006; this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * 0.004, 0.08, 1.3); }
+    };
+    const pu = (e: PointerEvent) => {
+      if (!drag) return;
+      const click = drag.moved < 6; drag = null;
+      if (!click) return;
+      if (this.phase === 'photo') { this.shutter(); return; }
+      if (this.camOverride) return;
+      const r = el.getBoundingClientRect();
+      const m = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      const ray = new THREE.Raycaster(); ray.setFromCamera(m, this.camera);
+      const y = this.dousha.object.position.y, hit = new THREE.Vector3();
+      if (ray.ray.intersectPlane(new THREE.Plane(V3(0, 1, 0), -y), hit)) {
+        const near = this.nearest();
+        if (near && Math.hypot(near.pos.x - hit.x, near.pos.z - hit.z) < 0.7) { this.press(); return; }
+        this.goal = hit;
+      }
+    };
+    const wheel = (e: WheelEvent) => { this.camDist = THREE.MathUtils.clamp(this.camDist + e.deltaY * 0.003, 2.2, 8); };
+    window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
+    el.addEventListener('pointerdown', pd); el.addEventListener('pointermove', pm); el.addEventListener('pointerup', pu);
+    el.addEventListener('wheel', wheel, { passive: true });
+    const rs = () => this.resize(); window.addEventListener('resize', rs);
+    this.unbind = () => {
+      window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('resize', rs);
+      el.removeEventListener('pointerdown', pd); el.removeEventListener('pointermove', pm); el.removeEventListener('pointerup', pu); el.removeEventListener('wheel', wheel);
+    };
+  }
+  private press() {
+    if (this.phase === 'photo') { this.shutter(); return; }
+    if (this.seated) { this.lane.hit(); return; }
+    if (this.busy > 0 || this.phase === 'sit' || this.phase === 'done') return;
+    const it = this.nearest(); if (it) it.act();
+  }
+  private nearest() {
+    const p = this.dousha.object.position; let best: Inter | null = null, bd = 1e9;
+    for (const it of this.inters) {
+      if (Math.abs(it.pos.y - p.y) > 1.0 || !it.ok()) continue;
+      const d = Math.hypot(it.pos.x - p.x, it.pos.z - p.z);
+      if (d < it.r && d < bd) { bd = d; best = it; }
+    }
+    return best;
+  }
+  private setupPost() {
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(512, 512), 0.4, 0.5, 0.86));
+    this.composer.addPass(new OutputPass());
+  }
+  resize() {
+    const w = this.host.clientWidth || innerWidth, h = this.host.clientHeight || innerHeight;
+    this.renderer.setSize(w, h, false); this.composer?.setSize(w, h);
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+  }
+  start() { this.last = performance.now(); const loop = () => { this.raf = requestAnimationFrame(loop); const now = performance.now(); this.step(Math.min(0.05, (now - this.last) / 1000)); this.last = now; }; loop(); }
+  pause() { cancelAnimationFrame(this.raf); }
+  frame(n = 1) { for (let i = 0; i < n; i++) this.step(1 / 30); }
+  fastForward(sec: number) { this.noRender = true; for (let t = 0; t < sec; t += 1 / 30) this.step(1 / 30); this.noRender = false; }
+
+  private buildIncidents() {
+    // ---- 查看（唯一出现文字的地方）----
+    this.examine('clock', V3(10.6, F, -6.9), 0.7, '熊猫闹钟。指针一直停在七点。');
+    this.examine('scissors', V3(12.45, F, -3.3), 0.55, '橘色柄的小剪刀。剪纸用的。');
+    this.examine('boxes', V3(7.9, F, -3.0), 0.7, '纸箱上按着一个爪印。谁按的？');
+    this.examine('tv', V3(8.3, F, -4.1), 0.6, '电视还没插电。');
+    this.examine('stairs', P.stairs, 0.8, '二楼还在收拾，先别上去。');
+    this.examine('bath', V3(14.4, F, -6.6), 0.7, '浴缸里放着一只小黄鸭。');
+    // 床——没有床，沙发上蹦一下
+    this.inter(V3(9.9, F, -4.2), 0.5, 'bed', () => !this.carry && this.phase === 'play' && this.shitsuSpot !== 0, () => this.bounce());
+    // 冰箱（厨房最里面）：拿橘子
+    this.inter(V3(10.1, F, -6.7), 0.6, 'fridge', () => !this.carry, () => {
+      this.face(V3(10.1, F, -7.4)); this.oneShot('Chest_Open', 0.9, () => this.pickUp('orange', this.makeOrange()));
+    });
+    // 王座（厕所门口的椅子）
+    this.inter(V3(P.chair.x, F, P.chair.z + 0.55), 0.7, 'crown', () => !this.carry && !this.streamDone && !this.seated, () => this.sitThrone());
+    this.thronHint = iconSprite('crown', '#fffaf0', 0.36); this.thronHint.position.set(P.chair.x, F + 1.75, P.chair.z); this.scene.add(this.thronHint);
+    // 前门：进出（门口传送）
+    this.inter(P.doorIn, 0.6, 'hand', () => true, () => this.goThrough(true));
+    this.inter(P.doorOut, 0.8, 'hand', () => true, () => this.goThrough(false));
+    // 餐桌：和小室打牌
+    this.inter(V3(11.6, F, -3.35), 0.7, 'cards', () => !this.carry && !this.seated && !this.cards && (this.phase === 'play' || this.phase === 'after'), () => {
+      if (this.shitsuSpot !== 1) { this.puff(this.shitsu.object.position.clone().add(V3(0, 0.8, 0))); this.placeShitsu(1); }
+      this.face(P.table); this.goal = null; this.keys.clear();
+      this.cards = new CardGame(this.host, won => {
+        this.cards = null; this.bubble(won ? 'heart' : 'note', 2.5);
+        if (this.streamOn && !this.streamDone) this.hype = Math.min(100, this.hype + (won ? 8 : 3));
+      });
+    });
+
+    // ---- 状况 ----
+    const mk = (id: string, icon: IconKind, where: THREE.Vector3, start: () => void, stop: () => void, tick?: (dt: number) => void): Inc => {
+      const sprite = iconSprite(icon, '#ff6b6b', 0.42); sprite.position.copy(where); sprite.visible = false; this.scene.add(sprite);
+      const inc: Inc = { id, icon, level: 0, where, active: false, t: 0, sprite, start, stop, tick };
+      this.incs.push(inc); return inc;
+    };
+    const fixAt = (inc: Inc, pos: THREE.Vector3, need?: Carry) =>
+      this.inter(pos, 0.75, need ? ({ orange: 'orange', roll: 'paper', panda: 'panda', parcel: 'paw' } as const)[need] as IconKind : 'hand',
+        () => inc.active && (need ? this.carry?.kind === need : !this.carry),
+        () => { this.face(inc.where); this.oneShot(need ? 'PickUp_Table' : 'Interact', 0.8, () => { if (need) this.dropCarry(); this.resolve(inc); }); });
+
+    // 锅
+    let potBeep = 0;
+    const potTop = this.pot.position.clone();
+    const pot = mk('pot', 'pot', potTop.clone().add(V3(0, 0.7, 0)), () => {}, () => this.steam.forEach(s => ((s.material as THREE.MeshBasicMaterial).opacity = 0)), () => {
+      const k = Math.min(1, pot.t / 20);
+      this.pot.children[1].position.y = 0.19 + Math.abs(Math.sin(performance.now() / 60)) * 0.02 * (0.5 + k);
+      this.steam.forEach((s, i) => { const ph = (performance.now() / 1000 * 0.8 + i / 6) % 1; s.position.set(potTop.x + Math.sin(i * 2 + ph * 3) * 0.1, potTop.y + 0.25 + ph * 0.8, potTop.z); s.scale.setScalar(0.8 + ph * 1.5 + k); const m = s.material as THREE.MeshBasicMaterial; m.opacity = (1 - ph) * 0.55; m.color.setHex(pot.t > 20 ? 0x555555 : 0xffffff); });
+      potBeep -= 1 / 30; if (potBeep < 0) { potBeep = 0.6; this.near(pot.where, d => synthNoise(0.25, 0.05 * d, 900, 0.6)); }
+    });
+    fixAt(pot, V3(potTop.x, F, potTop.z + 0.75));
+    // 闹钟
+    let ring = 0;
+    const alarm = mk('alarm', 'alarm', this.alarm.position.clone().add(V3(0, 0.6, 0)), () => {}, () => { this.alarm.rotation.z = 0; }, dt => {
+      this.alarm.rotation.z = Math.sin(performance.now() / 30) * 0.15;
+      ring -= dt; if (ring < 0) { ring = 0.28; this.near(alarm.where, d => synthTone(1800, 0.08, 'square', 0.04 * d)); }
+    });
+    fixAt(alarm, V3(this.alarm.position.x - 0.6, F, this.alarm.position.z));
+    // 南窗：风把窗帘吹起来
+    let gust = 0;
+    const win = mk('window', 'window', V3(11.45, F + 2.3, -2.1), () => {}, () => { this.winOpen = 0; }, dt => {
+      this.winOpen = Math.min(1, this.winOpen + dt * 2);
+      gust -= dt; if (gust < 0) { gust = 1.4; this.near(win.where, d => synthNoise(0.9, 0.07 * d, 500, 0.4)); }
+    });
+    fixAt(win, V3(11.45, F, -2.75));
+    // 网线
+    const wifi = mk('wifi', 'wifi', this.router.position.clone().add(V3(0, 0.7, 0)), () => { this.lane.lag = true; }, () => { this.lane.lag = false; (this.routerLed.material as THREE.MeshBasicMaterial).color.setHex(0x5aff8a); }, () => {
+      (this.routerLed.material as THREE.MeshBasicMaterial).color.setHex(Math.floor(performance.now() / 250) % 2 ? 0xff3344 : 0x330000);
+    });
+    fixAt(wifi, V3(8.3, F, -4.85));
+    // 卷纸用完：去洗衣机上拿一卷
+    const paper = mk('paper', 'paper', V3(12.95, F + 1.4, -6.94), () => { this.holderRoll.visible = false; }, () => { this.holderRoll.visible = true; });
+    this.inter(V3(14.6, F, -5.3), 0.65, 'paper', () => !this.carry, () => { this.face(V3(14.95, F, -5.3)); this.oneShot('PickUp_Table', 0.8, () => { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.1, 14), toon(0xffffff)); this.pickUp('roll', r); }); });
+    fixAt(paper, V3(13.25, F, -6.55), 'roll');
+    // 熊猫从电视柜上掉下来
+    const pandaFloor = V3(8.15, F, -3.0);
+    const pnd = mk('panda', 'panda', V3(7.65, F + 1.3, -3.25), () => {
+      const from = this.panda.position.clone();
+      this.tween(0.5, k => { this.panda.position.lerpVectors(from, V3(pandaFloor.x, F + 0.1, pandaFloor.z), k); this.panda.position.y += Math.sin(k * Math.PI) * 0.2; this.panda.rotation.z = k * 1.3; });
+    }, () => { if (this.panda.parent === this.scene) { this.panda.position.copy(this.pandaHome); this.panda.rotation.set(0, Math.PI / 2, 0); } });
+    this.inter(V3(8.6, F, -3.0), 0.6, 'panda', () => pnd.active && !this.carry && this.panda.parent !== this.dousha.object, () => {
+      this.face(pandaFloor); this.oneShot('PickUp_Table', 0.8, () => { this.panda.rotation.set(0, 0, 0); this.pickUp('panda', this.panda); });
+    });
+    fixAt(pnd, V3(8.3, F, -3.3), 'panda');
+    // 门铃：快递放在门外，拿进玄关
+    let bell = 0;
+    const parcel = mk('parcel', 'bang', V3(P.doorOut.x, P.doorOut.y + 1.8, P.doorOut.z), () => { this.scene.attach(this.parcel); this.parcel.visible = true; this.parcel.rotation.set(0, 0.4, 0); this.parcel.position.copy(this.parcelSpot); bell = 0; }, () => { this.parcel.visible = false; }, dt => {
+      bell -= dt; if (bell < 0) { bell = 4; this.near(parcel.where, d => { synthTone(988, 0.35, 'sine', 0.06 * d); synthTone(784, 0.5, 'sine', 0.06 * d, undefined, 0.35); }); }
+    });
+    this.inter(this.parcelSpot.clone().add(V3(0.5, 0, 0)), 0.8, 'paw', () => parcel.active && !this.carry && this.parcel.parent === this.scene && this.parcel.visible, () => {
+      this.face(this.parcelSpot); this.oneShot('PickUp_Table', 0.8, () => { this.pickUp('parcel', this.parcel); });
+    });
+    fixAt(parcel, V3(7.0, F, -6.6), 'parcel');
+    // 小室想吃橘子
+    const want = mk('shitsu', 'orange', V3(0, 0, 0), () => {
+      this.puff(this.shitsu.object.position.clone().add(V3(0, 0.8, 0)));
+      this.placeShitsu([1, 2, 3][Math.floor(rnd() * 3)]);
+      this.bubble('orange', 999);
+    }, () => { this.bubble('heart', 2); this.shitsu.play('Yes', { loop: false, done: () => this.shitsu.play(this.shitsuSpots[this.shitsuSpot].clip) }); });
+    this.inter(V3(0, 0, 0), 1.1, 'orange', () => want.active && this.carry?.kind === 'orange', () => {
+      this.face(this.shitsu.object.position); this.oneShot('Interact', 0.8, () => { this.dropCarry(); this.resolve(want); });
+    });
+    const giveInter = this.inters[this.inters.length - 1];
+    want.tick = () => { want.where.copy(this.shitsu.object.position).add(V3(0, 2.0, 0)); giveInter.pos.copy(this.shitsu.object.position); };
+    const anyGive: Inter = { pos: V3(0, 0, 0), r: 1.1, icon: 'orange', ok: () => !want.active && this.carry?.kind === 'orange', act: () => {
+      this.face(this.shitsu.object.position); this.oneShot('Interact', 0.8, () => { this.dropCarry(); this.bubble('heart', 2); this.hype = Math.min(100, this.hype + 2); });
+    } };
+    this.inters.push(anyGive);
+    this.extraTick.push(() => anyGive.pos.copy(this.shitsu.object.position));
+
+    // ---- 下播以后：沙发合照 ----
+    this.inter(V3(9.95, F, -4.6), 0.7, 'camera', () => this.phase === 'after' && !this.carry, () => this.sitDown());
+    this.sofaHint = iconSprite('camera', '#ffd25a', 0.42); this.sofaHint.position.set(9.4, F + 1.7, -4.15); this.sofaHint.visible = false; this.scene.add(this.sofaHint);
+  }
+
+  /** 前门：淡出 → 换到门的另一边 → 淡入 */
+  private goThrough(out: boolean) {
+    this.busy = 0.9; this.goal = null;
+    const fade = this.flashEl; fade.style.background = '#1b1622'; fade.style.display = ''; fade.style.opacity = '1';
+    synthNoise(0.3, 0.06, 600, 1);
+    this.after(0.35, () => {
+      const p = out ? P.doorOut.clone().add(V3(-0.4, 0, 0)) : P.doorIn.clone().add(V3(0.45, 0, 0));
+      this.dousha.object.position.copy(p); this.dousha.object.rotation.y = out ? -Math.PI / 2 : Math.PI / 2;
+      this.vel.set(0, 0, 0); this.dousha.settle();
+      this.camYaw = out ? Math.PI / 2 : -Math.PI / 2;
+      this.camera.position.copy(p).add(V3(Math.sin(this.camYaw) * 3, 2, Math.cos(this.camYaw) * 3)); this.camLook.copy(p).add(V3(0, 1.2, 0));
+      fade.style.opacity = '0';
+      setTimeout(() => { fade.style.background = '#fff'; fade.style.display = 'none'; }, 500);
+    });
+  }
+
+  // ======================================================== 直播
+  private sitThrone() {
+    this.seated = true; this.goal = null;
+    const d = this.dousha;
+    d.object.position.copy(P.chair); d.object.rotation.y = Math.PI; d.settle();
+    d.play('Sitting_Enter', { loop: false, fade: 0.15, done: () => d.play('Sitting_Idle_Loop') });
+    this.studioPhones.visible = false; this.phonesOnHead.visible = true;
+    this.thronHint.visible = false;
+    // 笔记本摄像头的视角（从马桶上往门口看）
+    this.camOverride = { pos: V3(P.toilet.x, F + 1.2, P.toilet.z + 0.15), look: V3(P.chair.x, F + 1.08, P.chair.z) };
+    this.camera.fov = 66; this.camera.updateProjectionMatrix();
+    this.toiletLight.intensity = 0.6;
+    if (!this.streamOn) {
+      this.streamOn = true; this.liveEl.style.display = 'flex'; this.helpEl.style.opacity = '0';
+      this.showCard('马桶盖当桌子刚好。回声也好，适合开播。');
+      this.after(0.9, () => { if (this.seated) this.lane.show(); });
+    } else this.lane.show();
+  }
+  private standUp() {
+    if (!this.seated) return;
+    this.seated = false; this.lane.hide(); this.camOverride = null;
+    this.dousha.object.position.set(P.chair.x, F, P.chair.z + 0.6); this.dousha.play('Idle_Loop', { fade: 0.2 });
+    this.toiletLight.intensity = 0.25; this.camera.fov = 55; this.camera.updateProjectionMatrix();
+    this.camYaw = 0; this.camPitch = 0.35;
+  }
+  private endStream() {
+    this.streamDone = true;
+    this.standUp();
+    for (const inc of this.incs) if (inc.active) { inc.active = false; inc.sprite.visible = false; inc.stop(); inc.card?.remove(); }
+    this.dropCarry();
+    this.lane.lag = false;
+    this.stars = this.peak >= 4500 ? 3 : this.peak >= 2000 ? 2 : this.peak >= 600 ? 1 : 0;
+    this.phonesOnHead.visible = false; this.studioPhones.visible = true;
+    if (this.stars > 0) { this.crownOnHead.visible = true; this.studioCrown.visible = false; }
+    this.liveEl.style.display = 'none'; this.incCol.innerHTML = '';
+    const res = document.createElement('div');
+    res.style.cssText = 'position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:10px;animation:vpop .5s;pointer-events:none';
+    res.innerHTML = `<div style="width:150px;filter:drop-shadow(0 4px 16px rgba(255,210,90,.7))">${CROWN_SVG}</div>`
+      + `<div style="display:flex;gap:6px">${[0, 1, 2].map(i => `<svg viewBox="0 0 40 40" width="44" height="44"><path d="M20 4l4.7 10 11 1.3-8.1 7.5 2.2 10.9L20 28.3 10.2 33.7l2.2-10.9L4.3 15.3l11-1.3z" fill="${i < this.stars ? '#ffd25a' : 'rgba(255,255,255,.18)'}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>`).join('')}</div>`
+      + `<div style="display:flex;align-items:center;gap:8px;color:#fff;font:800 22px system-ui;text-shadow:0 2px 8px rgba(0,0,0,.5)"><img src="${iconURL('eye')}" style="width:30px"/>${Math.round(this.peak)}</div>`;
+    this.hud.appendChild(res);
+    [523, 659, 784, 1046, 1318].forEach((f, i) => synthTone(f, 0.35, 'triangle', 0.07, undefined, i * 0.1));
+    setTimeout(() => { res.style.transition = 'opacity .6s'; res.style.opacity = '0'; setTimeout(() => res.remove(), 700); }, 3200);
+    // 小室回到沙发上等你，沿路亮起小光点（MV 里门缝的金光）
+    this.after(2.0, () => {
+      this.puff(this.shitsu.object.position.clone().add(V3(0, 0.8, 0)));
+      this.placeShitsu(0);
+      this.bubble('heart', 3);
+      this.phase = 'after'; this.sofaHint.visible = true;
+      for (let i = 0; i < 12; i++) {
+        const t = i / 11, p = V3(P.chair.x + (10.0 - P.chair.x) * t, F + 0.02, P.chair.z + 0.6 + (-4.6 - P.chair.z - 0.6) * t + Math.sin(t * 6) * 0.15);
+        const dot = new THREE.Mesh(new THREE.CircleGeometry(0.06, 12), new THREE.MeshBasicMaterial({ color: 0xffd890, transparent: true, opacity: 0, toneMapped: false }));
+        dot.rotation.x = -Math.PI / 2; dot.position.copy(p); this.scene.add(dot); this.glowDots.push(dot);
+      }
+    });
+  }
+
+  // ======================================================== 结尾合照（沙发）
+  private sitDown() {
+    this.phase = 'sit'; this.goal = null; this.sofaHint.visible = false;
+    const d = this.dousha;
+    d.object.position.copy(P.sofaD); d.object.rotation.y = -Math.PI / 2; d.settle();
+    d.play('Sitting_Enter', { loop: false, fade: 0.2, done: () => d.play('Sitting_Idle_Loop') });
+    this.tween(2.0, () => {}, () => {
+      this.phase = 'photo'; this.finder.style.display = '';
+      this.promptEl.innerHTML = keycap('E') + `<img src="${iconURL('camera')}" style="width:34px"/>`; this.promptEl.style.left = '50%'; this.promptEl.style.top = '82%'; this.promptEl.style.display = 'flex';
+    });
+    this.camOverride = { pos: V3(7.95, F + 1.15, -4.15), look: V3(9.3, F + 0.85, -4.15) };
+    this.helpEl.style.opacity = '0';
+  }
+
+  // ======================================================== 移动 / 碰撞（胶囊 vs 场景 BVH）
+  private seg = new Line3(); private tmpBox = new THREE.Box3(); private triPt = V3(0, 0, 0); private capPt = V3(0, 0, 0);
+  private collideCapsule(pos: THREE.Vector3) {
+    const seg = this.seg;
+    seg.start.set(pos.x, pos.y + R, pos.z); seg.end.set(pos.x, pos.y + HEIGHT - R, pos.z);
+    for (let iter = 0; iter < 3; iter++) {
+      this.tmpBox.makeEmpty(); this.tmpBox.expandByPoint(seg.start); this.tmpBox.expandByPoint(seg.end);
+      this.tmpBox.min.addScalar(-R); this.tmpBox.max.addScalar(R);
+      let hit = false;
+      this.home.bvh.shapecast({
+        intersectsBounds: b => b.intersectsBox(this.tmpBox),
+        intersectsTriangle: tri => {
+          const dist = tri.closestPointToSegment(seg, this.triPt, this.capPt);
+          if (dist < R) {
+            const depth = R - dist, dir = this.capPt.clone().sub(this.triPt).normalize();
+            seg.start.addScaledVector(dir, depth); seg.end.addScaledVector(dir, depth); hit = true;
+          }
+          return false;
+        },
+      });
+      if (!hit) break;
+    }
+    return V3(seg.start.x, seg.start.y - R, seg.start.z);
+  }
+  private movePlayer(dt: number) {
+    const d = this.dousha;
+    if (this.seated || this.phase === 'sit' || this.phase === 'photo' || this.phase === 'done' || this.cards) { this.vel.set(0, 0, 0); return; }
+    let ix = 0, iz = 0;
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) iz -= 1;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) iz += 1;
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) ix -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) ix += 1;
+    const dir = new THREE.Vector3();
+    if (ix || iz) {
+      this.goal = null; this.helpEl.style.opacity = '0';
+      const fwd = V3(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw)), right = V3(-fwd.z, 0, fwd.x);
+      dir.addScaledVector(fwd, -iz).addScaledVector(right, ix).normalize();
+    } else if (this.goal) {
+      dir.set(this.goal.x - d.object.position.x, 0, this.goal.z - d.object.position.z);
+      if (dir.length() < 0.1) { this.goal = null; dir.set(0, 0, 0); } else dir.normalize();
+    }
+    const carrying = !!this.carry;
+    if (this.busy > 0) dir.set(0, 0, 0);
+    const run = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || (this.streamOn && !this.streamDone);
+    const speed = carrying ? 2.0 : run ? 3.2 : 1.45;
+    // 重力 + 水平移动，然后把胶囊从墙、家具里推出来
+    this.vel.y = this.onGround ? -0.5 : Math.max(-20, this.vel.y - 18 * dt);
+    const cur = d.object.position;
+    const want = cur.clone().addScaledVector(dir, speed * dt); want.y += this.vel.y * dt;
+    const got = this.collideCapsule(want);
+    const pushedUp = got.y - want.y;
+    this.onGround = pushedUp > Math.abs(this.vel.y * dt) * 0.25 - 1e-4;
+    if (this.onGround) this.vel.y = 0;
+    // 小台阶：脚前面有不高于 0.3 的台面就直接踩上去
+    if (dir.lengthSq() > 0 && this.onGround) {
+      const ahead = got.clone().addScaledVector(dir, R + 0.06);
+      const top = this.surfaceY(ahead.x, ahead.z, got.y + 0.32);
+      if (top > got.y + 0.03 && top < got.y + 0.31) got.y = top + 0.01;
+    }
+    // 掉出世界就送回家里
+    if (got.y < -5) got.copy(P.spawn);
+    cur.copy(got);
+    if (dir.lengthSq() > 0) {
+      const target = Math.atan2(dir.x, dir.z);
+      let diff = target - d.object.rotation.y; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      d.object.rotation.y += diff * Math.min(1, dt * 12);
+      d.play(carrying ? 'Walk_Carry_Loop' : run ? 'Jog_Fwd_Loop' : 'Walk_Loop', { fade: 0.2, speed: carrying ? 1.5 : 1.05 });
+    } else if (this.busy <= 0) d.play(carrying ? 'Walk_Carry_Loop' : 'Idle_Loop', { fade: 0.25, speed: carrying ? 0 : 1 });
+  }
+
+  // ======================================================== 镜头（弹簧臂，碰到墙就往里收）
+  private updateCamera(dt: number) {
+    const d = this.dousha.object.position;
+    let pos: THREE.Vector3, look: THREE.Vector3;
+    if (this.camOverride) { pos = this.camOverride.pos; look = this.camOverride.look; }
+    else {
+      look = d.clone().add(V3(0, 1.25, 0));
+      const dir = V3(Math.sin(this.camYaw) * Math.cos(this.camPitch), Math.sin(this.camPitch), Math.cos(this.camYaw) * Math.cos(this.camPitch));
+      const ray = new THREE.Ray(look, dir);
+      const hit = this.home.bvh.raycastFirst(ray, THREE.DoubleSide);
+      let dist = this.camDist;
+      if (hit && hit.distance < dist + 0.2) dist = Math.max(0.35, hit.distance - 0.2);
+      pos = look.clone().addScaledVector(dir, dist);
+    }
+    const k = Math.min(1, dt * (this.camOverride ? 3 : 10));
+    this.camera.position.lerp(pos, k);
+    this.camLook.lerp(look, k);
+    this.camera.lookAt(this.camLook);
+    // 太阳跟着角色走，阴影只算附近
+    this.sun.position.copy(d).add(V3(-14, 22, 10)); this.sun.target.position.copy(d);
+  }
+
+  // ======================================================== 主循环
+  step(dt: number) {
+    for (const tw of [...this.tweens]) { tw.t += dt; const k = Math.min(1, tw.t / tw.dur); tw.fn(k); if (k >= 1) { this.tweens.splice(this.tweens.indexOf(tw), 1); tw.end?.(); } }
+    this.busy = Math.max(0, this.busy - dt);
+    this.movePlayer(dt);
+    this.updateStream(dt);
+    for (const f of this.extraTick) f(dt);
+    this.dousha.update(dt); this.shitsu.update(dt);
+    // 窗帘
+    for (const [ci, c] of this.curtains.entries()) {
+      const p = c.geometry.attributes.position as THREE.BufferAttribute, base = c.geometry.userData.base as Float32Array;
+      for (let i = 0; i < p.count; i++) {
+        const y = base[i * 3 + 1], low = (1.05 - y) / 2.1;
+        p.setZ(i, base[i * 3 + 2] - this.winOpen * low * (0.35 + Math.sin(performance.now() / 180 + y * 3 + ci) * 0.2));
+      }
+      p.needsUpdate = true;
+    }
+    for (const [i, dot] of this.glowDots.entries()) (dot.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.35 * Math.sin(performance.now() / 300 - i * 0.6);
+    if (this.sofaHint.visible) this.sofaHint.scale.setScalar(0.42 + Math.sin(performance.now() / 200) * 0.04);
+    if (this.thronHint.visible) this.thronHint.position.y = F + 1.75 + Math.sin(performance.now() / 300) * 0.05;
+    this.updateCamera(dt);
+    const near = this.busy > 0 || this.seated || this.cards || this.phase !== 'play' && this.phase !== 'after' ? null : this.nearest();
+    if (this.phase !== 'photo') {
+      if (near) {
+        const s = near.pos.clone().add(V3(0, 1.75, 0)).project(this.camera);
+        this.promptEl.innerHTML = keycap('E') + `<img src="${iconURL(near.icon)}" style="width:34px;height:34px"/>`;
+        this.promptEl.style.left = `${(s.x + 1) / 2 * 100}%`; this.promptEl.style.top = `${(1 - s.y) / 2 * 100}%`; this.promptEl.style.display = 'flex';
+      } else this.promptEl.style.display = 'none';
+    }
+    if (this.cardTimer > 0) { this.cardTimer -= dt; if (this.cardTimer <= 0) this.cardEl.style.display = 'none'; }
+    if (this.bubbleTimer > 0) {
+      this.bubbleTimer -= dt;
+      const hpos = this.shitsu.object.position.clone().add(V3(0, this.shitsu.current.startsWith('Sitting') ? 1.45 : 1.85, 0)).project(this.camera);
+      const visible = this.bubbleTimer > 0 && hpos.z < 1 && !this.cards;
+      this.bubbleEl.style.display = visible ? '' : 'none';
+      this.bubbleEl.style.left = `${(hpos.x + 1) / 2 * 100}%`; this.bubbleEl.style.top = `${(1 - hpos.y) / 2 * 100}%`;
+    }
+    if (!this.noRender) this.composer.render();
+  }
+  private noRender = false;
+  tp(x: number, y: number, z: number, yaw?: number) { this.dousha.object.position.set(x, y, z); if (yaw !== undefined) this.camYaw = yaw; this.vel.set(0, 0, 0); this.dousha.settle(); for (let i = 0; i < 40; i++) this.updateCamera(0.05); }
+
+  dispose() {
+    cancelAnimationFrame(this.raf); this.unbind();
+    this.lane?.dispose(); this.hud?.remove(); this.cards?.dispose();
+    this.scene.traverse(o => { const m = o as THREE.Mesh; m.geometry?.dispose(); });
+    this.composer?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove();
+  }
+}

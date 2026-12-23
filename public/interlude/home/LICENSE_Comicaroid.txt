@@ -1,0 +1,36 @@
+---- house_1f_interior
+Model Information:
+* title:	House_[1F interior]
+* source:	https://sketchfab.com/3d-models/house-1f-interior-160df5b536274da5805ed969aea8afc2
+* author:	yuuuusukeeee (https://sketchfab.com/yuuuusukeeee)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "House_[1F interior]" (https://sketchfab.com/3d-models/house-1f-interior-160df5b536274da5805ed969aea8afc2) by yuuuusukeeee (https://sketchfab.com/yuuuusukeeee) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+---- house_exterior
+Model Information:
+* title:	House_[exterior]
+* source:	https://sketchfab.com/3d-models/house-exterior-7023194f8bb44f398329005a2848c8ae
+* author:	yuuuusukeeee (https://sketchfab.com/yuuuusukeeee)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "House_[exterior]" (https://sketchfab.com/3d-models/house-exterior-7023194f8bb44f398329005a2848c8ae) by yuuuusukeeee (https://sketchfab.com/yuuuusukeeee) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+---- street_town
+Model Information:
+* title:	Street_[town]
+* source:	https://sketchfab.com/3d-models/street-town-f6ffeb1103814fd08f093c21575776e5
+* author:	Comicaroid (https://sketchfab.com/yuuuusukeeee)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Street_[town]" (https://sketchfab.com/3d-models/street-town-f6ffeb1103814fd08f093c21575776e5) by Comicaroid (https://sketchfab.com/yuuuusukeeee) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

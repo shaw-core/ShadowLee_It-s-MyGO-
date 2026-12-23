@@ -1,0 +1,85 @@
+// ============================================================
+// 间章场景：一户建 + 街道
+// 模型来自 Comicaroid（Sketchfab @yuuuusukeeee），CC BY 4.0：
+//   House_[1F interior] / House_[exterior] / Street_[town]
+// 原模型是给漫画画背景用的灰模，这里按材质名统一换成卡通材质（和角色同一套三段色阶），
+// 再把所有网格合成一张碰撞网格（three-mesh-bvh），给角色走路、镜头防穿墙用。
+// 房子在 Blender 里已经放进街道上的一块空地（tools 见 docs/INTERLUDE_DESIGN.md）。
+// ============================================================
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { MeshBVH } from 'three-mesh-bvh';
+import { gradient, woodFloor, canvasTex } from './props';
+
+const BASE = import.meta.env.BASE_URL + 'interlude/home/';
+/** 一楼地板的高度（世界坐标 y） */
+export const FLOOR = 1.12;
+
+// 材质名 → 颜色（暖一点的日系动画背景色）
+const PALETTE: Record<string, number> = {
+  'color-white': 0xf4efe6, 'plastic-white': 0xfafafa, 'color-lightGrey': 0xe6e0d6, 'color-Grey': 0xbdb5aa,
+  'color-darkGrey': 0x5c5866, 'color-black': 0x3a3640, 'color-brown': 0x8f5f3e, 'color-brown2': 0xa8744c, 'color-green': 0x7fae5e,
+  'metal-Grey': 0xb8bdc4, 'metal-DarkGrey': 0x6a6e76, 'metal': 0xc4c8ce, 'metal-mirror': 0xdce8f2, 'mirror': 0xdce8f2,
+  'material': 0xe2d4bc, 'color-grey': 0xbdb5aa,
+  // 街道
+  'C-Grey': 0xc2bcb4, 'C-beige': 0xeadcc0, 'C-darkGrey': 0x6e6a74, 'C-lightGrey': 0xdcd6cc, 'M-Grey': 0xa0a6ae, 'M-darkGrey': 0x5e626a,
+  'Site_Mat': 0x55545c, 'color_brown': 0x8f5f3e, 'color_middle-grey': 0x8e8a86, 'color_yellow': 0xeec466, 'galvanize_gate': 0xa4aab0,
+  'HMI-_3P14': 0x7a7680, 'Emissive': 0xfff1c8,
+};
+const GLASS = /glass|window|Window/;
+
+export interface HomeScene { root: THREE.Group; bvh: MeshBVH; collider: THREE.Mesh; }
+
+export async function loadHome(): Promise<HomeScene> {
+  const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+  const [house, town] = await Promise.all([loader.loadAsync(BASE + 'house.glb'), loader.loadAsync(BASE + 'town.glb')]);
+  const root = new THREE.Group();
+  root.add(town.scene, house.scene);
+  root.updateMatrixWorld(true);
+  const mats = new Map<string, THREE.Material>();
+  const glass = new THREE.MeshBasicMaterial({ color: 0xcfe6f2, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
+  const floorTex = woodFloor([1, 1]); floorTex.repeat.set(0.45, 0.45);
+  const asphalt = canvasTex(256, 256, c => {
+    c.fillStyle = '#55545c'; c.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1800; i++) { c.fillStyle = `rgba(${Math.random() < 0.5 ? 255 : 0},${Math.random() < 0.5 ? 255 : 0},255,0.05)`; c.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); }
+  }, [1, 1]);
+  const toonFor = (name: string) => {
+    if (mats.has(name)) return mats.get(name)!;
+    let m: THREE.Material;
+    if (GLASS.test(name)) m = glass;
+    else if (name === 'floor-wood') m = new THREE.MeshToonMaterial({ map: floorTex, gradientMap: gradient(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    else if (name === 'Site_Mat') m = new THREE.MeshToonMaterial({ map: asphalt, gradientMap: gradient() });
+    else if (name === 'Emissive') m = new THREE.MeshBasicMaterial({ color: PALETTE.Emissive });
+    else m = new THREE.MeshToonMaterial({ color: PALETTE[name] ?? 0xcfc8be, gradientMap: gradient() });
+    mats.set(name, m); return m;
+  };
+  const geos: THREE.BufferGeometry[] = [];
+  root.traverse(o => {
+    const mesh = o as THREE.Mesh; if (!mesh.isMesh) return;
+    const src = mesh.material as THREE.Material;
+    const name = (src.name || 'none').replace(/\.\d+$/, '');
+    // 木地板和柏油路没有 UV：按世界坐标的 xz 生成
+    // 位置是量化存储的（KHR_mesh_quantization），先读成浮点世界坐标
+    const p = mesh.geometry.attributes.position, wp = new Float32Array(p.count * 3), v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld); wp[i * 3] = v.x; wp[i * 3 + 1] = v.y; wp[i * 3 + 2] = v.z; }
+    if (name === 'floor-wood' || name === 'Site_Mat') {
+      const uv = new Float32Array(p.count * 2);
+      for (let i = 0; i < p.count; i++) { uv[i * 2] = wp[i * 3]; uv[i * 2 + 1] = wp[i * 3 + 2]; }
+      mesh.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    }
+    mesh.material = toonFor(name);
+    const isGlass = GLASS.test(name);
+    mesh.castShadow = !isGlass; mesh.receiveShadow = true;
+    // 碰撞：玻璃也算墙（走不出窗户）
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(wp, 3));
+    if (mesh.geometry.index) g.setIndex(mesh.geometry.index.clone());
+    geos.push(g.index ? g.toNonIndexed() : g);
+  });
+  const merged = BufferGeometryUtils.mergeGeometries(geos, false)!;
+  const bvh = new MeshBVH(merged);
+  merged.boundsTree = bvh as any;
+  const collider = new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ visible: false }));
+  return { root, bvh, collider };
+}
