@@ -1,0 +1,4 @@
+[["waitfn","() => window.__villa && window.__villa.ready !== false",90000],["wait",3000],
+["js","(()=>{const v=window.__villa; v.tp(10.4,1.12,-3.3,0); return 1})()"],["wait",1500],
+["js","(()=>{const v=window.__villa; const p=v.dousha.object.position; const P=(x,y,z)=>v.camera.position.clone().set(x,y,z); v.camOverride={pos:P(p.x+0.12,p.y+1.38,p.z-0.95), look:P(p.x,p.y+1.36,p.z)}; v.camera.fov=35; v.camera.updateProjectionMatrix(); return [p.x,p.y,p.z]})()"],["wait",2500],["shot","face_closeup"]
+]
