@@ -21,7 +21,8 @@ import { pandaDoll } from './doushaAcc';
 import { toon, box, rnd, ease, skyTex, makeBox, makeClock, makeTangerines, makeScissors, makeCrown, makeHeadphones, makeLedStrip, canvasTex } from './props';
 import { iconSprite, iconURL, keycap, IconKind } from './icons';
 import { RhythmLane, ensureStyles, CROWN_SVG } from './stream';
-import { CardGame } from './cards';
+import { CardGame, COLOR as CARD_COLOR, EMOTE as CARD_EMOTE, ICON as CARD_ICON, COUNTS as CARD_COUNTS } from './cards';
+import { CardTable } from './cardTable';
 import { StreamRun, openStudio, RunResult, ReactKind } from './danmaku';
 import { makeMangaPass } from './mangaPass';
 import { DoushaShip } from './cockpit';
@@ -92,7 +93,7 @@ export class Villa {
   private sofaHint!: THREE.Sprite; private thronHint!: THREE.Sprite;
   private examined = new Set<string>();
   private extraTick: ((dt: number) => void)[] = [];
-  private cards: CardGame | null = null;
+  private cards: CardGame | null = null; private cardTable: CardTable | null = null;
   private run: StreamRun | null = null; private studioOpen = false; private meta: Meta = loadMeta();
   private lapPanda!: THREE.Group;
 
@@ -566,10 +567,7 @@ export class Villa {
     this.inter(V3(11.6, F, -3.35), 0.7, 'cards', () => !this.carry && !this.seated && !this.cards && (this.phase === 'play' || this.phase === 'after'), () => {
       if (this.shitsuSpot !== 1) { this.puff(this.shitsu.object.position.clone().add(V3(0, 0.8, 0))); this.placeShitsu(1); }
       this.face(P.table); this.goal = null; this.keys.clear();
-      this.cards = new CardGame(this.host, won => {
-        this.cards = null; this.bubble(won ? 'heart' : 'note', 2.5);
-        if (this.streamOn && !this.streamDone) this.hype = Math.min(100, this.hype + (won ? 8 : 3));
-      });
+      this.startCards();
     });
 
     // ---- 状况 ----
@@ -739,6 +737,44 @@ export class Villa {
       this.toiletLight.color.setHSL((hue + 0.1) % 1, 0.5, 0.75); this.toiletLight.intensity = 0.5 + heat * 0.6;
     }
   }
+  /** 和小室打牌：坐到餐桌南边，第一人称看桌面（抬头看小室） */
+  private startCards() {
+    const ray = new THREE.Ray(V3(11.6, F + 1.6, -4.05), V3(0, -1, 0));
+    const hit = this.home.bvh.raycastFirst(ray, THREE.DoubleSide);
+    const top = hit ? F + 1.6 - hit.distance : F + 0.72;
+    const vrm = (this.shitsu as any).char?.vrm;
+    const headNode: THREE.Object3D | undefined = vrm?.humanoid?.getRawBoneNode('head') ?? undefined;
+    this.shitsu.object.updateMatrixWorld(true);
+    const oppHead = headNode ? headNode.getWorldPosition(new THREE.Vector3()).add(V3(0, 0.05, 0)) : this.shitsu.object.position.clone().add(V3(0, 1.2, 0));
+    this.dousha.object.visible = false; this.bowl.visible = false; this.helpEl.style.opacity = '0';
+    // 关灯，只留桌上的蜡烛
+    const lights: [THREE.Light, number][] = [];
+    this.scene.traverse(o => { const l = o as THREE.Light; if (l.isLight) { lights.push([l, l.intensity]); l.intensity *= 0.18; } });
+    const hidden: THREE.Object3D[] = []; this.scene.traverse(o => { if ((o as THREE.Sprite).isSprite && o.visible) { o.visible = false; hidden.push(o); } });
+    const exp0 = this.renderer.toneMappingExposure;
+    let game!: CardGame;
+    const table = new CardTable({ scene: this.scene, dom: this.renderer.domElement, center: V3(11.6, top + 0.001, -4.05), oppHead,
+      colors: CARD_COLOR, emote: CARD_EMOTE, icons: CARD_ICON, counts: CARD_COUNTS, tip: v => game?.showTipPublic(v) });
+    this.cardTable = table;
+    const em = vrm?.expressionManager;
+    const mood = (who: 0 | 1, m: 'idle' | 'happy' | 'sad' | 'think') => {
+      if (who !== 1 || !em) return;
+      for (const e of ['happy', 'sad', 'relaxed', 'surprised', 'angry']) em.setValue(e, 0);
+      if (m === 'happy') { em.setValue('happy', 1); this.shitsu.play('Sitting_Talking_Loop', { fade: 0.3 }); }
+      else { this.shitsu.play('Sitting_Idle_Loop', { fade: 0.3 }); if (m === 'sad') em.setValue('sad', 0.9); if (m === 'think') em.setValue('relaxed', 0.6); }
+    };
+    game = new CardGame(this.host, won => {
+      this.cards = null; this.cardTable = null; mood(1, 'idle');
+      this.dousha.object.visible = true; this.bowl.visible = true; this.renderer.toneMappingExposure = exp0; this.helpEl.style.opacity = '';
+      for (const [l, i] of lights) l.intensity = i;
+      for (const o of hidden) o.visible = true;
+      this.camera.fov = 55; this.camera.updateProjectionMatrix();
+      this.bubble(won ? 'heart' : 'note', 2.5);
+    }, table, mood);
+    const w = () => this.host.clientWidth || innerWidth, h = () => this.host.clientHeight || innerHeight;
+    game.bubbleAt = who => table.screenOf(who, this.camera, w(), h());
+    this.cards = game;
+  }
   /** 开播：厕所一闪，变成豆沙船 */
   private enterShip() {
     if (!this.ship) { this.ship = new DoushaShip(); }
@@ -907,6 +943,7 @@ export class Villa {
   private updateCamera(dt: number) {
     const d = this.dousha.object.position;
     let pos: THREE.Vector3, look: THREE.Vector3;
+    if (this.cardTable) { this.cardTable.applyCamera(this.camera, dt); this.sun.position.copy(d).add(V3(-14, 22, 10)); this.sun.target.position.copy(d); return; }
     if (this.camOverride) { pos = this.camOverride.pos; look = this.camOverride.look; }
     else {
       look = d.clone().add(V3(0, 1.25, 0));
@@ -964,6 +1001,7 @@ export class Villa {
     }
     this.streamTick(dt); this.manga.uniforms.time.value += dt;
     if (this.run && this.ship) this.ship.update(dt, this.run);
+    this.cardTable?.update(dt);
     if (!this.noRender) this.composer.render();
   }
   private noRender = false;

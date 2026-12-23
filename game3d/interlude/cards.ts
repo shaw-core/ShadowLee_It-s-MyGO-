@@ -16,11 +16,12 @@
 import { emoteUrl } from '../../core/fanAssets';
 import { synthTone, synthNoise } from '../../core/audio';
 import { ensureStyles } from './stream';
+import type { CardTable } from './cardTable';
 
 type V = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
-const COUNTS: Record<V, number> = { 1: 5, 2: 2, 3: 2, 4: 2, 5: 2, 6: 1, 7: 1, 8: 1 };
-const EMOTE: Record<V, string> = { 1: 'e094', 2: 'e030', 3: 'e033', 4: 'e075', 5: 'e014', 6: 'e120', 7: 'e079', 8: 'e087' };
-const COLOR: Record<V, string> = { 1: '#8fb8e8', 2: '#9fd6c0', 3: '#f2a07a', 4: '#b7a6e8', 5: '#f7c96b', 6: '#f29bb5', 7: '#e8d9b0', 8: '#ff8fa8' };
+export const COUNTS: Record<V, number> = { 1: 5, 2: 2, 3: 2, 4: 2, 5: 2, 6: 1, 7: 1, 8: 1 };
+export const EMOTE: Record<V, string> = { 1: 'e094', 2: 'e030', 3: 'e033', 4: 'e075', 5: 'e014', 6: 'e120', 7: 'e079', 8: 'e087' };
+export const COLOR: Record<V, string> = { 1: '#8fb8e8', 2: '#9fd6c0', 3: '#f2a07a', 4: '#b7a6e8', 5: '#f7c96b', 6: '#f29bb5', 7: '#e8d9b0', 8: '#ff8fa8' };
 export const CARD_TEXT: Record<V, string> = {
   1: '猜对方手里是几（不能猜 1），猜中她就出局。',
   2: '偷看对方的手牌。',
@@ -32,7 +33,7 @@ export const CARD_TEXT: Record<V, string> = {
   8: '打出或被弃掉就出局。',
 };
 const INK = '#4a3b33';
-const ICON: Record<V, string> = {
+export const ICON: Record<V, string> = {
   1: `<svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6" fill="none" stroke="${INK}" stroke-width="2.6"/><path d="M14.5 14.5L20 20" stroke="${INK}" stroke-width="3" stroke-linecap="round"/><path d="M8.3 8.2a1.9 1.9 0 1 1 2.4 1.9v1" fill="none" stroke="${INK}" stroke-width="1.7" stroke-linecap="round"/></svg>`,
   2: `<svg viewBox="0 0 24 24"><path d="M2 12s4-6.5 10-6.5S22 12 22 12s-4 6.5-10 6.5S2 12 2 12z" fill="none" stroke="${INK}" stroke-width="2.4"/><circle cx="12" cy="12" r="3.2" fill="${INK}"/></svg>`,
   3: `<svg viewBox="0 0 24 24"><path d="M12 4v16M5 8h14" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/><path d="M5 8l-3 6h6zM19 8l-3 6h6z" fill="${INK}"/></svg>`,
@@ -94,7 +95,7 @@ export class CardGame {
   private tip!: HTMLDivElement;
   static readonly GOAL = 3;
 
-  constructor(host: HTMLElement, private onEnd: (won: boolean) => void) {
+  constructor(host: HTMLElement, private onEnd: (won: boolean) => void, private table: CardTable | null = null, private moodHook?: (who: 0 | 1, m: 'idle' | 'happy' | 'sad' | 'think') => void) {
     ensureStyles();
     if (!document.getElementById('cstyle')) {
       const st = document.createElement('style'); st.id = 'cstyle';
@@ -123,6 +124,15 @@ export class CardGame {
     const ex = div(this.root, 'position:absolute;right:16px;top:12px;width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.35);display:grid;place-items:center;cursor:pointer;z-index:9',
       '<svg viewBox="0 0 20 20" width="16" height="16"><path d="M4 4l12 12M16 4L4 16" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>');
     ex.addEventListener('click', () => this.finish(false));
+    if (table) {
+      // 3D 桌面：不铺绿桌布，界面只留离开、选择框和提示
+      this.root.style.background = 'radial-gradient(ellipse at center,transparent 45%,rgba(10,5,0,.55) 100%)'; this.root.style.pointerEvents = 'none';
+      (this.root.children[0] as HTMLElement).style.display = 'none';
+      for (const k of ['oppFace', 'oppTok', 'oppHand', 'oppDisc', 'deck', 'faceUp', 'meFace', 'meTok', 'meHand', 'meDisc']) this.ui[k].style.display = 'none';
+      this.ui.picker.style.pointerEvents = 'auto'; ex.style.pointerEvents = 'auto';
+      this.tip.style.bottom = '8%';
+      table.onHand = i => this.clickCard(i, null);
+    }
     this.face(0, 'idle'); this.face(1, 'idle');
     this.newRound(0);
   }
@@ -130,11 +140,19 @@ export class CardGame {
 
   // ---------------- 画面 ----------------
   private face(who: 0 | 1, mood: 'idle' | 'happy' | 'sad' | 'think') {
+    this.moodHook?.(who, mood);
     if (who === 0) this.ui.meFace.innerHTML = `<img src="${emoteUrl(DOUSHA_FACE[mood], true)}" style="width:100%;height:100%;object-fit:cover"/>`;
     else this.ui.oppFace.innerHTML = SHITSU(mood);
   }
+  showTipPublic(v: number | null) { if (v) this.showTip(v as V); else this.tip.style.display = 'none'; }
   private render() {
     const me = this.p[0], op = this.p[1];
+    if (this.table) {
+      this.table.sync({ meHand: me.hand, opHand: op.hand, opKnown: this.iKnow !== null && op.hand.length === 1 && op.hand[0] === this.iKnow, meDisc: me.discards, opDisc: op.discards,
+        deck: this.deck.length, faceUp: this.faceUp, meTok: me.tokens, opTok: op.tokens, goal: CardGame.GOAL, meProt: me.prot, opProt: op.prot, meOut: me.out, opOut: op.out,
+        canPlay: this.turn === 0 && !this.busy && me.hand.length === 2 && !this.ended });
+      return;
+    }
     // 我的手牌
     this.ui.meHand.innerHTML = '';
     me.hand.forEach((v, i) => {
@@ -171,15 +189,18 @@ export class CardGame {
   private showTip(v: V) { this.tip.textContent = CARD_TEXT[v]; this.tip.style.display = ''; }
   /** 打出的牌在桌子中间放大停一下 */
   private async showPlay(who: 0 | 1, v: V) {
+    if (this.table) { synthTone(who === 0 ? 660 : 520, 0.12, 'triangle', 0.06); synthNoise(0.08, 0.05, 2500, 1); await this.table.showPlay(who); return; }
     const el = div(this.ui.stage, `position:absolute;left:0;top:${who === 0 ? 30 : -30}px;transform:translate(-50%,-50%);animation:cbig 1.3s forwards;z-index:3`, cardFace(v, 140));
     synthTone(who === 0 ? 660 : 520, 0.12, 'triangle', 0.06); synthNoise(0.08, 0.05, 2500, 1);
     await wait(1300); el.remove();
   }
   /** 在某人头像旁边冒一个小图标 */
+  bubbleAt: ((who: 0 | 1) => { x: number; y: number }) | null = null;
   private async bubble(who: 0 | 1, html: string, ms = 1100) {
     const host = who === 0 ? this.ui.meFace : this.ui.oppFace;
     const r = host.getBoundingClientRect(), rr = this.root.getBoundingClientRect();
-    const b = div(this.root, `position:absolute;left:${r.right - rr.left + 6}px;top:${r.top - rr.top - 10}px;background:#fffaf0;border-radius:14px;padding:6px 10px;box-shadow:0 4px 12px rgba(0,0,0,.35);animation:cpop .3s;z-index:8;display:flex;align-items:center;gap:6px`, html);
+    const at = this.bubbleAt?.(who) ?? { x: r.right - rr.left + 6, y: r.top - rr.top - 10 };
+    const b = div(this.root, `position:absolute;left:${at.x}px;top:${at.y}px;background:#fffaf0;border-radius:14px;padding:6px 10px;box-shadow:0 4px 12px rgba(0,0,0,.35);animation:cpop .3s;z-index:8;display:flex;align-items:center;gap:6px`, html);
     await wait(ms); b.remove();
   }
   private numBadge(v: number) { return `<span style="display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:${COLOR[v as V]};color:#fff;font:900 18px system-ui">${v}</span>`; }
@@ -206,10 +227,10 @@ export class CardGame {
   }
   private mustCountess(hand: V[]) { return hand.includes(7) && (hand.includes(5) || hand.includes(6)); }
 
-  private async clickCard(i: number, el: HTMLElement) {
+  private async clickCard(i: number, el: HTMLElement | null) {
     if (this.turn !== 0 || this.busy || this.p[0].hand.length !== 2 || this.ended) return;
     const hand = this.p[0].hand, v = hand[i];
-    if (this.mustCountess(hand) && v !== 7) { el.style.animation = 'cshake .4s'; synthTone(200, 0.15, 'square', 0.05); setTimeout(() => { el.style.animation = ''; }, 450); return; }
+    if (this.mustCountess(hand) && v !== 7) { if (!el) { this.table?.shake(i); synthTone(200, 0.15, 'square', 0.05); return; } el.style.animation = 'cshake .4s'; synthTone(200, 0.15, 'square', 0.05); setTimeout(() => { el.style.animation = ''; }, 450); return; }
     this.busy = true; this.tip.style.display = 'none';
     hand.splice(i, 1);
     await this.play(0, v);
@@ -239,7 +260,7 @@ export class CardGame {
       case 1: {
         if (blocked) { await this.bubble(o, ICON_SHIELD); break; }
         const guess: V = k === 0
-          ? await this.choose(([2, 3, 4, 5, 6, 7, 8] as V[]).map(g => ({ html: cardFace(g, 64), value: g })))
+          ? (this.table ? await this.table.chooseCard([2, 3, 4, 5, 6, 7, 8]) as V : await this.choose(([2, 3, 4, 5, 6, 7, 8] as V[]).map(g => ({ html: cardFace(g, 64), value: g }))))
           : this.aiGuess();
         await this.bubble(k, this.numBadge(guess) + '<span style="font:900 18px system-ui;color:#4a3b33">?</span>');
         const hit = op.hand[0] === guess;
@@ -309,6 +330,7 @@ export class CardGame {
   }
   /** 两人亮牌 */
   private async reveal(mine: V, theirs: V) {
+    if (this.table) { synthNoise(0.1, 0.05, 3000, 1); await this.table.reveal(); return; }
     const a = div(this.ui.stage, 'position:absolute;left:-150px;top:60px;transform:translate(-50%,-50%);animation:cflip .35s', cardFace(mine, 110));
     const b = div(this.ui.stage, 'position:absolute;left:150px;top:-60px;transform:translate(-50%,-50%);animation:cflip .35s', cardFace(theirs, 110));
     synthNoise(0.1, 0.05, 3000, 1);
@@ -318,6 +340,7 @@ export class CardGame {
     this.p[win].tokens++;
     this.face(win, 'happy'); this.face((1 - win) as 0 | 1, 'sad');
     this.render();
+    if (this.table) this.render();
     const tokEl = win === 0 ? this.ui.meTok : this.ui.oppTok;
     const last = tokEl.children[this.p[win].tokens - 1] as HTMLElement | undefined; if (last) last.style.animation = 'cpop .5s';
     (win === 0 ? [523, 659, 784, 1046] : [392, 349, 330]).forEach((f, i) => synthTone(f, 0.25, 'triangle', 0.07, undefined, i * 0.1));
@@ -326,6 +349,7 @@ export class CardGame {
     // 下一局：点一下继续
     const go = div(this.root, 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:84px;height:84px;border-radius:50%;background:#fffaf0;display:grid;place-items:center;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.4);animation:cpop .3s;z-index:7',
       '<svg viewBox="0 0 24 24" width="40"><path d="M8 5l11 7-11 7z" fill="#4a3b33"/></svg>');
+    go.style.pointerEvents = 'auto';
     await new Promise<void>(r => go.addEventListener('click', () => r()));
     go.remove();
     this.newRound((1 - win) as 0 | 1);
@@ -333,12 +357,12 @@ export class CardGame {
   private finish(won: boolean) {
     if (this.ended) return;
     this.ended = true;
-    const res = div(this.root, 'position:absolute;inset:0;display:grid;place-items:center;background:rgba(20,14,30,.55);z-index:20;animation:vfade .4s');
+    const res = div(this.root, 'position:absolute;inset:0;display:grid;place-items:center;background:rgba(20,14,30,.55);z-index:20;animation:vfade .4s;pointer-events:auto');
     const box = div(res, 'display:flex;align-items:center;gap:24px;animation:cpop .5s');
     div(box, 'width:120px;height:120px;border-radius:50%;overflow:hidden;background:#fffaf0;box-shadow:0 0 0 5px #fff', `<img src="${emoteUrl(won ? 'e113' : 'e069', true)}" style="width:100%;height:100%;object-fit:cover"/>`);
     div(box, 'display:flex;gap:4px', Array.from({ length: CardGame.GOAL }, (_, i) => HEART(i < this.p[0].tokens)).join(''));
     div(box, 'width:120px;height:120px;border-radius:50%;overflow:hidden;background:#fffaf0;box-shadow:0 0 0 5px #fff', SHITSU(won ? 'sad' : 'happy'));
-    setTimeout(() => { this.root.remove(); this.onEnd(won); }, 2600);
+    setTimeout(() => { this.root.remove(); this.table?.dispose(); this.onEnd(won); }, 2600);
   }
 
   // ---------------- 小室怎么打 ----------------
@@ -391,7 +415,7 @@ export class CardGame {
     await this.play(1, v);
   }
 
-  dispose() { this.ended = true; this.root.remove(); }
+  dispose() { this.ended = true; this.root.remove(); this.table?.dispose(); }
 }
 const ICON_SHIELD = `<span style="width:26px;height:26px;display:inline-block">${ICON[4]}</span>`;
 void css;
