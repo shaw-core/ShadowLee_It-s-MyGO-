@@ -28,7 +28,10 @@ const wait = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 interface Card { g: THREE.Group; v: V; face: boolean; tp: THREE.Vector3; tq: THREE.Quaternion; ts: number; seen: boolean; }
 
 export class CardTable {
-  private root = new THREE.Group();
+  readonly root = new THREE.Group();
+  plush!: THREE.Group;
+  /** 别的牌桌游戏（熊猫铭刻）接管点击和每帧更新 */
+  ext: { click(ray: THREE.Raycaster, button: number): void; update(dt: number, ray: THREE.Raycaster | null): void } | null = null;
   private cards = new Map<string, Card>();
   private faceTex = new Map<V, THREE.Texture>(); private backTex!: THREE.Texture; private edgeMat = new THREE.MeshBasicMaterial({ color: 0xe8e2d6 });
   private geo = new THREE.BoxGeometry(CW, 0.0016, CH);
@@ -59,7 +62,7 @@ export class CardTable {
     const st = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? 0.0042 : 0.0095; i ? st.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : st.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); }
     const star = new THREE.Mesh(new THREE.ShapeGeometry(st), new THREE.MeshBasicMaterial({ color: 0x4a8bff, side: THREE.DoubleSide }));
     star.position.set(0.023, 0.06, 0.045); star.rotation.y = 0.45; kimo.add(star);
-    kimo.position.set(0.3, 0.062, -0.34); kimo.rotation.y = -0.35; this.root.add(kimo);
+    kimo.position.set(0.3, 0.062, -0.34); kimo.rotation.y = -0.35; this.root.add(kimo); this.plush = kimo;
     // 规则参考卡：放在豆沙左手边，点一下翻开规则
     this.ruleCard = new THREE.Mesh(new THREE.PlaneGeometry(CW * 1.1, CH * 1.1), new THREE.MeshBasicMaterial({ color: 0xd6d6d6, map: (() => {
       const c = document.createElement('canvas'); c.width = 256; c.height = 372; const x = c.getContext('2d')!;
@@ -83,7 +86,7 @@ export class CardTable {
     }
     // 输入
     const mm = (e: PointerEvent) => { const r = h.dom.getBoundingClientRect(); this.mouse.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); this.lookM.copy(this.mouse); this.mouseY01 = (e.clientY - r.top) / r.height; };
-    const md = (e: PointerEvent) => { if (e.button !== 0) return; this.click(); };
+    const md = (e: PointerEvent) => { if (this.ext) { if (this.cam) { this.ray.setFromCamera(this.mouse, this.cam); this.ext.click(this.ray, e.button); } return; } if (e.button !== 0) return; this.click(); };
     const kd = (e: KeyboardEvent) => { if (e.code === 'KeyW' || e.code === 'ArrowUp') this.keysUp = true; if (e.code === 'KeyS' || e.code === 'ArrowDown') this.keysUp = false; };
     window.addEventListener('pointermove', mm); window.addEventListener('pointerdown', md); window.addEventListener('keydown', kd);
     this.unbind = () => { window.removeEventListener('pointermove', mm); window.removeEventListener('pointerdown', md); window.removeEventListener('keydown', kd); };
@@ -256,6 +259,7 @@ export class CardTable {
     this.t += dt;
     this.candle.intensity = 1.5 + Math.sin(this.t * 13) * 0.15 + Math.sin(this.t * 7.3) * 0.2 + (Math.random() - 0.5) * 0.15;
     this.flame.scale.set(1 + Math.sin(this.t * 17) * 0.1, 2 + Math.sin(this.t * 11) * 0.3, 1);
+    if (this.ext) { if (this.cam) this.ray.setFromCamera(this.mouse, this.cam); this.ext.update(dt, this.cam ? this.ray : null); return; }
     if (this.cam) {
       const k = this.hit();
       const hk = k && (k.startsWith('m') || k.startsWith('pick') || this.cards.get(k)!.face) ? k : null;
@@ -281,6 +285,8 @@ export class CardTable {
     if (p.z > 1 || p.y < -1.2 || p.y > 1.2) return { x: w * 0.72, y: h * 0.12 };
     return { x: (p.x + 1) / 2 * w, y: (1 - p.y) / 2 * h };
   }
+  /** 情书对决专用的桌面道具（筹码、护盾圈、规则卡）显示 / 隐藏 */
+  letterProps(on: boolean) { for (const t of this.tokens) for (const m of t) m.visible = on; this.ruleCard.visible = on; if (!on) for (const s of this.shields) s.visible = false; }
   /** 一局打完：桌上的牌全收走 */
   reset() { for (const c of this.cards.values()) this.root.remove(c.g); this.cards.clear(); this.snap = null; this.picking = null; this.hold = null; this.revealing = false; this.h.tip(null); for (const s of this.shields) s.visible = false; for (const t of this.tokens) for (const m of t) (m.material as THREE.MeshLambertMaterial).color.set(0x5a4a44); }
   dispose() { this.unbind(); this.h.scene.remove(this.root); this.h.tip(null); this.h.dom.style.cursor = ''; }

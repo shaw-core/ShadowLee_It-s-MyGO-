@@ -24,6 +24,7 @@ import { RhythmLane, ensureStyles, CROWN_SVG } from './stream';
 import { CardGame, COLOR as CARD_COLOR, EMOTE as CARD_EMOTE, ICON as CARD_ICON, COUNTS as CARD_COUNTS } from './cards';
 import { CardTable } from './cardTable';
 import { openCardMenu, addRecord } from './cardMenu';
+import { CarveGame } from './carve';
 import { StreamRun, openTitle, RunResult, ReactKind } from './danmaku';
 import { makeMangaPass } from './mangaPass';
 import { DoushaShip } from './cockpit';
@@ -816,8 +817,10 @@ export class Villa {
       openCardMenu(this.host, {
         pick: id => {
           this.cardMenuOpen = false;
+          const done = (won: boolean, me: number, her: number) => { wonAny = wonAny || won; addRecord({ game: id, won, me, her, date: Date.now() }); this.cards = null; menu(); };
+          if (id === 'carve') { this.cards = new CarveGame(this.host, table, done, mood) as any; return; }
           if (id !== 'letter') { menu(); return; }
-          game = new CardGame(this.host, (won, me, her) => { wonAny = wonAny || won; addRecord({ game: id, won, me, her, date: Date.now() }); menu(); }, table, mood);
+          game = new CardGame(this.host, done, table, mood);
           game.bubbleAt = who => table.screenOf(who, this.camera, w(), h());
           this.cards = game;
         },

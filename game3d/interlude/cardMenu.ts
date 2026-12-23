@@ -9,7 +9,7 @@ import { iconURL } from './icons';
 export interface TableGame { id: string; name: string; sub: string; ready: boolean; }
 export const TABLE_GAMES: TableGame[] = [
   { id: 'letter', name: '情书对决', sub: '16 张牌的推理小游戏，先拿 3 颗心的人赢', ready: true },
-  { id: 'carve', name: '熊猫铭刻', sub: '摆卡牌、献祭、把天平压到对面（制作中）', ready: false },
+  { id: 'carve', name: '熊猫铭刻', sub: '摆卡牌、献祭熊猫崽、把天平压到小室那边', ready: true },
 ];
 export interface MatchRec { game: string; won: boolean; me: number; her: number; date: number; }
 export interface CardRecords { matches: MatchRec[]; }
