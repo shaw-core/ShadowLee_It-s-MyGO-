@@ -301,7 +301,8 @@ export class StreamRun {
     this.hooks.layer?.(1); this.hooks.react?.('warp'); setTimeout(() => this.hooks.layer?.(0), 380);
     synthTone(300, 0.25, 'sine', 0.06, 900); synthNoise(0.25, 0.06, 2400, 0.5, 0, 'highpass');
     this.puffs.push({ x: this.px, y: this.py, t: 0, color: '#ffffff', r: 600 });
-    if (close) { this.hooks.react?.('dodge'); this.slowmo = 0.4; this.addViewers(25 + this.viewers * 0.03); }
+    this.vfx.push({ kind: 'warp', x: this.px, y: this.py });
+    if (close) { this.hooks.react?.('dodge'); this.slowmo = 0.4; this.addViewers(25 + this.viewers * 0.03); this.stop(0.04, 'hitstop'); }
     if (this.tut) this.tut.warped = true;
     this.renderHud();
   }
@@ -316,6 +317,7 @@ export class StreamRun {
     this.inv = Math.max(this.inv, 1.5);
     if (this.has('goldmic')) this.goldT = 3;
     this.puffs.push({ x: this.px, y: this.py, t: 0, color: '#ffffff', r: 700 });
+    this.stop(0.045, 'bomb');
     try { const a = new Audio(voiceUrl(pick(VOICES))); a.volume = 0.7; a.play().catch(() => {}); } catch { /* 无声 */ }
     this.renderHud();
   }
@@ -688,8 +690,14 @@ export class StreamRun {
     }
     this.waves = this.waves.filter(w => w.t < w.life);
   }
+  /** 顿帧：破卡、清屏、极限闪避、中弹时整个画面停 30~45ms（打击感） */
+  hitstop = 0;
+  /** 给画面层的一次性事件（火花、冲击波、闪白），cockpit 读完清空 */
+  vfx: { kind: 'hitstop' | 'warp' | 'bomb' | 'break' | 'hurt'; x: number; y: number }[] = [];
+  private stop(sec: number, kind: 'hitstop' | 'warp' | 'bomb' | 'break' | 'hurt', x = this.px, y = this.py) { this.hitstop = Math.max(this.hitstop, sec); this.vfx.push({ kind, x, y }); }
   tick(dt: number) {
     if (this.ended) return;
+    if (this.hitstop > 0) { this.hitstop -= dt; return; }
     this.time += dt;
     if (this.slowmo > 0) { this.slowmo -= dt; dt *= 0.35; }
     const edt = this.slowT > 0 ? dt * 0.4 : dt;
@@ -860,7 +868,7 @@ export class StreamRun {
   private hit(b: Bullet | null) {
     if (b) this.bullets.splice(this.bullets.indexOf(b), 1);
     if (this.shield > 0) { this.shield--; this.inv = 0.8; synthTone(500, 0.2, 'triangle', 0.08, 900); return; }
-    this.hp--; this.inv = this.iTime; this.hooks.react?.('hit'); this.combo = this.has('keepcombo') ? Math.floor(this.combo / 2) : 0;
+    this.hp--; this.inv = this.iTime; this.hooks.react?.('hit'); this.stop(0.035, 'hurt'); this.combo = this.has('keepcombo') ? Math.floor(this.combo / 2) : 0;
     this.viewers = Math.max(7, this.viewers * 0.9);
     this.bullets = this.bullets.filter(o => Math.hypot(o.x - this.px, o.y - this.py) > 100);
     synthTone(300, 0.3, 'sine', 0.08, 120); synthNoise(0.2, 0.08, 400);
@@ -906,7 +914,7 @@ export class StreamRun {
     this.puffs.push({ x: b.x, y: b.y, t: 0, color: '#ffd25a', r: 200 });
     for (const x of this.bullets) this.picks.push({ x: x.x, y: x.y, vx: 0, vy: -30, kind: 'heart' });
     this.bullets = []; this.eBeams = [];
-    if (broke) { this.gifts += b.def.elite ? 8 : 12; for (let i = 0; i < (b.def.elite ? 10 : 16); i++) this.picks.push({ x: b.x + rand(-40, 40), y: b.y, vx: rand(-120, 120), vy: rand(-120, 20), kind: 'gift' }); this.hooks.react?.('phase'); [523, 659, 784].forEach((f, i) => synthTone(f, 0.25, 'triangle', 0.07, undefined, i * 0.08)); }
+    if (broke) { this.stop(0.045, 'break', b.x, b.y); this.gifts += b.def.elite ? 8 : 12; for (let i = 0; i < (b.def.elite ? 10 : 16); i++) this.picks.push({ x: b.x + rand(-40, 40), y: b.y, vx: rand(-120, 120), vy: rand(-120, 20), kind: 'gift' }); this.hooks.react?.('phase'); [523, 659, 784].forEach((f, i) => synthTone(f, 0.25, 'triangle', 0.07, undefined, i * 0.08)); }
     b.ci++;
     if (b.ci >= b.def.cards.length) { this.bossDown(); return; }
     const card = b.def.cards[b.ci];

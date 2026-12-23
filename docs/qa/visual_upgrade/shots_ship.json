@@ -1,0 +1,107 @@
+[
+[
+"js",
+"localStorage.setItem('shadowlee.interlude.stream', JSON.stringify({gifts:0,runs:1,wins:0,best:0,tut:true,gear:{}})); 1"
+],
+[
+"waitfn",
+"() => window.__villa && window.__villa.ready !== false",
+90000
+],
+[
+"wait",
+3000
+],
+[
+"js",
+"(()=>{const v=window.__villa; v.meta.tut=true; v.camOverride=null; v.camera.fov=55; v.camera.updateProjectionMatrix(); v.tp(13.25,1.12,-5.2,Math.PI); v.sitThrone(); return 1})()"
+],
+[
+"wait",
+2000
+],
+[
+"key",
+"Enter"
+],
+[
+"wait",
+1200
+],
+[
+"js",
+"(()=>{let c=[...document.querySelectorAll('div')].filter(d=>d.style.cursor==='pointer'&&d.style.width==='158px'); c[0].click(); return c.length})()"
+],
+[
+"wait",
+800
+],
+[
+"js",
+"(()=>{let c=[...document.querySelectorAll('div')].filter(d=>d.style.cursor==='pointer'&&d.style.width==='158px'); c[0].click(); return c.length})()"
+],
+[
+"wait",
+2200
+],
+[
+"js",
+"(()=>{let c=[...document.querySelectorAll('div')].filter(d=>d.style.cursor==='pointer'&&d.style.width==='158px'); c[0].click(); const g=window.__run; g.hp=99; g.paused=true; for(let i=0;i<300;i++){g.px=550+Math.sin(i/30)*300; g.tick(1/30);} return g.foes.length})()"
+],
+[
+"wait",
+900
+],
+[
+"shot",
+"ship_danmaku"
+],
+[
+"js",
+"(()=>{const g=window.__run; g.bomb(true); for(let i=0;i<3;i++) g.tick(1/30); window.__villa.frame(3); return g.hitstop})()"
+],
+[
+"wait",
+400
+],
+[
+"shot",
+"ship_bomb"
+],
+[
+"js",
+"(()=>{const g=window.__run; for(let i=0;i<40;i++){g.px=550+Math.sin(i/10)*200; g.tick(1/30);} window.__villa.frame(2); return g.bullets.length})()"
+],
+[
+"wait",
+400
+],
+[
+"shot",
+"ship_after"
+],
+[
+"js",
+"(()=>{const g=window.__run; g.weapon='laser'; g.wlv=3; g.inv=0; for(let i=0;i<20;i++){g.px=550+Math.sin(i/6)*120; g.tick(1/30);} window.__villa.frame(2); return g.beams.length})()"
+],
+[
+"wait",
+300
+],
+[
+"shot",
+"ship_laser"
+],
+[
+"js",
+"(()=>{const g=window.__run; g.warpStock=1; for(let i=0;i<30;i++) g.tick(1/30); g.warp(); for(let i=0;i<2;i++) g.tick(1/30); window.__villa.frame(4); return window.__villa.ship.shock.t})()"
+],
+[
+"wait",
+300
+],
+[
+"shot",
+"ship_warp"
+]
+]

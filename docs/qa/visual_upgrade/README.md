@@ -38,3 +38,26 @@
 | 道具模型（进家之后才懒加载） | — | 1.1 MB（5 个 GLB，WebP 贴图 + meshopt） |
 | draw calls（含阴影 pass） | 312 | 328 |
 | 三角形（含阴影 pass） | 66 万 | 84 万（主要是绿植和圆角盒子） |
+
+## Phase 2（v0.31.0）：后期管线 + 豆沙船弹幕特效
+
+后期（`home.ts` setupPost、`mangaPass.ts` makeGradePass）：
+- 没有换 pmndrs `postprocessing`：要重写 mangaPass、多一个依赖；按方案里的退路做——`EffectComposer` 用自建的 **HalfFloat + WebGL2 4× MSAA** 离屏缓冲（第二章 `GameEngine3D` 同样处理，高画质 4×、中画质 2×，色差/眩晕 pass 原样保留）
+- 辉光：UnrealBloomPass（本身就是逐级降采样的 mip 链模糊），阈值改到 **线性亮度 1.25**：只有超过 1 的 HDR 颜色（灯带 ×2.4、补光环 ×2.2、弹幕核心、激光、窗边阳光）会发光，皮肤和白墙不发光
+- 新增调色 pass：轻微暖调 + 暗角 + 屏幕空间冲击波扭曲；漫画网点 pass 仍在最后
+- 没做 SSAO：一楼已经烘了 AO，角色有接触阴影，再加屏幕空间 AO 收益小、低端机掉帧
+
+豆沙船（`shipfx.ts` 新增，`cockpit.ts`、`danmaku.ts`）：
+- 弹幕：亮白偏色的核心 + 平铺柔光晕，全部改成 InstancedMesh（核心 / 半透明幽灵弹 / 长条弹 / 光晕各 1 次 draw call）
+- 激光（豆沙的和敌人的）：流动电弧外层（shader）+ 高亮白芯 + 发射口辉光 + 火星
+- 顿帧：破卡 / 开麦清屏 45ms、极限次元转移 40ms、中弹 35ms（`StreamRun.hitstop`）
+- 敌人受击闪白 + 火花；爆炸、清屏改成柔边冲击波环 + 火花；引擎两道往后流的尾焰
+- 次元转移 / 清屏 / 破卡：从船的位置扩散一圈屏幕扭曲
+
+指标：
+
+| | Phase 1 | Phase 2 |
+|---|---|---|
+| 首屏 JS | 2.19 MB | 2.20 MB |
+| 豆沙船战斗 draw calls（含后期） | 241（23 发弹幕时） | 215（56 发弹幕时，弹幕数量不再影响 draw call） |
+| 客厅 draw calls | 328 | 317 |

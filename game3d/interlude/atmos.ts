@@ -36,11 +36,12 @@ export function makeSunShafts(wins: WindowRect[], sunOfs: THREE.Vector3, floorY:
   const mat = new THREE.ShaderMaterial({
     uniforms: { uColor: { value: new THREE.Color(color) }, uStrength: { value: 0.16 } },
     vertexShader: `attribute float fade; varying float vF; varying vec3 vN; varying vec3 vV;
-      void main(){ vF = fade; vec4 mv = modelViewMatrix * vec4(position,1.0); vV = normalize(-mv.xyz); vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * mv; }`,
+      void main(){ vF = fade; vec4 mv = modelViewMatrix * vec4(position,1.0); vV = -mv.xyz; vN = normalMatrix * normal; gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `uniform vec3 uColor; uniform float uStrength; varying float vF; varying vec3 vN; varying vec3 vV;
-      void main(){ float edge = abs(dot(normalize(vN), normalize(vV)));          // 正对着看的面更亮，侧面柔和消失
+      void main(){ // 退化三角形的法线是 0：不能直接 normalize（NaN 会被辉光扩散成整屏黑）
+        float edge = abs(dot(vN, vV)) / max(length(vN) * length(vV), 1e-4);   // 正对着看的面更亮，侧面柔和消失
         float a = pow(vF, 1.6) * smoothstep(0.0, 0.6, edge) * uStrength;
-        gl_FragColor = vec4(uColor * a, 1.0); }`,
+        gl_FragColor = vec4(uColor * clamp(a, 0.0, 1.0), 1.0); }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
   });
   const shafts = new THREE.Mesh(geo, mat); shafts.frustumCulled = false; shafts.renderOrder = 5; g.add(shafts);

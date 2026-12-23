@@ -28,7 +28,7 @@ import { CarveGame } from './carve';
 import { HanamiGame } from './hanami';
 import { TenHalfGame } from './tenhalf';
 import { StreamRun, openTitle, RunResult, ReactKind } from './danmaku';
-import { makeMangaPass } from './mangaPass';
+import { makeMangaPass, makeGradePass } from './mangaPass';
 import { DoushaShip } from './cockpit';
 import { loadMeta, Meta } from './streamMeta';
 import { makeSunShafts, makeContactShadow } from './atmos';
@@ -77,7 +77,7 @@ export class Villa {
   private camOverride: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
   // 直播时摄像头里的豆沙
   private renderPass!: RenderPass; private ship: DoushaShip | null = null;
-  private manga = makeMangaPass(); private mangaTarget = 0; private camShake = 0; private fovKick = 0;
+  private manga = makeMangaPass(); private grade = makeGradePass(); private bloom!: UnrealBloomPass; private mangaTarget = 0; private camShake = 0; private fovKick = 0;
   private faceT = 0; private faceBase: Record<string, number> = {}; private talkT = 0; private runViewers = 7; private grazeCd = 0;
   private inters: Inter[] = [];
   private tweens: { t: number; dur: number; fn: (k: number) => void; end?: () => void }[] = [];
@@ -221,7 +221,7 @@ export class Villa {
     this.studioCrown = makeCrown(); this.studioCrown.position.set(P.toilet.x + 0.12, tankY + 0.03, -7.8); st.add(this.studioCrown);
     // 环形补光灯（厕所角落，照着门口）
     st.add(box(0.02, 1.35, 0.02, 0x30303a, 13.52, F + 0.68, -7.72));
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.02, 10, 40), new THREE.MeshBasicMaterial({ color: 0xfff6e8, toneMapped: false }));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.02, 10, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff6e8).multiplyScalar(2.2), toneMapped: false }));
     ring.position.set(13.48, F + 1.38, -7.7); st.add(ring);
     // 灯带（门框上沿）
     for (const [c, z] of [[0xff7ab0, -6.29], [0x6fa6ee, -6.27]] as const) { const led = makeLedStrip(0.66, c); led.position.set(13.26, F + 2.2, z); st.add(led); this.leds.push(led); }
@@ -397,7 +397,7 @@ export class Villa {
     this.lane.heat = this.hype / 100;
     // 灯带跟着热度闪
     const hue = (performance.now() / 3000) % 1;
-    for (const [i, l] of this.leds.entries()) (l.material as THREE.MeshBasicMaterial).color.setHSL((hue + i * 0.3) % 1, 0.8, 0.55 + this.hype / 400);
+    for (const [i, l] of this.leds.entries()) (l.material as THREE.MeshBasicMaterial).color.setHSL((hue + i * 0.3) % 1, 0.8, 0.55 + this.hype / 400).multiplyScalar(2.4);
     if (this.seated) this.toiletLight.color.setHSL((hue + 0.1) % 1, 0.5, 0.75);
     // HUD
     this.viewersEl.textContent = String(Math.round(this.viewers));
@@ -546,15 +546,21 @@ export class Villa {
     return best;
   }
   private setupPost() {
-    this.composer = new EffectComposer(this.renderer);
+    // 后期管线：HDR（半浮点）+ WebGL2 4× MSAA 的离屏缓冲 → 高阈值辉光 → 色调映射 → 暖调暗角 + 冲击波扭曲 → 漫画网点
+    //  - 辉光阈值 1.25（线性亮度）：只有灯带、补光环、弹幕、激光、窗边阳光这些 HDR 高光会发光，皮肤和白墙不会被糊白
+    const sz = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const rt = new THREE.WebGLRenderTarget(sz.x, sz.y, { type: THREE.HalfFloatType, samples: 4 });
+    this.composer = new EffectComposer(this.renderer, rt);
     this.renderPass = new RenderPass(this.scene, this.camera); this.composer.addPass(this.renderPass);
-    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(512, 512), 0.25, 0.5, 0.95));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(sz.x / 2, sz.y / 2), 0.55, 0.55, 1.25);
+    this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    this.composer.addPass(this.grade);
     this.composer.addPass(this.manga);
   }
   resize() {
     const w = this.host.clientWidth || innerWidth, h = this.host.clientHeight || innerHeight;
-    this.renderer.setSize(w, h, false); this.composer?.setSize(w, h); this.manga.uniforms.res.value.set(w, h); this.ship?.resize(w, h); this.shafts?.setViewport(h);
+    this.renderer.setSize(w, h, false); this.composer?.setSize(w, h); this.manga.uniforms.res.value.set(w, h); this.grade.uniforms.aspect.value = w / h; this.ship?.resize(w, h); this.shafts?.setViewport(h);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
   start() { this.last = performance.now(); const loop = () => { this.raf = requestAnimationFrame(loop); const now = performance.now(); this.step(Math.min(0.05, (now - this.last) / 1000)); this.last = now; }; loop(); }
@@ -784,7 +790,7 @@ export class Villa {
       this.camera.fov = 52 + this.fovKick; this.camera.updateProjectionMatrix();
       if (this.camShake > 0) this.camera.position.add(V3(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(this.camShake * 0.06));
       const hue = (performance.now() / 3000) % 1, heat = Math.min(1, Math.log10(Math.max(10, this.runViewers)) / 4);
-      for (const [i, l] of this.leds.entries()) (l.material as THREE.MeshBasicMaterial).color.setHSL((hue + i * 0.3) % 1, this.mangaTarget ? 0 : 0.85, 0.45 + heat * 0.3);
+      for (const [i, l] of this.leds.entries()) (l.material as THREE.MeshBasicMaterial).color.setHSL((hue + i * 0.3) % 1, this.mangaTarget ? 0 : 0.85, 0.45 + heat * 0.3).multiplyScalar(2.4);
       this.toiletLight.color.setHSL((hue + 0.1) % 1, 0.5, 0.75); this.toiletLight.intensity = 0.5 + heat * 0.6;
     }
   }
@@ -1080,7 +1086,10 @@ export class Villa {
       this.bubbleEl.style.left = `${(hpos.x + 1) / 2 * 100}%`; this.bubbleEl.style.top = `${(1 - hpos.y) / 2 * 100}%`;
     }
     this.streamTick(dt); this.manga.uniforms.time.value += dt;
-    if (this.ship && this.renderPass.scene === this.ship.scene) this.ship.update(dt, this.run);
+    if (this.ship && this.renderPass.scene === this.ship.scene) {
+      this.ship.update(dt, this.run);
+      const g = this.grade.uniforms, sh = this.ship.shock; g.shockT.value = sh.t; g.shockC.value.set(sh.x, sh.y); g.shockK.value = sh.k;
+    } else this.grade.uniforms.shockT.value = 1;
     if (this.cardTable) { this.cardHead?.(); this.cardTable.update(dt); }
     if (!this.noRender) this.composer.render();
   }

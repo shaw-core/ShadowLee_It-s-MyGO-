@@ -11,6 +11,7 @@ import { pandaDoll, pandaHead } from './doushaAcc';
 import { KIMO_FANS, fanAvatar } from './kimoFans';
 import { iconTex, IconKind } from './icons';
 import type { StreamRun } from './danmaku';
+import { Inst, makeHalos, beamMaterial, beamGeometry, ringMaterial, Sparks, hdr } from './shipfx';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const mesh = (g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); return o; };
@@ -18,6 +19,11 @@ const mesh = (g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) =
 export const U = 40, PW = 1100, PH = 900;
 const wx = (x: number) => (x - PW / 2) / U, wz = (y: number) => (y - PH / 2) / U;
 const SHIP_S = 0.85;            // 船（含豆沙）整体缩放
+// 特效用的常量颜色（HDR，超过 1 的部分会被辉光点亮）
+const _flash = new THREE.Color(), _p3 = new THREE.Vector3();
+const _sparkC = hdr(0xfff2c8, 2.2), _eFlare = hdr(0xff4f86, 1.6, 0.2), _eSpark = hdr(0xff8fb0, 2.2, 0.3);
+const _bFlare = hdr(0x8fe0ff, 1.6, 0.2), _bSpark = hdr(0xbff0ff, 2.4, 0.4), _shotHalo = hdr(0x4aa8ff, 0.9);
+const _trail = hdr(0xff8fc8, 1.8, 0.2), _trailM = hdr(0xdddddd, 1.6);
 
 class Pool<T extends THREE.Object3D> {
   items: T[] = []; used = 0;
@@ -51,6 +57,12 @@ export class DoushaShip {
   private bullets!: Pool<THREE.Mesh>; private bars!: Pool<THREE.Mesh>; private foes!: Pool<THREE.Group>;
   private shots!: Pool<THREE.Mesh>; private beams!: Pool<THREE.Group>; private picks!: Pool<THREE.Sprite>; private puffs!: Pool<THREE.Mesh>;
   private grid!: THREE.Mesh; private hitDot!: THREE.Mesh; private shieldBall!: THREE.Mesh;
+  // 特效层（shipfx.ts）：实例化的弹幕核心 + 光晕、火花、冲击波
+  private cores!: Inst; private coresGhost!: Inst; private barsI!: Inst; private barsGhost!: Inst; private halos!: Inst; private sparks!: Sparks;
+  private colCache = new Map<string, { core: THREE.Color; halo: THREE.Color }>();
+  private prevHit = new WeakMap<object, number>(); private seenPuff = new WeakSet<object>();
+  /** 屏幕空间冲击波（次元转移/清屏/破卡）：t 从 0 涨到 1，x/y 是屏幕 UV。home.ts 的后期 pass 读它 */
+  readonly shock = { t: 1, x: 0.5, y: 0.5, k: 1 };
   private ray = new THREE.Raycaster(); private plane = new THREE.Plane(V3(0, 1, 0), 0);
 
   constructor() {
@@ -65,6 +77,13 @@ export class DoushaShip {
     (this as any).mat = mat;
     this.bullets = new Pool(root, () => new THREE.Mesh(this.dotGeo, mat('#fff')));
     this.bars = new Pool(root, () => { const m = new THREE.Mesh(this.barGeo, mat('#fff')); m.rotation.z = Math.PI / 2; return m; });
+    // 弹幕：亮白偏色的核心 + 平面柔光晕（霓虹能量弹），全部实例化
+    const coreMat = new THREE.MeshBasicMaterial({ toneMapped: false });
+    const ghostMat = new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true, opacity: 0.22, depthWrite: false });
+    this.cores = new Inst(root, this.dotGeo, coreMat, 1500); this.coresGhost = new Inst(root, this.dotGeo, ghostMat, 1500);
+    this.barsI = new Inst(root, this.barGeo, coreMat, 400); this.barsGhost = new Inst(root, this.barGeo, ghostMat, 400);
+    this.halos = makeHalos(root, 2400);
+    this.sparks = new Sparks(root, 1200);
     // 小兵：捣乱的 Kimo熊（观众）——熊猫头 + 头顶的名字牌
     this.foes = new Pool(root, () => {
       const g = new THREE.Group();
@@ -81,14 +100,18 @@ export class DoushaShip {
     this.dronesP = new Pool(root, () => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: iconTex('cat', 'none'), transparent: true, toneMapped: false })); sp.scale.setScalar(0.8); return sp; });
     // 敌人的激光：预警线 + 光柱
     const eGeo = new THREE.BoxGeometry(1, 1, 1); eGeo.translate(0.5, 0, 0);
-    this.eBeams = new Pool(root, () => { const g = new THREE.Group(); const o = new THREE.Mesh(eGeo, new THREE.MeshBasicMaterial({ color: 0xff4f86, transparent: true, toneMapped: false, depthWrite: false })); o.name = 'o'; const i = new THREE.Mesh(eGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, toneMapped: false, depthWrite: false })); i.name = 'i'; g.add(o, i); return g; });
+    const bGeo = beamGeometry();
+    // 多层激光：流动电弧的外层（平面 shader）+ 高亮白芯
+    this.eBeams = new Pool(root, () => { const g = new THREE.Group(); const o = new THREE.Mesh(bGeo, beamMaterial(hdr(0xff4f86, 1.6))); o.name = 'o'; const i = new THREE.Mesh(eGeo, new THREE.MeshBasicMaterial({ color: hdr(0xffffff, 2.4), transparent: true, toneMapped: false, depthWrite: false, blending: THREE.AdditiveBlending })); i.name = 'i'; g.add(o, i); return g; });
     // 豆沙的子弹：蓝色菱形星星（拉长的八面体），激光是一道细长的光
     const gemGeo = new THREE.OctahedronGeometry(0.5, 0); gemGeo.scale(0.22, 0.22, 0.5);
-    this.shots = new Pool(root, () => new THREE.Mesh(gemGeo, mat('#4aa8ff')));
+    const gemMat = new THREE.MeshBasicMaterial({ color: hdr(0x4aa8ff, 1.9, 0.35), toneMapped: false });
+    this.shots = new Pool(root, () => new THREE.Mesh(gemGeo, gemMat));
     const beamGeo = new THREE.BoxGeometry(1, 1, 1); beamGeo.translate(0.5, 0, 0);
-    this.beams = new Pool(root, () => { const g = new THREE.Group(); const outer = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: 0x8fe0ff, transparent: true, toneMapped: false, depthWrite: false })); outer.name = 'o'; const inner = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, toneMapped: false, depthWrite: false })); inner.name = 'i'; g.add(outer, inner); return g; });
+    this.beams = new Pool(root, () => { const g = new THREE.Group(); const outer = new THREE.Mesh(bGeo, beamMaterial(hdr(0x8fe0ff, 1.7))); outer.name = 'o'; const inner = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: hdr(0xffffff, 2.6), transparent: true, toneMapped: false, depthWrite: false, blending: THREE.AdditiveBlending })); inner.name = 'i'; g.add(outer, inner); return g; });
     this.picks = new Pool(root, () => new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, toneMapped: false })));
-    this.puffs = new Pool(root, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, side: THREE.DoubleSide, depthWrite: false })); m.rotation.x = -Math.PI / 2; return m; });
+    const ringGeo = new THREE.PlaneGeometry(2, 2); ringGeo.rotateX(-Math.PI / 2);
+    this.puffs = new Pool(root, () => { const m = new THREE.Mesh(ringGeo, ringMaterial()); m.renderOrder = 5; return m; });
     // 场地：淡淡的网格平面（直播画面的边框）
     this.grid = mesh(new THREE.PlaneGeometry(PW / U, PH / U), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false, map: canvasTex(1100, 900, c => {
       c.strokeStyle = 'rgba(255,255,255,.1)'; c.lineWidth = 2; for (let x = 0; x <= 1100; x += 50) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 900); c.stroke(); } for (let y = 0; y <= 900; y += 50) { c.beginPath(); c.moveTo(0, y); c.lineTo(1100, y); c.stroke(); }
@@ -249,7 +272,7 @@ export class DoushaShip {
 
   /** 豆沙坐上船（从家里的场景借过来） */
   seatActor(obj: THREE.Object3D) { obj.position.set(0, 0, 0); obj.rotation.set(0, Math.PI, 0); this.seat.add(obj); }
-  resize(w: number, h: number) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
+  resize(w: number, h: number) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.sparks.setViewport(h); }
   setLayer(l: number) { this.layer = l; this.shake = Math.max(this.shake, 0.3); this.starSpeed = 50; }
   bump(n = 0.3) { this.shake = Math.max(this.shake, n); }
   toggleView() { this.fp = !this.fp; }
@@ -268,6 +291,8 @@ export class DoushaShip {
     for (const f of this.flames) { f.scale.set(1, 0.8 + Math.random() * 0.5, 1); }
     this.shake = Math.max(0, this.shake - dt);
     if (run) { this.sync(dt, run); this.placeCamera(dt); } else this.attract(dt);
+    this.sparks.update(dt);
+    this.shock.t = Math.min(1, this.shock.t + dt / 0.55);
     this.drawScreen(run);
   }
 
@@ -285,22 +310,27 @@ export class DoushaShip {
     this.shieldBall.visible = r.shieldT > 0 || r.shield > 0;
     this.hitDot.visible = !this.fp && (r.focus || r.inv > 0);
     this.hitDot.position.set(tx, 0.4, tz);
-    // 弹幕
-    this.bullets.begin(); this.bars.begin();
+    // 弹幕（实例化）：核心 = 颜色往白拉再提亮，光晕 = 原色；送去漫画次元的是灰色半透明，快回来时闪
+    this.bullets.begin(); this.bars.begin(); this.bullets.end(); this.bars.end();
+    this.cores.begin(); this.coresGhost.begin(); this.barsI.begin(); this.barsGhost.begin(); this.halos.begin();
+    const grey = new THREE.Color(0x8a8a96), white = new THREE.Color(2, 2, 2);
     for (const b of r.bullets) {
-      // 被送去漫画次元的弹幕：灰色半透明；快回来时闪
       const ghost = b.ghost > 0, back = ghost && b.ghost < 0.6 && Math.floor(this.t * 14) % 2 === 0;
-      const col = ghost ? (back ? '#ffffff' : '#8a8a96') : b.kind === 'q' ? '#ffffff' : b.color;
       const own = !ghost || back;
+      const cc = this.cols(b.kind === 'q' ? '#ffffff' : b.color);
+      const core = ghost ? (back ? white : grey) : cc.core;
+      const x = wx(b.x), z = wz(b.y);
       if (b.kind === 'bar') {
-        const m = this.bars.next(); m.material = mat(col, own ? 1 : 0.22);
-        m.scale.set(b.h / U, b.w / U / 2, b.h / U); m.position.set(wx(b.x), 0.1, wz(b.y));
+        const sx = b.h / U, sy = b.w / U / 2;
+        (own ? this.barsI : this.barsGhost).add(x, 0.1, z, sx, sy, sx, core, 0, Math.PI / 2);
+        if (own) this.halos.add(x, 0.06, z, sy * 2.6 + sx, 1, sx * 2.2 + 0.6, cc.halo);
       } else {
-        const m = this.bullets.next(); m.material = mat(col, own ? 1 : 0.22);
-        m.scale.setScalar((b.r + 1) / U); m.position.set(wx(b.x), 0.1 + (b.kind === 'star' ? Math.sin(b.t * 8) * 0.05 : 0), wz(b.y));
+        const R = (b.r + 1) / U, y = 0.1 + (b.kind === 'star' ? Math.sin(b.t * 8) * 0.05 : 0);
+        (own ? this.cores : this.coresGhost).add(x, y, z, R * 0.8, R * 0.8, R * 0.8, core);
+        if (own) this.halos.add(x, 0.06, z, R * 5.5, 1, R * 5.5, cc.halo);
       }
     }
-    this.bullets.end(); this.bars.end();
+    this.cores.end(); this.coresGhost.end(); this.barsI.end(); this.barsGhost.end();
     // Kimo熊小兵
     const HAT: Record<string, string | null> = { basic: null, triple: '#ff9f1a', ring: '#ffffff', flood: '#3d8bff', dash: '#e83a3a', sniper: null, gift: '#ffd25a' };
     this.foes.begin();
@@ -315,6 +345,9 @@ export class DoushaShip {
       const pl = g.getObjectByName('plate') as THREE.Sprite; const tex = this.plate(KIMO_FANS[f.fan % KIMO_FANS.length].id, f.fan, 'foe');
       if (pl.material.map !== tex) { pl.material.map = tex; pl.material.needsUpdate = true; }
       const hp = g.getObjectByName('hp')!; hp.scale.x = Math.max(0.01, f.hp / f.max); hp.position.x = -(1 - hp.scale.x) / 2;
+      // 受击：闪白光斑 + 几颗火花（hitT 刚被刷新时）
+      if (f.hitT > 0) this.halos.add(g.position.x, 0.3, g.position.z, 2.2, 1, 2.2, _flash.setScalar(f.hitT * 14));
+      const ph = this.prevHit.get(f) ?? 0; if (f.hitT > ph + 0.02) this.sparks.burst(g.position.x, 0.4, g.position.z, _sparkC, 3, 5, 0.3, 0.1); this.prevHit.set(f, f.hitT);
     }
     this.foes.end();
     // 音波：按当前半径和张角重建一段环
@@ -336,22 +369,30 @@ export class DoushaShip {
       const g = this.eBeams.next(); g.position.set(wx(e.x), 0.18, wz(e.y)); g.rotation.set(0, -e.a, 0);
       const o = g.getObjectByName('o') as THREE.Mesh, i = g.getObjectByName('i') as THREE.Mesh;
       const live = e.t > e.warn && e.dur > 0, w = e.w / U;
-      if (!live) { o.scale.set(40, 0.05, 0.05); (o.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.35 * Math.sin(this.t * 30); i.visible = false; }
-      else { const k = Math.min(1, (e.t - e.warn) * 8); o.scale.set(40, w * k, w * k); (o.material as THREE.MeshBasicMaterial).opacity = 0.75; i.visible = true; i.scale.set(40, w * 0.35 * k, w * 0.35 * k); (i.material as THREE.MeshBasicMaterial).opacity = 1; }
+      const ou = (o.material as THREE.ShaderMaterial).uniforms; ou.uTime.value = this.t;
+      if (!live) { o.scale.set(40, 1, 0.12); ou.uOpacity.value = 0.25 + 0.25 * Math.sin(this.t * 30); i.visible = false; }
+      else {
+        const k = Math.min(1, (e.t - e.warn) * 8); o.scale.set(40, 1, w * k * 2.2); ou.uOpacity.value = 1; i.visible = true; i.scale.set(40, w * 0.3 * k, w * 0.3 * k);
+        // 发射口的辉光 + 火星
+        this.halos.add(g.position.x, 0.2, g.position.z, w * 6, 1, w * 6, _eFlare);
+        if (Math.random() < 0.5) this.sparks.burst(g.position.x, 0.25, g.position.z, _eSpark, 1, 4, 0.3, 0.08);
+      }
     }
     this.eBeams.end();
     // 星星
     this.shots.begin();
-    for (const s of r.myShots) { const m = this.shots.next(); m.material = mat('#4aa8ff'); m.position.set(wx(s.x), 0.12, wz(s.y)); m.rotation.set(0, -Math.atan2(s.vx, -s.vy), this.t * 12); }
+    for (const s of r.myShots) { const m = this.shots.next(); m.position.set(wx(s.x), 0.12, wz(s.y)); m.rotation.set(0, -Math.atan2(s.vx, -s.vy), this.t * 12); this.halos.add(m.position.x, 0.06, m.position.z, 0.7, 1, 1.1, _shotHalo); }
     this.shots.end();
     this.beams.begin();
     for (const b of r.beams) {
       const g = this.beams.next(), k = 1 - b.t / 0.35, w = b.w / U;
       g.position.set(wx(b.x), 0.15, wz(b.y)); g.rotation.set(0, -b.a, 0);
       const o = g.getObjectByName('o') as THREE.Mesh, i = g.getObjectByName('i') as THREE.Mesh;
-      o.scale.set(40, w * (0.6 + k * 0.4), w * (0.6 + k * 0.4)); i.scale.set(40, w * 0.3, w * 0.3);
-      (o.material as THREE.MeshBasicMaterial).opacity = 0.75 * k;
+      o.scale.set(40, 1, w * (1.4 + k * 1.0)); i.scale.set(40, w * 0.28, w * 0.28);
+      const ou = (o.material as THREE.ShaderMaterial).uniforms; ou.uTime.value = this.t; ou.uOpacity.value = k;
       (i.material as THREE.MeshBasicMaterial).opacity = k;
+      this.halos.add(g.position.x, 0.2, g.position.z, w * 5 * k + 0.4, 1, w * 5 * k + 0.4, _bFlare);
+      if (Math.random() < 0.6) this.sparks.burst(g.position.x, 0.2, g.position.z, _bSpark, 1, 5, 0.25, 0.08);
     }
     this.beams.end();
     // 礼物
@@ -364,8 +405,29 @@ export class DoushaShip {
     }
     this.picks.end();
     this.puffs.begin();
-    for (const p of r.puffs) { const m = this.puffs.next(); const k = p.t / 0.6; m.scale.setScalar(p.r / U * (0.4 + p.t)); m.position.set(wx(p.x), 0.05, wz(p.y)); const mm = m.material as THREE.MeshBasicMaterial; mm.color.set(p.color); mm.opacity = Math.max(0, 1 - k); }
+    for (const p of r.puffs) {
+      const m = this.puffs.next(); const k = p.t / 0.6; m.scale.setScalar(p.r / U * (0.4 + p.t)); m.position.set(wx(p.x), 0.05, wz(p.y));
+      const u = (m.material as THREE.ShaderMaterial).uniforms; u.uColor.value.set(p.color).multiplyScalar(1.6); u.uOpacity.value = Math.max(0, 1 - k) ** 1.5; u.uThick.value = p.r > 300 ? 0.05 : 0.14;
+      if (!this.seenPuff.has(p)) { this.seenPuff.add(p); if (p.r < 300) this.sparks.burst(m.position.x, 0.3, m.position.z, hdr(p.color, 2, 0.3), Math.min(26, 8 + p.r / 8), 4 + p.r / 30, 0.5, 0.14); }
+    }
     this.puffs.end();
+    this.halos.end();
+    // 一次性事件：顿帧时的大火花、屏幕冲击波
+    for (const e of r.vfx) {
+      const x = wx(e.x), z = wz(e.y);
+      if (e.kind === 'warp' || e.kind === 'bomb' || e.kind === 'break') {
+        _p3.set(x, 0.2, z).project(this.camera); Object.assign(this.shock, { t: 0, x: _p3.x * 0.5 + 0.5, y: _p3.y * 0.5 + 0.5, k: e.kind === 'warp' ? 1 : 1.4 });
+      }
+      if (e.kind === 'break' || e.kind === 'bomb') this.sparks.burst(x, 0.5, z, hdr(0xffd25a, 2.4, 0.3), 60, 12, 0.8, 0.2);
+      if (e.kind === 'hurt') this.sparks.burst(x, 0.5, z, hdr(0xff5a7a, 2.4, 0.2), 30, 8, 0.5, 0.16);
+      if (e.kind === 'hitstop') this.sparks.burst(x, 0.5, z, hdr(0x9fe8ff, 2.4, 0.4), 24, 7, 0.5, 0.14);
+    }
+    r.vfx.length = 0;
+    // 引擎尾焰：两道往后流的光粒
+    if (this.model.visible && !r.paused) for (const sx of [-1, 1]) {
+      const e = this.ship.localToWorld(_p3.set(sx * 0.55 * SHIP_S, 0.05, 2.0 * SHIP_S));
+      this.sparks.emit(e.x + (Math.random() - 0.5) * 0.08, e.y, e.z, (Math.random() - 0.5) * 0.4, 0.2, 7 + Math.random() * 3, this.layer ? _trailM : _trail, 0.32, 0.22, 0.5);
+    }
     // 精英 / Boss
     const b = r.boss;
     this.kimo.visible = !!b && b.def.kimo; this.fanBoss.visible = !!b && !b.def.kimo;
@@ -392,11 +454,19 @@ export class DoushaShip {
       }
     }
   }
+  /** 弹幕颜色 → 核心（往白拉、HDR 提亮）/ 光晕（原色）的缓存 */
+  private cols(c: string) {
+    let v = this.colCache.get(c);
+    if (!v) { v = { core: hdr(c, 2.2, 0.55), halo: hdr(c, 1.25) }; this.colCache.set(c, v); }
+    return v;
+  }
+  resizeFx(h: number) { this.sparks.setViewport(h); }
   /** 标题界面：没在打的时候，镜头绕着豆沙船慢慢转 */
   private attract(dt: number) {
     this.ship.position.set(0, Math.sin(this.t * 1.5) * 0.15, 2.5); this.ship.rotation.set(0, 0, Math.sin(this.t * 0.7) * 0.08);
     this.kimo.visible = false; this.fanBoss.visible = false;
     for (const p of [this.bullets, this.bars, this.foes, this.shots, this.beams, this.picks, this.puffs, this.eBeams, this.wavesP, this.dronesP]) { p.begin(); p.end(); }
+    for (const i of [this.cores, this.coresGhost, this.barsI, this.barsGhost, this.halos]) { i.begin(); i.end(); }
     this.hitDot.visible = false; this.shieldBall.visible = false; this.model.visible = true;
     const a = this.t * 0.25;
     this.camera.position.set(Math.sin(a) * 5.5, 2.6, 2.5 + Math.cos(a) * 5.5);

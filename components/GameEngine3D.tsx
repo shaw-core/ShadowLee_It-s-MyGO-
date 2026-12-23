@@ -274,7 +274,9 @@ const GameEngine3D: React.FC<Props> = ({ level, skin, cleared, paused, onFinish,
     let bloom: UnrealBloomPass | null = null;
     let vignette: ShaderPass | null = null;
     if (Q !== 'low') {
-      composer = new EffectComposer(renderer);
+      // 半浮点 + WebGL2 4× MSAA 的离屏缓冲：后期链路上的抗锯齿真正生效
+      const sz = renderer.getDrawingBufferSize(new THREE.Vector2());
+      composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(sz.x, sz.y, { type: THREE.HalfFloatType, samples: Q === 'high' ? 4 : 2 }));
       composer.addPass(new RenderPass(scene, camera));
       bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.12, 0.4, 0.96);
       composer.addPass(bloom);

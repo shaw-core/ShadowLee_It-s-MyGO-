@@ -33,3 +33,32 @@ export function makeMangaPass() {
   });
   return pass;
 }
+
+/** 统一调色：轻微暖调 + 暗角；顺带做屏幕空间冲击波（豆沙船次元转移/清屏/破卡时从船的位置扩散的一圈扭曲） */
+export function makeGradePass() {
+  return new ShaderPass({
+    uniforms: {
+      tDiffuse: { value: null }, vignette: { value: 0.28 }, warmth: { value: 0.035 }, aspect: { value: 16 / 9 },
+      shockT: { value: 1 }, shockC: { value: new THREE.Vector2(0.5, 0.5) }, shockK: { value: 1 },
+    },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      uniform sampler2D tDiffuse; uniform float vignette; uniform float warmth; uniform float aspect;
+      uniform float shockT; uniform vec2 shockC; uniform float shockK; varying vec2 vUv;
+      void main(){
+        vec2 uv = vUv; float ring = 0.0;
+        if (shockT < 1.0) {
+          vec2 d = (uv - shockC) * vec2(aspect, 1.0); float r = length(d);
+          float R = shockT * 1.25, w = 0.09;
+          ring = smoothstep(w, 0.0, abs(r - R)) * (1.0 - shockT);
+          uv -= normalize(d + 1e-5) / vec2(aspect, 1.0) * ring * 0.035 * shockK;
+        }
+        vec3 c = texture2D(tDiffuse, uv).rgb;
+        c += ring * 0.12 * shockK;                                  // 冲击波前沿一圈微亮
+        c *= vec3(1.0 + warmth, 1.0, 1.0 - warmth * 1.2);           // 暖调
+        vec2 q = (vUv - 0.5) * vec2(aspect / 1.6, 1.0);
+        c *= 1.0 - vignette * smoothstep(0.35, 0.95, length(q));   // 暗角
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  });
+}
