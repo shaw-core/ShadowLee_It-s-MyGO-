@@ -21,7 +21,7 @@ import { iconURL, IconKind, keycap } from './icons';
 import { ensureStyles } from './stream';
 import { Meta, GEARS, saveMeta } from './streamMeta';
 
-const W = 540, H = 720;                      // 逻辑画面大小
+const W = 960, H = 600;                      // 逻辑画面大小（和摄像头画面一样是横的）
 type Layer = 0 | 1;                          // 0 现实 / 1 漫画
 interface Bullet { x: number; y: number; vx: number; vy: number; r: number; w: number; h: number; layer: Layer; kind: 'dot' | 'bar' | 'star' | 'q'; color: string; grazed: boolean; t: number; }
 interface Shot { x: number; y: number; vx: number; vy: number; dmg: number; layer: Layer; }
@@ -67,13 +67,18 @@ const PERK: Record<PerkId, { icon: IconKind; text: string; skill?: SkillId; tag:
 const SKILL_PERKS: PerkId[] = ['sk_shield', 'sk_slow', 'sk_rally', 'sk_cat', 'sk_reflect', 'sk_rift', 'sk_flip'];
 type EventId = 'wifi' | 'pot' | 'alarm' | 'window' | 'orange' | 'parcel';
 const EVENT_ICON: Record<EventId, IconKind> = { wifi: 'wifi', pot: 'pot', alarm: 'alarm', window: 'window', orange: 'orange', parcel: 'paw' };
-const BAR_COLORS = ['#ffffff', '#ffe08a', '#a8d2ff', '#ffb3c4', '#c8f0b0'];
+const BAR_COLORS = ['#ff4f86', '#ff9f1a', '#3d8bff', '#22b573', '#a35cff'];
 const VOICES = ['other_06.mp3', 'jiejie_02.mp3', 'other_09.mp3', 'baobao_02.mp3', 'mama_01.mp3', 'other_00.mp3'];
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 const div = (p: HTMLElement, s: string, h = '') => { const d = document.createElement('div'); d.style.cssText = s; d.innerHTML = h; p.appendChild(d); return d; };
 
 export interface RunResult { won: boolean; gifts: number; peak: number; }
+/** 弹幕层告诉 3D 场景发生了什么，让摄像头里的豆沙做反应 */
+export type ReactKind = 'hit' | 'bomb' | 'dodge' | 'kill' | 'graze' | 'boss' | 'phase' | 'win' | 'lose' | 'heal' | 'gift' | 'skill' | 'event';
+export interface StreamHooks { react?(k: ReactKind): void; layer?(l: 0 | 1): void; heat?(viewers: number): void;
+  /** 交给 3D 来画：弹幕层不画画面，只留 HUD；aim 把屏幕坐标换成平面坐标 */
+  mode3d?: boolean; aim?(clientX: number, clientY: number): { x: number; y: number } | null; view?(): void; }
 
 export class StreamRun {
   private root: HTMLDivElement; private cv: HTMLCanvasElement; private ctx: CanvasRenderingContext2D;
@@ -83,25 +88,26 @@ export class StreamRun {
   private keys = new Set<string>();
   private scale = 1; private ox = 0; private oy = 0;
   // 玩家
-  private px = W / 2; private py = H - 90; private layer: Layer = 0;
-  private hp = 3; private maxHp = 3; private shield = 0; private bombs = 2; private inv = 0; private switchCd = 0; private flick = 0;
+  px = W / 2; py = H - 70; layer: Layer = 0;
+  hp = 3; maxHp = 3; shield = 0; private bombs = 2; inv = 0; private switchCd = 0; private flick = 0;
   private fireT = 0;
   private skills: (SkillId | null)[] = [null, null]; private skillCd = [0, 0]; private cdMul = 1;
-  private shieldT = 0; private slowT = 0; private catT = 0; private catX = W / 2;
+  shieldT = 0; private slowT = 0; private catT = 0; private catX = W / 2;
   // 数值（设备 + 道具）
   private dmg = 1; private shots = 1; private side = 0; private grazeR = 26; private grazeMul = 1; private iTime = 1.2; private speed = 260; private magnetR = 60;
   private inkMul = 1; private colorMul = 1; private flickerOn = false;
   // 世界
-  private bullets: Bullet[] = []; private myShots: Shot[] = []; private foes: Foe[] = []; private picks: Pick[] = []; private puffs: Puff[] = [];
+  bullets: Bullet[] = []; myShots: Shot[] = []; foes: Foe[] = []; picks: Pick[] = []; puffs: Puff[] = [];
   private waves: string[] = []; private wi = -1; private waveT = 0; private waveLen = 24; private spawnT = 0; private between = false;
-  private boss: { x: number; y: number; hp: number; max: number; bars: number; layer: Layer; t: number; cd: number; ang: number; swap: number } | null = null;
+  boss: { x: number; y: number; hp: number; max: number; bars: number; layer: Layer; t: number; cd: number; ang: number; swap: number } | null = null;
   private event: EventId | null = null; private eventT = 0; private shake = 0; private wind = 0; private smoke: { x: number; y: number; r: number; vx: number }[] = [];
-  private viewers = 7; private peak = 7; private gifts = 0; private diff = 1; private slowmo = 0;
+  viewers = 7; private peak = 7; private gifts = 0; private diff = 1; private slowmo = 0;
   private time = 0;
+  aimAngle = -Math.PI / 2; focus = false; private aimPt: { x: number; y: number } | null = null; private mouse: { x: number; y: number } | null = null;
   private imgMe = new Image(); private imgCat = new Image();
   private ended = false;
 
-  constructor(private host: HTMLElement, private meta: Meta, private onEnd: (r: RunResult) => void) {
+  constructor(private host: HTMLElement, private meta: Meta, private onEnd: (r: RunResult) => void, private hooks: StreamHooks = {}) {
     ensureStyles();
     this.diff = 1 + Math.min(1.2, meta.runs * 0.12);
     const g = meta.gear;
@@ -110,10 +116,11 @@ export class StreamRun {
     this.imgMe.src = emoteUrl('e071', true); this.imgCat.src = emoteUrl('e087', true);
     this.root = div(host, 'position:absolute;inset:0;z-index:40;font-family:system-ui,sans-serif;user-select:none;animation:vfade .4s');
     this.cv = document.createElement('canvas'); this.cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;transition:filter .15s'; this.root.appendChild(this.cv);
+    if (hooks.mode3d) this.root.style.pointerEvents = 'none';
     this.ctx = this.cv.getContext('2d')!;
     this.buildHud();
     // 3 段随机弹幕 + Boss
-    const pool = ['chat', 'flood', 'spam', 'gift', 'chat2'];
+    const pool = ['chat', 'flood', 'spam', 'gift', 'chat2', 'scroll'];
     for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
     this.waves = [...pool.slice(0, 3), 'boss'];
     this.bind();
@@ -136,7 +143,7 @@ export class StreamRun {
     this.hud.event = div(r, 'position:absolute;right:18px;top:60px;z-index:3;pointer-events:none');
     this.hud.layer = div(r, 'position:absolute;right:16px;bottom:14px;display:flex;align-items:center;gap:6px;z-index:3;pointer-events:none');
     this.tip = div(r, 'position:absolute;left:50%;bottom:22%;transform:translateX(-50%);background:#fbf7ef;color:#4a3b33;padding:8px 16px;border-radius:12px;font:15px/1.5 "Klee One","KaiTi",serif;box-shadow:0 6px 20px rgba(0,0,0,.35);display:none;white-space:nowrap;z-index:12;pointer-events:none');
-    const ex = div(r, 'position:absolute;right:14px;top:12px;width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.35);display:grid;place-items:center;cursor:pointer;z-index:5',
+    const ex = div(r, 'position:absolute;right:14px;top:12px;width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.35);display:grid;place-items:center;cursor:pointer;z-index:5;pointer-events:auto',
       '<svg viewBox="0 0 20 20" width="16" height="16"><path d="M4 4l12 12M16 4L4 16" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>');
     ex.addEventListener('click', () => this.finish(false));
   }
@@ -164,25 +171,29 @@ export class StreamRun {
     const kd = (e: KeyboardEvent) => {
       if (this.ended) return;
       this.keys.add(e.code);
-      if (['Space', 'KeyQ', 'KeyJ', 'KeyK', 'KeyX', 'Escape', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+      if (['Tab', 'Space', 'KeyQ', 'KeyJ', 'KeyK', 'KeyX', 'Escape', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
       if (this.paused) return;
       if (e.code === 'KeyQ' || e.code === 'KeyC') this.switchLayer();
       if (e.code === 'Space' || e.code === 'KeyX') this.bomb();
       if (e.code === 'KeyJ' || e.code === 'Digit1') this.useSkill(0);
       if (e.code === 'KeyK' || e.code === 'Digit2') this.useSkill(1);
       if (e.code === 'Escape') this.finish(false);
+      if (e.code === 'KeyV' || e.code === 'Tab') { e.preventDefault(); this.hooks.view?.(); }
       e.stopPropagation();
     };
     const ku = (e: KeyboardEvent) => { this.keys.delete(e.code); e.stopPropagation(); };
     let drag: { x: number; y: number } | null = null;
-    const pd = (e: PointerEvent) => { if (e.button === 2) { this.switchLayer(); return; } drag = { x: e.clientX, y: e.clientY }; };
-    const pm = (e: PointerEvent) => { if (!drag) return; this.px += (e.clientX - drag.x) / this.scale; this.py += (e.clientY - drag.y) / this.scale; drag = { x: e.clientX, y: e.clientY }; };
+    const pd = (e: PointerEvent) => { if (e.button === 2) { this.switchLayer(); return; } if (this.hooks.mode3d) return; drag = { x: e.clientX, y: e.clientY }; };
+    const pm = (e: PointerEvent) => { this.mouse = { x: e.clientX, y: e.clientY }; if (!drag) return; this.px += (e.clientX - drag.x) / this.scale; this.py += (e.clientY - drag.y) / this.scale; drag = { x: e.clientX, y: e.clientY }; };
     const pu = () => { drag = null; };
     window.addEventListener('keydown', kd, true); window.addEventListener('keyup', ku, true);
+    const md = (e: MouseEvent) => { if (this.hooks.mode3d && e.button === 2 && !this.paused) this.switchLayer(); };
+    const cm = (e: Event) => { if (this.hooks.mode3d) e.preventDefault(); };
+    window.addEventListener('mousedown', md); window.addEventListener('contextmenu', cm);
     this.cv.addEventListener('pointerdown', pd); window.addEventListener('pointermove', pm); window.addEventListener('pointerup', pu);
     this.cv.addEventListener('contextmenu', e => e.preventDefault());
     const rs = () => this.resize(); window.addEventListener('resize', rs);
-    this.unbind = () => { window.removeEventListener('keydown', kd, true); window.removeEventListener('keyup', ku, true); window.removeEventListener('pointermove', pm); window.removeEventListener('pointerup', pu); window.removeEventListener('resize', rs); };
+    this.unbind = () => { window.removeEventListener('keydown', kd, true); window.removeEventListener('keyup', ku, true); window.removeEventListener('pointermove', pm); window.removeEventListener('pointerup', pu); window.removeEventListener('resize', rs); window.removeEventListener('mousedown', md); window.removeEventListener('contextmenu', cm); };
   }
   private unbind = () => {};
   private resize() {
@@ -198,14 +209,14 @@ export class StreamRun {
     // 次元闪避：旧次元里有弹幕已经贴脸
     const close = this.bullets.some(b => b.layer === this.layer && this.distTo(b) < 20);
     this.layer = (1 - this.layer) as Layer; this.switchCd = 0.45;
-    this.cv.style.filter = this.layer ? 'grayscale(1) contrast(1.35)' : '';
+    this.hooks.layer?.(this.layer);
     if (this.flickerOn) this.flick = 1;
     synthTone(this.layer ? 300 : 900, 0.18, 'sine', 0.06, this.layer ? 900 : 300); synthNoise(0.15, 0.06, 2400, 0.5, 0, 'highpass');
-    if (close) { this.slowmo = 0.45; this.addViewers(25 + this.viewers * 0.03); this.puffs.push({ x: this.px, y: this.py, t: 0, color: '#ffd25a', r: 70 }); synthTone(1320, 0.2, 'triangle', 0.06); }
+    if (close) { this.hooks.react?.('dodge'); this.slowmo = 0.45; this.addViewers(25 + this.viewers * 0.03); this.puffs.push({ x: this.px, y: this.py, t: 0, color: '#ffd25a', r: 70 }); synthTone(1320, 0.2, 'triangle', 0.06); }
   }
   private bomb() {
     if (this.bombs <= 0 || this.ended) return;
-    this.bombs--;
+    this.bombs--; this.hooks.react?.('bomb');
     for (const b of this.bullets) { this.picks.push({ x: b.x, y: b.y, vx: 0, vy: -40, kind: 'heart' }); }
     this.bullets = [];
     for (const f of this.foes) f.hp -= 10;
@@ -216,7 +227,7 @@ export class StreamRun {
   }
   private useSkill(k: number) {
     const s = this.skills[k]; if (!s || this.skillCd[k] > 0 || this.ended) return;
-    this.skillCd[k] = SKILL[s].cd * this.cdMul;
+    this.skillCd[k] = SKILL[s].cd * this.cdMul; this.hooks.react?.('skill');
     synthTone(780, 0.15, 'triangle', 0.06); synthTone(1170, 0.2, 'triangle', 0.05, undefined, 0.08);
     if (s === 'shield') this.shieldT = 2;
     if (s === 'slow') this.slowT = 3;
@@ -232,7 +243,7 @@ export class StreamRun {
       this.puffs.push({ x: this.px, y: this.py, t: 0, color: '#ff8fb0', r: 140 });
     }
   }
-  private magnetBoost = 0; private riftT = 0;
+  magnetBoost = 0; riftT = 0;
 
   // ---------------- 波次 ----------------
   private nextWave() {
@@ -242,13 +253,13 @@ export class StreamRun {
     this.event = null; this.wind = 0; this.smoke = [];
     if (w !== 'gift' && Math.random() < 0.75) this.startEvent(pick(['wifi', 'pot', 'alarm', 'window', 'orange', 'parcel'] as EventId[]));
     if (w === 'boss') {
-      this.boss = { x: W / 2, y: 110, hp: 1, max: 1, bars: 3, layer: 0, t: 0, cd: 1.2, ang: 0, swap: 0 };
-      this.boss.max = this.boss.hp = Math.round(140 * this.diff);
+      this.boss = { x: W / 2, y: 100, hp: 1, max: 1, bars: 3, layer: 0, t: 0, cd: 1.2, ang: 0, swap: 0 };
+      this.boss.max = this.boss.hp = Math.round(140 * this.diff); this.hooks.react?.('boss');
       synthTone(220, 0.5, 'sawtooth', 0.05, 440);
     }
   }
   private startEvent(e: EventId) {
-    this.event = e; this.eventT = 0;
+    this.event = e; this.eventT = 0; this.hooks.react?.('event');
     this.hud.event.innerHTML = `<img src="${iconURL(EVENT_ICON[e], '#ff6b6b')}" style="width:54px;animation:vshake .4s infinite"/>`;
     if (e === 'pot') for (let i = 0; i < 5; i++) this.smoke.push({ x: rand(0, W), y: rand(150, 560), r: rand(60, 110), vx: rand(-20, 20) });
     if (e === 'window') this.wind = pick([-1, 1]) * 70;
@@ -264,8 +275,8 @@ export class StreamRun {
     if (w === 'chat' || w === 'chat2') { foe(w === 'chat' ? 0 : 1); this.spawnT = 0.9 / d; }
     if (w === 'flood') {
       // 刷屏：一整排弹幕条压下来，中间留一个口子
-      const gap = rand(60, W - 140), layer = L();
-      for (let x = 20; x < W; x += 74) if (x < gap || x > gap + 110) this.bullets.push(this.bar(x + 30, -10, 0, 95 * d, layer));
+      const gap = rand(60, W - 180), layer = L();
+      for (let x = 20; x < W; x += 74) if (x < gap || x > gap + 130) this.bullets.push(this.bar(x + 30, -10, 0, 95 * d, layer));
       if (Math.random() < 0.5) foe(0, 5);
       this.spawnT = 1.55 / Math.sqrt(d);
     }
@@ -275,6 +286,14 @@ export class StreamRun {
       for (let i = 0; i < n; i++) { const a = off + i / n * Math.PI * 2; this.bullets.push({ x: cx, y: cy, vx: Math.cos(a) * 110 * d, vy: Math.sin(a) * 110 * d, r: 9, w: 0, h: 0, layer, kind: 'q', color: '#fff', grazed: false, t: 0 }); }
       if (Math.random() < 0.4) foe(2, 5);
       this.spawnT = 1.25 / Math.sqrt(d);
+    }
+    if (w === 'scroll') {
+      // 横着飘过去的弹幕（就像真的直播间），偶尔整齐一排
+      const layer = L(), y = rand(70, H - 160);
+      if (Math.random() < 0.25) for (let i = 0; i < 5; i++) this.bullets.push(this.bar(W + 40 + i * 90, y, -200 * d, 0, layer));
+      else this.bullets.push(this.bar(W + 40, y, -rand(150, 260) * d, 0, layer));
+      if (Math.random() < 0.2) foe(0, 5);
+      this.spawnT = 0.28 / Math.sqrt(d);
     }
     if (w === 'gift') {
       // 礼物雨（喘口气）
@@ -286,7 +305,7 @@ export class StreamRun {
   private bar(x: number, y: number, vx: number, vy: number, layer: Layer): Bullet {
     return { x, y, vx, vy, r: 0, w: rand(46, 72), h: 12, layer, kind: 'bar', color: pick(BAR_COLORS), grazed: false, t: 0 };
   }
-  private dot(x: number, y: number, a: number, sp: number, layer: Layer, kind: Bullet['kind'] = 'dot', color = '#ffb3c4'): Bullet {
+  private dot(x: number, y: number, a: number, sp: number, layer: Layer, kind: Bullet['kind'] = 'dot', color = '#ff4f86'): Bullet {
     return { x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: kind === 'star' ? 8 : 7, w: 0, h: 0, layer, kind, color, grazed: false, t: 0 };
   }
   private aim(x: number, y: number) { return Math.atan2(this.py - y, this.px - x); }
@@ -307,17 +326,22 @@ export class StreamRun {
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) mx += 1;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) my -= 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) my += 1;
-    const focus = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const focus = this.focus = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
     const len = Math.hypot(mx, my) || 1, sp = this.speed * (focus ? 0.42 : 1);
     this.px += (mx / len * sp + this.wind) * dt; this.py += my / len * sp * dt;
-    this.px = Math.max(14, Math.min(W - 14, this.px)); this.py = Math.max(60, Math.min(H - 20, this.py));
+    this.px = Math.max(14, Math.min(W - 14, this.px)); this.py = Math.max(50, Math.min(H - 20, this.py));
+    // 瞄准：鼠标指到哪打到哪（双摇杆）；没动过鼠标就往前打
+    if (this.mouse && this.hooks.aim) { const p = this.hooks.aim(this.mouse.x, this.mouse.y); if (p) this.aimPt = p; }
+    else if (this.mouse) this.aimPt = { x: (this.mouse.x - this.ox) / this.scale, y: (this.mouse.y - this.oy) / this.scale };
+    if (this.aimPt && Math.hypot(this.aimPt.x - this.px, this.aimPt.y - this.py) > 20) this.aimAngle = Math.atan2(this.aimPt.y - this.py, this.aimPt.x - this.px);
     // 发射爱心
     this.fireT -= dt;
     if (this.fireT <= 0) {
       this.fireT = 0.11;
       const mul = this.dmg * (this.layer ? this.inkMul : this.colorMul);
-      for (let i = 0; i < this.shots; i++) this.myShots.push({ x: this.px + (i - (this.shots - 1) / 2) * 12, y: this.py - 14, vx: 0, vy: -620, dmg: mul, layer: this.layer });
-      for (let i = 1; i <= this.side; i++) for (const s of [-1, 1]) this.myShots.push({ x: this.px, y: this.py - 10, vx: s * 140 * i, vy: -580, dmg: mul * 0.7, layer: this.layer });
+      const a = this.aimAngle, ca = Math.cos(a), sa = Math.sin(a);
+      for (let i = 0; i < this.shots; i++) { const o = (i - (this.shots - 1) / 2) * 12; this.myShots.push({ x: this.px - sa * o + ca * 14, y: this.py + ca * o + sa * 14, vx: ca * 620, vy: sa * 620, dmg: mul, layer: this.layer }); }
+      for (let i = 1; i <= this.side; i++) for (const s of [-1, 1]) { const b = a + s * 0.22 * i; this.myShots.push({ x: this.px, y: this.py, vx: Math.cos(b) * 590, vy: Math.sin(b) * 590, dmg: mul * 0.7, layer: this.layer }); }
       if (this.catT > 0) { const tgt = this.nearestFoe(); const a = tgt ? Math.atan2(tgt.y - (this.py - 30), tgt.x - this.catX) : -Math.PI / 2; this.myShots.push({ x: this.catX, y: this.py - 30, vx: Math.cos(a) * 560, vy: Math.sin(a) * 560, dmg: mul * 0.8, layer: this.layer }); }
     }
     this.catX += (this.px + 46 - this.catX) * Math.min(1, dt * 6);
@@ -352,7 +376,7 @@ export class StreamRun {
     // 我的爱心
     for (const s of this.myShots) { s.x += s.vx * dt; s.y += s.vy * dt; }
     this.myShots = this.myShots.filter(s => {
-      if (s.y < -20 || s.x < -20 || s.x > W + 20) return false;
+      if (s.y < -20 || s.y > H + 20 || s.x < -20 || s.x > W + 20) return false;
       for (const f of this.foes) if ((f.layer === s.layer || this.riftT > 0) && Math.abs(s.x - f.x) < f.w / 2 && Math.abs(s.y - f.y) < 14) { f.hp -= s.dmg; this.addViewers(0.6); return false; }
       if (this.boss && (this.boss.layer === s.layer || this.riftT > 0) && Math.hypot(s.x - this.boss.x, s.y - this.boss.y) < 46) { this.damageBoss(s.dmg); return false; }
       return true;
@@ -364,7 +388,7 @@ export class StreamRun {
       if (b.layer !== this.layer) continue;
       const d = this.distTo(b);
       if (d < 4.5 && this.inv <= 0 && this.shieldT <= 0 && this.flick <= 0) { this.hit(b); break; }
-      if (!b.grazed && d < this.grazeR) { b.grazed = true; this.addViewers((3 + this.viewers * 0.004) * this.grazeMul); synthTone(1600, 0.03, 'square', 0.015); this.puffs.push({ x: this.px, y: this.py, t: 0.5, color: '#fff6c8', r: 10 }); }
+      if (!b.grazed && d < this.grazeR) { b.grazed = true; this.hooks.react?.('graze'); this.addViewers((3 + this.viewers * 0.004) * this.grazeMul); synthTone(1600, 0.03, 'square', 0.015); this.puffs.push({ x: this.px, y: this.py, t: 0.5, color: '#fff6c8', r: 10 }); }
     }
     // 礼物
     const mR = this.magnetR * (this.magnetBoost > 0 ? 8 : 1);
@@ -381,10 +405,11 @@ export class StreamRun {
     for (const p of this.puffs) p.t += dt;
     this.puffs = this.puffs.filter(p => p.t < 0.6);
     this.peak = Math.max(this.peak, this.viewers);
-    if (Math.floor(this.time * 8) !== Math.floor((this.time - dt) * 8)) this.renderHud();
+    if (Math.floor(this.time * 8) !== Math.floor((this.time - dt) * 8)) { this.renderHud(); this.hooks.heat?.(this.viewers); }
     // 网线松了：画面隔几帧才刷新
-    if (this.event === 'wifi' && Math.floor(this.time * 30) % 3) return;
-    this.draw();
+    if (this.event === 'wifi' && Math.floor(this.time * 30) % 3) { this.lagFrame = true; return; }
+    this.lagFrame = false;
+    if (this.hooks.mode3d) this.drawOverlay(); else this.draw();
   }
   private distTo(b: Bullet) {
     if (b.kind === 'bar') { const dx = Math.max(0, Math.abs(this.px - b.x) - b.w / 2), dy = Math.max(0, Math.abs(this.py - b.y) - b.h / 2); return Math.hypot(dx, dy); }
@@ -392,6 +417,7 @@ export class StreamRun {
   }
   private nearestFoe() { let best: { x: number; y: number } | null = this.boss && this.boss.layer === this.layer ? this.boss : null, bd = 1e9; for (const f of this.foes) { if (f.layer !== this.layer) continue; const d = Math.hypot(f.x - this.px, f.y - this.py); if (d < bd) { bd = d; best = f; } } return best; }
   private killFoe(f: Foe) {
+    this.hooks.react?.('kill');
     this.addViewers(10 + this.viewers * 0.01);
     for (let i = 0; i < 2; i++) this.picks.push({ x: f.x + rand(-20, 20), y: f.y, vx: rand(-40, 40), vy: -60, kind: 'gift' });
     if (Math.random() < 0.05) this.picks.push({ x: f.x, y: f.y, vx: 0, vy: -40, kind: 'bomb' });
@@ -402,7 +428,7 @@ export class StreamRun {
   private hit(b: Bullet) {
     this.bullets.splice(this.bullets.indexOf(b), 1);
     if (this.shield > 0) { this.shield--; this.inv = 0.8; synthTone(500, 0.2, 'triangle', 0.08, 900); return; }
-    this.hp--; this.inv = this.iTime; this.shake = 0.35;
+    this.hp--; this.inv = this.iTime; this.shake = 0.35; this.hooks.react?.('hit');
     this.viewers = Math.max(7, this.viewers * 0.9);
     this.bullets = this.bullets.filter(o => Math.hypot(o.x - this.px, o.y - this.py) > 80);
     synthTone(300, 0.3, 'sine', 0.08, 120); synthNoise(0.2, 0.08, 400);
@@ -411,8 +437,8 @@ export class StreamRun {
   private collect(p: Pick) {
     if (p.kind === 'gift') { this.gifts += 1; this.addViewers(2); synthTone(1320, 0.05, 'sine', 0.03); }
     if (p.kind === 'heart') { this.addViewers(1.5); }
-    if (p.kind === 'big') { this.gifts += 15; this.addViewers(60); [784, 988, 1318].forEach((f, i) => synthTone(f, 0.2, 'triangle', 0.06, undefined, i * 0.07)); }
-    if (p.kind === 'orange') { this.hp = Math.min(this.maxHp + 1, this.hp + 1); synthTone(880, 0.2, 'triangle', 0.07); synthTone(1175, 0.25, 'triangle', 0.06, undefined, 0.1); }
+    if (p.kind === 'big') { this.hooks.react?.('gift'); this.gifts += 15; this.addViewers(60); [784, 988, 1318].forEach((f, i) => synthTone(f, 0.2, 'triangle', 0.06, undefined, i * 0.07)); }
+    if (p.kind === 'orange') { this.hooks.react?.('heal'); this.hp = Math.min(this.maxHp + 1, this.hp + 1); synthTone(880, 0.2, 'triangle', 0.07); synthTone(1175, 0.25, 'triangle', 0.06, undefined, 0.1); }
     if (p.kind === 'bomb') { this.bombs = Math.min(5, this.bombs + 1); synthTone(990, 0.2, 'square', 0.05); }
   }
   private addViewers(n: number) { this.viewers += n; }
@@ -420,7 +446,7 @@ export class StreamRun {
   // ---------------- Kimo熊 ----------------
   private bossStep(dt: number) {
     const b = this.boss!; b.t += dt; b.cd -= dt;
-    b.x = W / 2 + Math.sin(b.t * 0.7) * 150; b.y = 110 + Math.sin(b.t * 1.3) * 18;
+    b.x = W / 2 + Math.sin(b.t * 0.7) * 300; b.y = 100 + Math.sin(b.t * 1.3) * 18;
     const phase = 3 - b.bars, d = this.diff;
     // 第三段：每 4 秒换一次次元
     if (phase === 2) { b.swap -= dt; if (b.swap <= 0) { b.swap = 4; b.layer = (1 - b.layer) as Layer; this.puffs.push({ x: b.x, y: b.y, t: 0, color: '#ffffff', r: 90 }); } }
@@ -428,7 +454,7 @@ export class StreamRun {
     if (phase === 0) {
       // 扇形瞄准 + 几条评论
       const a = this.aim(b.x, b.y);
-      for (let i = -2; i <= 2; i++) this.bullets.push(this.dot(b.x, b.y + 30, a + i * 0.18, 170 * d, 0, 'dot', '#ff8fb0'));
+      for (let i = -2; i <= 2; i++) this.bullets.push(this.dot(b.x, b.y + 30, a + i * 0.18, 170 * d, 0, 'dot', '#ff4f86'));
       if (Math.random() < 0.5) this.bullets.push(this.bar(rand(40, W - 40), -10, 0, 120 * d, 0));
       b.cd = 0.85 / Math.sqrt(d);
     } else if (phase === 1) {
@@ -440,7 +466,7 @@ export class StreamRun {
     } else {
       // 混合：两层交替的爆发 + 刷屏
       const n = 18, off = Math.random() * 6;
-      for (let i = 0; i < n; i++) this.bullets.push(this.dot(b.x, b.y, off + i / n * Math.PI * 2, 130 * d, (i % 2) as Layer, i % 2 ? 'star' : 'dot', i % 2 ? '#222' : '#ffb3c4'));
+      for (let i = 0; i < n; i++) this.bullets.push(this.dot(b.x, b.y, off + i / n * Math.PI * 2, 130 * d, (i % 2) as Layer, i % 2 ? 'star' : 'dot', i % 2 ? '#222' : '#ff4f86'));
       if (Math.random() < 0.4) { const gap = rand(60, W - 140), layer = (Math.random() < 0.5 ? 0 : 1) as Layer; for (let x = 20; x < W; x += 74) if (x < gap || x > gap + 120) this.bullets.push(this.bar(x + 30, -10, 0, 100 * d, layer)); }
       b.cd = 0.75 / Math.sqrt(d);
     }
@@ -449,7 +475,7 @@ export class StreamRun {
     const b = this.boss!; if (!force && this.inv > 0 && false) return;
     b.hp -= n; this.addViewers(0.4);
     if (b.hp <= 0) {
-      b.bars--; this.puffs.push({ x: b.x, y: b.y, t: 0, color: '#ffd25a', r: 160 });
+      b.bars--; this.hooks.react?.('phase'); this.puffs.push({ x: b.x, y: b.y, t: 0, color: '#ffd25a', r: 160 });
       this.bullets = []; this.gifts += 10;
       for (let i = 0; i < 12; i++) this.picks.push({ x: b.x + rand(-40, 40), y: b.y, vx: rand(-120, 120), vy: rand(-120, 20), kind: 'gift' });
       [523, 659, 784].forEach((f, i) => synthTone(f, 0.25, 'triangle', 0.07, undefined, i * 0.08));
@@ -493,7 +519,7 @@ export class StreamRun {
     this.showChoices(choices);
   }
   private showChoices(choices: PerkId[]) {
-    const ov = div(this.root, 'position:absolute;inset:0;z-index:10;background:rgba(20,14,30,.55);display:grid;place-items:center;animation:vfade .3s');
+    const ov = div(this.root, 'position:absolute;inset:0;z-index:10;pointer-events:auto;background:rgba(20,14,30,.55);display:grid;place-items:center;animation:vfade .3s');
     const row = div(ov, 'display:flex;gap:18px;flex-wrap:wrap;justify-content:center');
     for (const c of choices) {
       const meta = PERK[c];
@@ -525,22 +551,28 @@ export class StreamRun {
     this.renderHud();
   }
 
+  lagFrame = false;
+  /** 3D 模式：只画烟（挡视线）和慢动作的蓝色 */
+  private drawOverlay() {
+    const c = this.ctx, w = this.cv.width / Math.min(2, devicePixelRatio || 1), h = this.cv.height / Math.min(2, devicePixelRatio || 1);
+    c.clearRect(0, 0, w, h);
+    if (this.slowT > 0 || this.slowmo > 0) { c.fillStyle = 'rgba(111,166,238,.14)'; c.fillRect(0, 0, w, h); }
+    for (const s of this.smoke) { const x = s.x / W * w, y = s.y / H * h, r = s.r * 1.8; const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(110,110,118,.9)'); g.addColorStop(1, 'rgba(110,110,118,0)'); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+  }
   // ---------------- 画面 ----------------
   private draw() {
     const c = this.ctx, w = this.cv.width / Math.min(2, devicePixelRatio || 1), h = this.cv.height / Math.min(2, devicePixelRatio || 1);
     c.save();
     c.clearRect(0, 0, w, h);
     // 底色：半透明，后面还能看见坐在厕所门口的豆沙
-    c.fillStyle = this.layer ? 'rgba(250,248,240,.72)' : 'rgba(18,12,32,.62)'; c.fillRect(0, 0, w, h);
+    // 不铺底色：弹幕直接飘在摄像头画面（3D 的豆沙）上面，只压暗一点四角
+    const vg = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.7);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, this.layer ? 'rgba(0,0,0,.25)' : 'rgba(20,10,40,.35)'); c.fillStyle = vg; c.fillRect(0, 0, w, h);
     const sx = this.shake > 0 ? rand(-6, 6) : 0, sy = this.shake > 0 ? rand(-6, 6) : 0;
     c.translate(this.ox + sx, this.oy + sy); c.scale(this.scale, this.scale);
     // 直播窗口边框
-    c.strokeStyle = this.layer ? '#222' : 'rgba(255,255,255,.85)'; c.lineWidth = 3; c.beginPath(); c.roundRect(0, 0, W, H, 18); c.stroke();
+    c.strokeStyle = this.layer ? 'rgba(0,0,0,.5)' : 'rgba(255,255,255,.4)'; c.lineWidth = 2; c.setLineDash([10, 8]); c.beginPath(); c.roundRect(0, 0, W, H, 18); c.stroke(); c.setLineDash([]);
     c.save(); c.beginPath(); c.roundRect(0, 0, W, H, 18); c.clip();
-    if (this.layer) { // 漫画次元的网点
-      c.fillStyle = 'rgba(0,0,0,.07)';
-      for (let y = 0; y < H; y += 9) for (let x = (y / 9) % 2 ? 4 : 0; x < W; x += 9) { c.beginPath(); c.arc(x, y, 1.6, 0, 7); c.fill(); }
-    }
     // 观众（彩色评论条，带血）
     for (const f of this.foes) {
       const own = f.layer === this.layer || this.riftT > 0; c.globalAlpha = own ? 1 : 0.22;
@@ -558,16 +590,18 @@ export class StreamRun {
       const own = b.layer === this.layer; c.globalAlpha = own ? 1 : 0.18;
       if (b.kind === 'bar') {
         c.fillStyle = b.layer ? '#111' : b.color; c.beginPath(); c.roundRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 6); c.fill();
-        if (b.layer) { c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.stroke(); }
+        c.strokeStyle = '#fff'; c.lineWidth = 2.5; c.stroke();
+        c.fillStyle = 'rgba(255,255,255,.75)'; c.fillRect(b.x - b.w / 2 + 8, b.y - 1.5, b.w - 16, 3);
       } else if (b.kind === 'q') {
-        c.fillStyle = b.layer ? '#111' : '#fff'; c.beginPath(); c.arc(b.x, b.y, b.r, 0, 7); c.fill();
+        c.fillStyle = b.layer ? '#111' : '#fff'; c.beginPath(); c.arc(b.x, b.y, b.r, 0, 7); c.fill(); c.strokeStyle = b.layer ? '#fff' : '#6a4a8a'; c.lineWidth = 1.5; c.stroke();
         c.fillStyle = b.layer ? '#fff' : '#6a4a8a'; c.font = 'bold 12px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', b.x, b.y + 1);
       } else if (b.kind === 'star') {
         c.fillStyle = b.layer ? '#111' : '#ffd25a'; star(c, b.x, b.y, b.r + 2, b.t * 4); c.fill();
-        if (b.layer) { c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.stroke(); }
+        c.strokeStyle = b.layer ? '#fff' : 'rgba(80,40,0,.8)'; c.lineWidth = 1.5; c.stroke();
       } else {
         c.fillStyle = b.layer ? '#111' : b.color; c.beginPath(); c.arc(b.x, b.y, b.r, 0, 7); c.fill();
-        c.strokeStyle = b.layer ? '#fff' : 'rgba(255,255,255,.9)'; c.lineWidth = 2; c.stroke();
+        c.strokeStyle = b.layer ? '#fff' : 'rgba(255,255,255,.95)'; c.lineWidth = 2.5; c.stroke();
+        if (!b.layer) { c.strokeStyle = 'rgba(60,20,60,.6)'; c.lineWidth = 1; c.beginPath(); c.arc(b.x, b.y, b.r + 2, 0, 7); c.stroke(); }
       }
     }
     c.globalAlpha = 1;
@@ -604,10 +638,11 @@ export class StreamRun {
     if (this.ended) return;
     this.ended = true;
     this.root.querySelectorAll<HTMLDivElement>('div').forEach(d => { if (d.style.zIndex === '10') d.remove(); }); this.tip.style.display = 'none';
+    this.hooks.react?.(won ? 'win' : 'lose'); this.hooks.layer?.(0);
     const m = this.meta;
     m.gifts += this.gifts; m.runs++; if (won) m.wins++; m.best = Math.max(m.best, Math.round(this.peak));
     saveMeta(m);
-    const res = div(this.root, 'position:absolute;inset:0;z-index:20;display:grid;place-items:center;background:rgba(20,14,30,.6);animation:vfade .4s');
+    const res = div(this.root, 'position:absolute;inset:0;z-index:20;pointer-events:auto;display:grid;place-items:center;background:rgba(20,14,30,.6);animation:vfade .4s');
     const box = div(res, 'display:flex;flex-direction:column;align-items:center;gap:14px;animation:cpop .5s');
     div(box, 'display:flex;align-items:center;gap:20px',
       `<div style="width:110px;height:110px;border-radius:50%;overflow:hidden;background:#fffaf0;box-shadow:0 0 0 5px #fff"><img src="${emoteUrl(won ? 'e113' : 'e069', true)}" style="width:100%;height:100%;object-fit:cover"/></div>`

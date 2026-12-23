@@ -22,7 +22,9 @@ import { toon, box, rnd, ease, skyTex, makeBox, makeClock, makeTangerines, makeS
 import { iconSprite, iconURL, keycap, IconKind } from './icons';
 import { RhythmLane, ensureStyles, CROWN_SVG } from './stream';
 import { CardGame } from './cards';
-import { StreamRun, openStudio, RunResult } from './danmaku';
+import { StreamRun, openStudio, RunResult, ReactKind } from './danmaku';
+import { makeMangaPass } from './mangaPass';
+import { DoushaShip } from './cockpit';
 import { loadMeta, Meta } from './streamMeta';
 import { loadHome, HomeScene, FLOOR as F } from './homeScene';
 import { synthTone, synthNoise, sfx } from '../../core/audio';
@@ -63,6 +65,10 @@ export class Villa {
   private dousha!: Actor; private shitsu!: Actor;
   private camYaw = 0.25; private camPitch = 0.38; private camDist = 3.2;
   private camOverride: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
+  // 直播时摄像头里的豆沙
+  private renderPass!: RenderPass; private ship: DoushaShip | null = null;
+  private manga = makeMangaPass(); private mangaTarget = 0; private camShake = 0; private fovKick = 0;
+  private faceT = 0; private faceBase: Record<string, number> = {}; private talkT = 0; private runViewers = 7; private grazeCd = 0;
   private inters: Inter[] = [];
   private tweens: { t: number; dur: number; fn: (k: number) => void; end?: () => void }[] = [];
   private busy = 0; private goal: THREE.Vector3 | null = null;
@@ -521,13 +527,14 @@ export class Villa {
   }
   private setupPost() {
     this.composer = new EffectComposer(this.renderer);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.renderPass = new RenderPass(this.scene, this.camera); this.composer.addPass(this.renderPass);
     this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(512, 512), 0.4, 0.5, 0.86));
     this.composer.addPass(new OutputPass());
+    this.composer.addPass(this.manga);
   }
   resize() {
     const w = this.host.clientWidth || innerWidth, h = this.host.clientHeight || innerHeight;
-    this.renderer.setSize(w, h, false); this.composer?.setSize(w, h);
+    this.renderer.setSize(w, h, false); this.composer?.setSize(w, h); this.manga.uniforms.res.value.set(w, h); this.ship?.resize(w, h);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
   start() { this.last = performance.now(); const loop = () => { this.raf = requestAnimationFrame(loop); const now = performance.now(); this.step(Math.min(0.05, (now - this.last) / 1000)); this.last = now; }; loop(); }
@@ -675,19 +682,87 @@ export class Villa {
     this.studioPhones.visible = false; this.phonesOnHead.visible = true;
     this.thronHint.visible = false; this.helpEl.style.opacity = '0';
     // 笔记本摄像头的视角（从马桶上往门口看）
-    this.camOverride = { pos: V3(P.toilet.x, F + 1.2, P.toilet.z + 0.15), look: V3(P.chair.x, F + 1.08, P.chair.z) };
-    this.camera.fov = 66; this.camera.updateProjectionMatrix();
+    this.camOverride = { pos: V3(P.toilet.x, F + 1.12, P.toilet.z + 0.2), look: V3(P.chair.x, F + 1.02, P.chair.z) };
+    this.camera.fov = 52; this.camera.updateProjectionMatrix();
     this.toiletLight.intensity = 0.6;
     this.showCard('马桶盖当桌子刚好。回声也好，适合开播。');
     // 开播前：直播间（用礼物升级设备）
     this.studioOpen = true;
     openStudio(this.host, this.meta, () => {
       this.studioOpen = false;
-      this.run = new StreamRun(this.host, this.meta, r => { this.run = null; this.afterRun(r); });
+      this.faceBase = { ...this.dousha.face }; this.cardEl.style.display = 'none'; this.cardTimer = 0;
+      this.enterShip();
+      this.run = new StreamRun(this.host, this.meta, r => { this.run = null; this.afterRun(r); }, {
+        mode3d: true,
+        react: k => { this.streamReact(k); if (k === 'hit') this.ship?.bump(0.6); if (k === 'bomb' || k === 'phase') this.ship?.bump(0.35); },
+        layer: l => { this.mangaTarget = l; this.ship?.setLayer(l); synthNoise(0.25, 0.05, 3000, 0.4, 0, 'highpass'); },
+        heat: v => { this.runViewers = v; },
+        aim: (cx, cy) => { const r = this.renderer.domElement.getBoundingClientRect(); return this.ship?.aimAt((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height * 2 - 1)) ?? null; },
+        view: () => this.ship?.toggleView(),
+      });
     }, () => { this.studioOpen = false; this.standUp(); });
+  }
+  /** 弹幕里发生的事 → 摄像头里豆沙的表情和动作 */
+  private streamReact(k: ReactKind) {
+    const d = this.dousha;
+    const face = (f: Record<string, number>, t: number) => { d.face = { ...f }; this.faceT = t; };
+    const talk = (t: number) => { this.talkT = t; if (d.current === 'Sitting_Idle_Loop') d.play('Sitting_Talking_Loop', { fade: 0.2 }); };
+    switch (k) {
+      case 'hit': face({ Fcl_EYE_Sorrow: 1, Fcl_MTH_Sorrow: 0.9 }, 0.9); this.camShake = 0.35; this.fovKick = -5; break;
+      case 'bomb': face({ Fcl_EYE_Fun: 1, Fcl_MTH_Large: 1 }, 1.8); talk(1.8); this.fovKick = 6; this.camShake = 0.2; break;
+      case 'dodge': face({ Fcl_EYE_Surprised: 1, Fcl_EYE_Spread: 0.6, Fcl_MTH_Surprised: 0.9 }, 0.7); this.fovKick = 4; break;
+      case 'kill': if (this.faceT <= 0) face({ Fcl_EYE_Fun: 0.6, Fcl_MTH_Joy: 0.9 }, 0.35); break;
+      case 'graze': if (this.grazeCd <= 0 && this.faceT <= 0) { face({ Fcl_EYE_Surprised: 0.6, Fcl_MTH_Small: 0.8 }, 0.25); this.grazeCd = 0.6; } break;
+      case 'boss': face({ Fcl_EYE_Angry: 0.8, Fcl_MTH_Angry: 0.7 }, 2); talk(1.5); this.camShake = 0.25; break;
+      case 'phase': face({ Fcl_EYE_Fun: 1, Fcl_MTH_Fun: 1 }, 1.2); talk(1); break;
+      case 'heal': case 'gift': face({ Fcl_EYE_Fun: 1, Fcl_MTH_Joy: 1 }, 1.2); talk(1.2); break;
+      case 'skill': face({ Fcl_EYE_Angry: 0.4, Fcl_MTH_Fun: 0.8 }, 0.6); this.fovKick = 3; break;
+      case 'event': face({ Fcl_EYE_Surprised: 1, Fcl_MTH_Surprised: 1 }, 0.8); break;
+      case 'win': face({ Fcl_EYE_Fun: 1, Fcl_MTH_Joy: 1 }, 99); d.play('Sitting_Talking_Loop', { fade: 0.2 }); this.talkT = 0; break;
+      case 'lose': face({ Fcl_EYE_Sorrow: 1, Fcl_MTH_Sorrow: 1 }, 99); break;
+    }
+  }
+  /** 每帧：表情回落、漫画滤镜渐变、镜头抖动、灯带跟着人气闪 */
+  private streamTick(dt: number) {
+    const m = this.manga.uniforms;
+    m.amount.value += (this.mangaTarget - m.amount.value) * Math.min(1, dt * 10);
+    if (this.faceT > 0) { this.faceT -= dt; if (this.faceT <= 0) this.dousha.face = { ...this.faceBase }; }
+    if (this.talkT > 0) { this.talkT -= dt; if (this.talkT <= 0 && this.dousha.current === 'Sitting_Talking_Loop') this.dousha.play('Sitting_Idle_Loop', { fade: 0.3 }); }
+    this.grazeCd -= dt;
+    this.camShake = Math.max(0, this.camShake - dt);
+    this.fovKick *= Math.max(0, 1 - dt * 6);
+    if (this.run || this.studioOpen) {
+      this.camera.fov = 52 + this.fovKick; this.camera.updateProjectionMatrix();
+      if (this.camShake > 0) this.camera.position.add(V3(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(this.camShake * 0.06));
+      const hue = (performance.now() / 3000) % 1, heat = Math.min(1, Math.log10(Math.max(10, this.runViewers)) / 4);
+      for (const [i, l] of this.leds.entries()) (l.material as THREE.MeshBasicMaterial).color.setHSL((hue + i * 0.3) % 1, this.mangaTarget ? 0 : 0.85, 0.45 + heat * 0.3);
+      this.toiletLight.color.setHSL((hue + 0.1) % 1, 0.5, 0.75); this.toiletLight.intensity = 0.5 + heat * 0.6;
+    }
+  }
+  /** 开播：厕所一闪，变成豆沙船 */
+  private enterShip() {
+    if (!this.ship) { this.ship = new DoushaShip(); }
+    const w = this.host.clientWidth || innerWidth, h = this.host.clientHeight || innerHeight; this.ship.resize(w, h);
+    this.flash();
+    this.ship.seatActor(this.dousha.object); this.dousha.play('Sitting_Idle_Loop', { fade: 0 }); this.dousha.settle();
+    this.ship.fp = false;
+    this.renderPass.scene = this.ship.scene; this.renderPass.camera = this.ship.camera;
+    synthTone(220, 0.6, 'sawtooth', 0.04, 880); synthNoise(0.5, 0.05, 2000, 0.3);
+  }
+  private leaveShip() {
+    this.flash();
+    this.renderPass.scene = this.scene; this.renderPass.camera = this.camera;
+    const d = this.dousha;
+    this.scene.add(d.object); d.object.position.copy(P.chair); d.object.rotation.set(0, Math.PI, 0); d.settle();
+  }
+  private flash() {
+    const f = document.createElement('div'); f.style.cssText = 'position:absolute;inset:0;background:#fff;z-index:60;pointer-events:none;transition:opacity .6s';
+    this.host.appendChild(f); requestAnimationFrame(() => requestAnimationFrame(() => { f.style.opacity = '0'; })); setTimeout(() => f.remove(), 700);
   }
   /** 一场直播结束 */
   private afterRun(r: RunResult) {
+    this.leaveShip();
+    this.dousha.face = { ...this.faceBase }; this.faceT = 0; this.mangaTarget = 0; this.manga.uniforms.amount.value = 0;
     this.standUp();
     this.phonesOnHead.visible = false; this.studioPhones.visible = true;
     if (this.meta.wins > 0) { this.crownOnHead.visible = true; this.studioCrown.visible = false; }
@@ -887,6 +962,8 @@ export class Villa {
       this.bubbleEl.style.display = visible ? '' : 'none';
       this.bubbleEl.style.left = `${(hpos.x + 1) / 2 * 100}%`; this.bubbleEl.style.top = `${(1 - hpos.y) / 2 * 100}%`;
     }
+    this.streamTick(dt); this.manga.uniforms.time.value += dt;
+    if (this.run && this.ship) this.ship.update(dt, this.run);
     if (!this.noRender) this.composer.render();
   }
   private noRender = false;
