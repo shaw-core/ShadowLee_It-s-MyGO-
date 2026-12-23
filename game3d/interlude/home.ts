@@ -16,9 +16,9 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Line3 } from 'three';
-import { Actor, loadDousha, loadShitsu } from './cast';
+import { Actor, loadDousha, loadShitsu, rimDir } from './cast';
 import { pandaDoll } from './doushaAcc';
-import { toon, box, rnd, ease, skyTex, makeBox, makeClock, makeTangerines, makeCrown, makeHeadphones, makeLedStrip, canvasTex } from './props';
+import { toon, box, rgeo, loadProp, rnd, ease, skyTex, makeBox, makeClock, makeTangerines, makeCrown, makeHeadphones, makeLedStrip, canvasTex } from './props';
 import { iconSprite, iconURL, keycap, IconKind } from './icons';
 import { RhythmLane, ensureStyles, CROWN_SVG } from './stream';
 import { CardGame, COLOR as CARD_COLOR, EMOTE as CARD_EMOTE, ICON as CARD_ICON, COUNTS as CARD_COUNTS } from './cards';
@@ -31,10 +31,13 @@ import { StreamRun, openTitle, RunResult, ReactKind } from './danmaku';
 import { makeMangaPass } from './mangaPass';
 import { DoushaShip } from './cockpit';
 import { loadMeta, Meta } from './streamMeta';
+import { makeSunShafts, makeContactShadow } from './atmos';
 import { loadHome, loadArea, HomeScene, AreaId, UP_ORIGIN, FLOOR as F } from './homeScene';
 import { synthTone, synthNoise, sfx } from '../../core/audio';
 
 const V3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+/** 太阳相对角色的位置：傍晚低角度，从西南边照进来。改这里要同步改 tools/interlude/bake_home.py */
+const SUN_OFS = V3(-14, 10, 10);
 const STREAM_LEN = 150;
 const R = 0.24, HEIGHT = 1.55;      // 角色碰撞胶囊
 
@@ -66,7 +69,7 @@ export class Villa {
   camera = new THREE.PerspectiveCamera(55, 1, 0.05, 400);
   composer!: EffectComposer;
   private home!: HomeScene;
-  private sun!: THREE.DirectionalLight;
+  private sun!: THREE.DirectionalLight; private fill!: THREE.DirectionalLight;
   private raf = 0; private last = 0;
   private keys = new Set<string>();
   private dousha!: Actor; private shitsu!: Actor;
@@ -117,7 +120,7 @@ export class Villa {
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NeutralToneMapping; this.renderer.toneMappingExposure = 1.0;
-    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     host.appendChild(this.renderer.domElement);
     this.renderer.domElement.style.cssText = 'width:100%;height:100%;display:block;touch-action:none';
   }
@@ -136,6 +139,7 @@ export class Villa {
     this.hooks.progress(0.9);
     d.object.position.copy(P.spawn); d.object.rotation.y = Math.PI;
     this.scene.add(d.object, s.object);
+    d.object.add(makeContactShadow(0.4)); s.object.add(makeContactShadow(0.36));
     this.placeShitsu(0);
     d.settle();
     this.setupCrown();
@@ -154,16 +158,17 @@ export class Villa {
     const sky = new THREE.Mesh(new THREE.CylinderGeometry(150, 150, 110, 48, 1, true), new THREE.MeshBasicMaterial({ map: skyTex(), side: THREE.BackSide, toneMapped: false, fog: false }));
     (sky.material as THREE.MeshBasicMaterial).map!.wrapS = THREE.RepeatWrapping; (sky.material as THREE.MeshBasicMaterial).map!.repeat.x = 3;
     sky.position.y = 40; this.scene.add(sky);
-    this.scene.add(new THREE.HemisphereLight(0xfff0e0, 0x8a7a72, 1.35));
-    this.scene.add(new THREE.AmbientLight(0xfff2e6, 0.45));      // 室内背光面不至于太暗
-    const sun = new THREE.DirectionalLight(0xffcf9e, 2.2);
+    // 人景分离：一楼的墙和家具是烘焙好的光影（不吃这里的灯），这些灯主要照角色和道具
+    //  - 太阳：傍晚低角度的暖光，方向和烘焙一致（SUN_OFS），投软阴影——站到窗边的光斑里会被照亮
+    //  - 天光：很低的冷暖半球光，只托住暗部
+    //  - 补光：跟着镜头的柔和正面光（不投影），屋里没被太阳照到时角色也不会黑成一团
+    this.scene.add(new THREE.HemisphereLight(0xd8e0ff, 0xa08878, 0.6));
+    const sun = new THREE.DirectionalLight(0xffd8b4, 2.2);
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
     Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 90 });
     this.scene.add(sun, sun.target); this.sun = sun;
-    // 屋里的暖灯
-    for (const [x, z, i] of [[9.4, -4.2, 1.3], [11.8, -6.4, 1.1], [13.3, -6.2, 0.8], [6.8, -7.0, 0.8], [11.6, -3.2, 1.0]] as const) {
-      const l = new THREE.PointLight(0xffe2c0, i, 7, 1.5); l.position.set(x, F + 2.2, z); this.scene.add(l);
-    }
+    this.fill = new THREE.DirectionalLight(0xf6f4ff, 1.15);
+    this.scene.add(this.fill, this.fill.target);
   }
 
   // ======================================================== 小工具：在家具表面放东西
@@ -183,6 +188,7 @@ export class Villa {
   private alarm!: THREE.Group; private router!: THREE.Group; private routerLed!: THREE.Mesh;
   private holderRoll!: THREE.Mesh; private panda!: THREE.Group; private pandaHome = V3(0, 0, 0);
   private winOpen = 0; private curtains: THREE.Mesh[] = [];
+  private shafts!: ReturnType<typeof makeSunShafts>;
   private bowl!: THREE.Object3D; private parcel!: THREE.Object3D; private parcelSpot = V3(3.4, 0, -6.2);
 
   // ======================================================== 家里的小东西（MV 物件 + 直播间）
@@ -239,7 +245,7 @@ export class Villa {
 
     // ---- 厨房：锅 ----
     this.pot = new THREE.Group();
-    this.pot.add(box(0.26, 0.18, 0.26, 0x8a96a8, 0, 0.09, 0)); this.pot.add(box(0.28, 0.025, 0.28, 0x6a7686, 0, 0.19, 0));
+    loadProp('pot_enamel_01', 0.3).then(o => this.pot.add(o));
     this.put(this.pot, 11.58, -7.35, 0);
     for (let i = 0; i < 6; i++) {
       const s = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
@@ -274,6 +280,14 @@ export class Villa {
       geo.computeVertexNormals(); geo.userData.base = (p.array as Float32Array).slice();
       const c = new THREE.Mesh(geo, curtainMat); c.position.set(x, F + 1.1, -2.05); c.castShadow = true; this.scene.add(c); this.curtains.push(c);
     }
+    // ---- 客厅的几件真实道具（Poly Haven CC0）：绿植、台灯、手柄；厕所直播间的小黄鸭 ----
+    loadProp('potted_plant_02', 0.95).then(o => this.put(o, 8.9, -2.25, 0.6));
+    loadProp('desk_lamp_arm_01', 0.62).then(o => this.put(o, 7.62, -3.55, Math.PI * 0.6, F + 1.0));
+    loadProp('gamepad', 0.22).then(o => this.put(o, 7.7, -4.3, 0.4, F + 1.0));
+    loadProp('rubber_duck_toy', 0.11).then(o => this.put(o, P.toilet.x - 0.27, -7.82, 0.5, F + 1.2));
+    // ---- 南边落地窗照进来的光柱 + 灰尘 ----
+    this.shafts = makeSunShafts([9.3, 10.88, 12.01, 12.79].map((x0, i) => ({ x0, x1: [10.85, 11.74, 12.76, 13.55][i], y0: 1.16, y1: 3.27, z: -1.76 })), SUN_OFS, F);
+    this.scene.add(this.shafts.group);
     // ---- 门外的快递（门铃响了才出现） ----
     this.parcel = makeBox(0.45, 0.32, 0.38, 'paw'); this.parcel.visible = false;
     this.put(this.parcel, this.parcelSpot.x, this.parcelSpot.z, 0.4, 1.5);
@@ -534,13 +548,13 @@ export class Villa {
   private setupPost() {
     this.composer = new EffectComposer(this.renderer);
     this.renderPass = new RenderPass(this.scene, this.camera); this.composer.addPass(this.renderPass);
-    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(512, 512), 0.4, 0.5, 0.86));
+    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(512, 512), 0.25, 0.5, 0.95));
     this.composer.addPass(new OutputPass());
     this.composer.addPass(this.manga);
   }
   resize() {
     const w = this.host.clientWidth || innerWidth, h = this.host.clientHeight || innerHeight;
-    this.renderer.setSize(w, h, false); this.composer?.setSize(w, h); this.manga.uniforms.res.value.set(w, h); this.ship?.resize(w, h);
+    this.renderer.setSize(w, h, false); this.composer?.setSize(w, h); this.manga.uniforms.res.value.set(w, h); this.ship?.resize(w, h); this.shafts?.setViewport(h);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
   start() { this.last = performance.now(); const loop = () => { this.raf = requestAnimationFrame(loop); const now = performance.now(); this.step(Math.min(0.05, (now - this.last) / 1000)); this.last = now; }; loop(); }
@@ -1002,7 +1016,7 @@ export class Villa {
   private updateCamera(dt: number) {
     const d = this.dousha.object.position;
     let pos: THREE.Vector3, look: THREE.Vector3;
-    if (this.cardTable) { this.cardTable.applyCamera(this.camera, dt); this.sun.position.copy(d).add(V3(-14, 22, 10)); this.sun.target.position.copy(d); return; }
+    if (this.cardTable) { this.cardTable.applyCamera(this.camera, dt); this.aimLights(d); return; }
     if (this.camOverride) { pos = this.camOverride.pos; look = this.camOverride.look; }
     else {
       look = d.clone().add(V3(0, 1.25, 0));
@@ -1017,8 +1031,14 @@ export class Villa {
     this.camera.position.lerp(pos, k);
     this.camLook.lerp(look, k);
     this.camera.lookAt(this.camLook);
-    // 太阳跟着角色走，阴影只算附近
-    this.sun.position.copy(d).add(V3(-14, 22, 10)); this.sun.target.position.copy(d);
+    this.aimLights(d);
+  }
+  /** 太阳跟着角色走（阴影只算附近）；补光从镜头上方打过来；边缘光方向换到视空间 */
+  private aimLights(d: THREE.Vector3) {
+    this.sun.position.copy(d).add(SUN_OFS); this.sun.target.position.copy(d);
+    this.fill.position.copy(this.camera.position).add(V3(0, 1.5, 0)); this.fill.target.position.copy(d);
+    this.camera.updateMatrixWorld();
+    rimDir.copy(SUN_OFS).normalize().transformDirection(this.camera.matrixWorldInverse);
   }
 
   // ======================================================== 主循环
@@ -1027,6 +1047,7 @@ export class Villa {
     this.busy = Math.max(0, this.busy - dt);
     this.movePlayer(dt);
     this.updateStream(dt);
+    this.shafts.group.visible = this.area === 'house'; this.shafts.update(dt);
     for (const f of this.extraTick) f(dt);
     this.dousha.update(dt); this.shitsu.update(dt);
     // 窗帘

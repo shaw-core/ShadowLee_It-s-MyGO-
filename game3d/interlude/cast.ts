@@ -18,15 +18,28 @@ const gltf = new GLTFLoader();
 
 // ---------- 统一画风：卡通着色 ----------
 let gradient: THREE.DataTexture | null = null;
+/** 64 级的线性色阶（不是三段硬切）：暗部偏暖紫，明暗交界处有一条泛红的透光带（像皮肤的次表面散射） */
 function toonGradient() {
   if (gradient) return gradient;
-  // 三段色阶：暗部 / 过渡 / 亮部（原神那种干净的阴影分界）
-  const d = new Uint8Array([120, 120, 120, 255, 205, 205, 205, 255, 255, 255, 255, 255]);
-  gradient = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat);
-  gradient.minFilter = gradient.magFilter = THREE.NearestFilter; gradient.needsUpdate = true;
+  const N = 64, d = new Uint8Array(N * 4);
+  const shade = [0.68, 0.65, 0.80], sss = [1.0, 0.86, 0.82];
+  const ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let i = 0; i < N; i++) {
+    const t = i / (N - 1);                       // dot(N,L) * 0.5 + 0.5
+    const lit = ss(0.44, 0.56, t), band = Math.exp(-(((t - 0.5) / 0.06) ** 2)) * 0.3;
+    for (let c = 0; c < 3; c++) {
+      const v = shade[c] + (1 - shade[c]) * lit;
+      d[i * 4 + c] = Math.round(255 * Math.min(1, v * (1 - band) + v * sss[c] * band + (c === 0 ? band * 0.04 : 0)));
+    }
+    d[i * 4 + 3] = 255;
+  }
+  gradient = new THREE.DataTexture(d, N, 1, THREE.RGBAFormat);
+  gradient.minFilter = gradient.magFilter = THREE.LinearFilter; gradient.needsUpdate = true;
   return gradient;
 }
-/** 同一套材质：贴图 + 三段色阶 + 边缘光；半透明贴图用 alphaTest 裁剪，避免排序问题 */
+/** 太阳在视空间里的方向（home.ts 每帧更新）：边缘光只亮在迎着太阳的那一侧 */
+export const rimDir = new THREE.Vector3(-0.6, 0.5, 0.4).normalize();
+/** 同一套材质：贴图 + 色阶 + 定向边缘光；半透明贴图用 alphaTest 裁剪，避免排序问题 */
 export function toonify(src: THREE.Material, opts: { rim?: THREE.ColorRepresentation; shade?: THREE.Color } = {}) {
   const s = src as any;
   const m = new THREE.MeshToonMaterial({
@@ -36,20 +49,30 @@ export function toonify(src: THREE.Material, opts: { rim?: THREE.ColorRepresenta
   if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
   const rim = new THREE.Color(opts.rim ?? 0xfff0e0);
   m.onBeforeCompile = sh => {
-    sh.uniforms.uRim = { value: rim };
+    sh.uniforms.uRim = { value: rim }; sh.uniforms.uRimDir = { value: rimDir };
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uRim;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform vec3 uRimDir;')
+      // 色阶取 RGB（暗部带颜色），three 默认只取 R
+      .replace('#include <gradientmap_pars_fragment>', THREE.ShaderChunk.gradientmap_pars_fragment.replace('texture2D( gradientMap, coord ).r', 'texture2D( gradientMap, coord ).rgb'))
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
-        { vec3 V = normalize(vViewPosition); float r = pow(1.0 - abs(dot(normalize(vNormal), -V)), 3.0);
-          gl_FragColor.rgb += uRim * r * 0.22; }`);
+        { vec3 V = normalize(vViewPosition); vec3 Nn = normalize(vNormal);
+          float f = pow(1.0 - abs(dot(Nn, -V)), 3.0);
+          float side = smoothstep(-0.1, 0.5, dot(Nn, uRimDir));
+          gl_FragColor.rgb += uRim * f * (0.06 + 0.42 * side); }`);
   };
-  m.customProgramCacheKey = () => 'toonRim';
+  m.customProgramCacheKey = () => 'toonRim2';
   return m;
+}
+function isFace(mesh: THREE.Mesh) {
+  if (mesh.morphTargetDictionary && Object.keys(mesh.morphTargetDictionary).length) return true;
+  const ms = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  return ms.some(m => /face|eye|brow|mouth|顔|目|眉|口|頬/i.test(m.name)) || /face|head|顔/i.test(mesh.name);
 }
 function toonifyTree(root: THREE.Object3D) {
   root.traverse(o => {
     const mesh = o as THREE.Mesh; if (!mesh.isMesh) return;
-    mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+    // 脸不接收阴影：刘海、鼻子投在脸上的黑块很难看
+    mesh.castShadow = true; mesh.receiveShadow = !isFace(mesh); mesh.frustumCulled = false;
     const conv = (mat: THREE.Material) => {
       if (/Outline/.test(mat.name) || !mat.visible) { const h = mat.clone(); h.visible = false; return h; } // 不描黑边
       return toonify(mat);

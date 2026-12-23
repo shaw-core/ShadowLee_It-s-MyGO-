@@ -3,12 +3,21 @@
 // 里面有几样来自 MV《折纸的世界-二人的房间》：爪印纸箱、橘子、钢琴、剪刀、窗台上的熊猫。
 // ============================================================
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 let grad: THREE.DataTexture | null = null;
+/** 道具/没烘焙的场景用的色阶：柔和过渡（不再是三段硬切），暗部 0.62 */
 export const gradient = () => {
   if (grad) return grad;
-  grad = new THREE.DataTexture(new Uint8Array([125, 125, 125, 255, 210, 210, 210, 255, 255, 255, 255, 255]), 3, 1, THREE.RGBAFormat);
-  grad.minFilter = grad.magFilter = THREE.NearestFilter; grad.needsUpdate = true; return grad;
+  const N = 32, d = new Uint8Array(N * 4);
+  for (let i = 0; i < N; i++) {
+    const t = i / (N - 1), k = Math.min(1, Math.max(0, (t - 0.4) / 0.2)), v = 0.62 + 0.38 * k * k * (3 - 2 * k);
+    d.set([v * 255, v * 255, v * 255, 255].map(Math.round), i * 4);
+  }
+  grad = new THREE.DataTexture(d, N, 1, THREE.RGBAFormat);
+  grad.minFilter = grad.magFilter = THREE.LinearFilter; grad.needsUpdate = true; return grad;
 };
 const toonCache = new Map<string, THREE.MeshToonMaterial>();
 /** 卡通材质（同色复用） */
@@ -31,7 +40,31 @@ export const ease = (t: number) => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2
 const mesh = (geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0) => {
   const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m;
 };
-export const box = (w: number, h: number, d: number, color: THREE.ColorRepresentation, x = 0, y = 0, z = 0) => mesh(new THREE.BoxGeometry(w, h, d), toon(color), x, y, z);
+/** 圆角盒子（倒角半径按最短边取，避免道具看起来像积木） */
+export const rgeo = (w: number, h: number, d: number, r?: number) => new RoundedBoxGeometry(w, h, d, 2, r ?? Math.min(0.03, Math.min(w, h, d) * 0.3));
+export const box = (w: number, h: number, d: number, color: THREE.ColorRepresentation, x = 0, y = 0, z = 0) => mesh(rgeo(w, h, d), toon(color), x, y, z);
+
+// ---------- 外部道具模型（Poly Haven，CC0；见 public/interlude/props/LICENSE.txt） ----------
+const PROP_BASE = import.meta.env.BASE_URL + 'interlude/props/';
+let propLoader: GLTFLoader | null = null;
+const propCache = new Map<string, Promise<THREE.Object3D>>();
+/** 加载一个道具 GLB（同名只下载一次，每次返回新的克隆）；size 给了就把最长边缩放到这个长度（米） */
+export async function loadProp(name: string, size?: number) {
+  if (!propLoader) { propLoader = new GLTFLoader(); propLoader.setMeshoptDecoder(MeshoptDecoder); }
+  if (!propCache.has(name)) propCache.set(name, propLoader.loadAsync(PROP_BASE + name + '.glb').then(g => g.scene));
+  const o = (await propCache.get(name)!).clone(true);
+  o.traverse(c => {
+    const m = c as THREE.Mesh; if (!m.isMesh) return;
+    m.castShadow = true; m.receiveShadow = true;
+    const mat = m.material as THREE.MeshStandardMaterial;
+    if (mat.isMeshStandardMaterial) { mat.envMapIntensity = 0; if (mat.alphaTest === 0 && mat.transparent) { mat.alphaTest = 0.5; mat.transparent = false; } }
+  });
+  if (size) {
+    const b = new THREE.Box3().setFromObject(o), v = b.getSize(new THREE.Vector3());
+    o.scale.multiplyScalar(size / Math.max(v.x, v.y, v.z));
+  }
+  return o;
+}
 
 // ---------- 贴图 ----------
 export const woodFloor = (repeat: [number, number] = [3, 2.5], tint = [0, 0, 0]) => canvasTex(1024, 1024, c => {
@@ -193,9 +226,6 @@ export function makeTangerines() {
     t.scale.y = 0.85; g.add(t);
     const leaf = mesh(new THREE.SphereGeometry(0.012, 6, 4), toon(0x4f9a4a), t.position.x, t.position.y + 0.04, t.position.z); leaf.scale.set(1.6, 0.5, 0.8); g.add(leaf);
   }
-  // 一条剥下来连成一整条的橘子皮
-  const curve = new THREE.CatmullRomCurve3(Array.from({ length: 14 }, (_, i) => new THREE.Vector3(0.18 + i * 0.03, 0.02 + Math.max(0, 0.1 - i * 0.012), Math.sin(i * 0.9) * 0.06)));
-  g.add(mesh(new THREE.TubeGeometry(curve, 60, 0.008, 4), toon(0xf59a3c)));
   return g;
 }
 /** 立式钢琴（MV：搬进来那天的第一个音） */

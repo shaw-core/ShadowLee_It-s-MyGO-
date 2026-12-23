@@ -2,8 +2,10 @@
 // 间章场景：一户建 + 街道
 // 模型来自 Comicaroid（Sketchfab @yuuuusukeeee），CC BY 4.0：
 //   House_[1F interior] / House_[exterior] / Street_[town]
-// 原模型是给漫画画背景用的灰模，这里按材质名统一换成卡通材质（和角色同一套三段色阶），
-// 再把所有网格合成一张碰撞网格（three-mesh-bvh），给角色走路、镜头防穿墙用。
+// 原模型是给漫画画背景用的灰模。一楼的墙、地板、家具在 Blender 里用 Cycles 烘了一张光照贴图
+// （tools/interlude/bake_home.py：傍晚的太阳 + 天光 + 屋里暖灯，第二套 UV），网页里只贴图不算光：
+// 人景分离——场景是写实的烘焙光影，角色用自己的卡通光（home.ts 里的灯只照角色和少数道具）。
+// 没烘的（面数太多的家电、街道、二楼）还是卡通材质。所有网格合成一张碰撞网格（three-mesh-bvh）。
 // 房子在 Blender 里已经放进街道上的一块空地（tools 见 docs/INTERLUDE_DESIGN.md）。
 // ============================================================
 import * as THREE from 'three';
@@ -38,24 +40,45 @@ const AREA_FILES: Record<AreaId, string[]> = { house: ['house.glb'], street: ['t
 export const UP_ORIGIN = new THREE.Vector3(60, 0, 0);
 
 export function loadHome() { return loadArea('house'); }
+/** 烘焙贴图存的是 sRGB 编码的「光照 ÷ RANGE」（见 tools/interlude/encode_lightmap.py） */
+const LM_RANGE = 2.0;
+/** 整体曝光：烘焙是物理亮度，屋里比屋外暗很多，这里拉到动画背景的亮度 */
+export const LM_EXPOSURE = 0.72;
+let lmTex: Promise<THREE.Texture> | null = null;
+function lightmap() {
+  lmTex ??= new THREE.TextureLoader().loadAsync(BASE + 'house_lm.webp').then(t => {
+    t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  });
+  return lmTex;
+}
 export async function loadArea(id: AreaId): Promise<HomeScene> {
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
   const parts = await Promise.all(AREA_FILES[id].map(f => loader.loadAsync(BASE + f)));
+  const lm = AREA_FILES[id].includes('house.glb') ? await lightmap() : null;
   const root = new THREE.Group();
-  for (const g of parts) root.add(g.scene);
+  parts.forEach((g, i) => { if (AREA_FILES[id][i] === 'house.glb') g.scene.userData.house = true; root.add(g.scene); });
   if (id === 'up') {
     root.position.copy(UP_ORIGIN);
     // 二楼是封闭的房间，太阳照不进来：加两盏暖色的吸顶灯
-    for (const z of [-2.2, -5.8]) { const l = new THREE.PointLight(0xfff0dc, 0.9, 7, 1.6); l.position.set(0, 2.35, z); root.add(l); }
+    for (const z of [-2.2, -5.8]) { const l = new THREE.PointLight(0xffe2c0, 2.0, 8, 1.4); l.position.set(0, 2.35, z); root.add(l); }
   }
   root.updateMatrixWorld(true);
   const mats = new Map<string, THREE.Material>();
   const glass = new THREE.MeshBasicMaterial({ color: 0xcfe6f2, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
   const floorTex = woodFloor([1, 1]); floorTex.repeat.set(0.45, 0.45);
+  // 烘焙过的地板：第一套 UV 是 lightmap，木纹走第二套（按世界坐标生成）
+  const floorTexLm = floorTex.clone(); floorTexLm.channel = 1; floorTexLm.needsUpdate = true;
   const asphalt = canvasTex(256, 256, c => {
     c.fillStyle = '#55545c'; c.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 1800; i++) { c.fillStyle = `rgba(${Math.random() < 0.5 ? 255 : 0},${Math.random() < 0.5 ? 255 : 0},255,0.05)`; c.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); }
   }, [1, 1]);
+  const baked = new Map<string, THREE.Material>();
+  const bakedFor = (name: string) => {
+    if (baked.has(name)) return baked.get(name)!;
+    const m = new THREE.MeshBasicMaterial({ color: PALETTE[name] ?? 0xcfc8be, lightMap: lm, lightMapIntensity: LM_RANGE * Math.PI * LM_EXPOSURE });
+    if (name === 'floor-wood') Object.assign(m, { map: floorTexLm, color: new THREE.Color(0xffffff), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    baked.set(name, m); return m;
+  };
   const toonFor = (name: string) => {
     if (mats.has(name)) return mats.get(name)!;
     let m: THREE.Material;
@@ -69,6 +92,8 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
   const geos: THREE.BufferGeometry[] = [];
   root.traverse(o => {
     const mesh = o as THREE.Mesh; if (!mesh.isMesh) return;
+    let inHouse = false; for (let q: THREE.Object3D | null = mesh; q; q = q.parent) if (q.userData.house) { inHouse = true; break; }
+    const isBaked = !!lm && inHouse && !!mesh.geometry.attributes.uv;
     const src = mesh.material as THREE.Material;
     const name = (src.name || 'none').replace(/\.\d+$/, '');
     // 木地板和柏油路没有 UV：按世界坐标的 xz 生成
@@ -78,10 +103,10 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
     if (name === 'floor-wood' || name === 'Site_Mat') {
       const uv = new Float32Array(p.count * 2);
       for (let i = 0; i < p.count; i++) { uv[i * 2] = wp[i * 3]; uv[i * 2 + 1] = wp[i * 3 + 2]; }
-      mesh.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      mesh.geometry.setAttribute(isBaked ? 'uv1' : 'uv', new THREE.BufferAttribute(uv, 2));
     }
-    mesh.material = toonFor(name);
     const isGlass = GLASS.test(name);
+    mesh.material = isBaked && !isGlass ? bakedFor(name) : toonFor(name);
     mesh.castShadow = !isGlass; mesh.receiveShadow = true;
     // 碰撞：玻璃也算墙（走不出窗户）
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(wp, 3));

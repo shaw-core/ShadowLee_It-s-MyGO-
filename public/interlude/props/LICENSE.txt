@@ -1,0 +1,8 @@
+以下道具模型来自 Poly Haven（https://polyhaven.com），CC0 公共领域授权，可自由使用。
+转换：glTF 1k 贴图 → 打包 GLB → gltf-transform（贴图缩到 512 并转 WebP，meshopt 压缩；植物另做了减面）。
+
+pot_enamel_01.glb      Enamel Pot 01            https://polyhaven.com/a/pot_enamel_01
+potted_plant_02.glb    Potted Plant 02          https://polyhaven.com/a/potted_plant_02
+desk_lamp_arm_01.glb   Desk Lamp Arm 01         https://polyhaven.com/a/desk_lamp_arm_01
+rubber_duck_toy.glb    Rubber Duck Toy          https://polyhaven.com/a/rubber_duck_toy
+gamepad.glb            Gamepad                  https://polyhaven.com/a/gamepad
