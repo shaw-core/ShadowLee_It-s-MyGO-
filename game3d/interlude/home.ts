@@ -570,13 +570,13 @@ export class Villa {
 
   private buildIncidents() {
     // ---- 查看（唯一出现文字的地方）----
-    this.examine('clock', V3(10.6, F, -6.9), 0.7, '熊猫闹钟。指针一直停在七点。');
-    this.examine('boxes', V3(7.9, F, -3.0), 0.7, '纸箱上按着一个爪印。谁按的？');
-    this.examine('tv', V3(8.3, F, -4.1), 0.6, '电视还没插电。');
+    this.examine('clock', V3(10.6, F, -6.9), 0.7, '熊猫闹钟。指针还死死停在七点——算了，懒得换电池了。');
+    this.examine('boxes', V3(7.9, F, -3.0), 0.7, '纸箱上按着个熊猫爪印。谁按的，反正不是我干的。');
+    this.examine('tv', V3(8.3, F, -4.1), 0.6, '电视还没插电。先这样吧，反正平时也没空看。');
     // 上二楼：二楼是单独的场景，走到楼梯口才加载
     this.inter(P.stairs, 0.8, 'hand', () => this.area === 'house' && !this.carry, () => this.goArea('up', UP_ORIGIN.clone().add(UP_SPAWN), 0));
     this.inter(UP_ORIGIN.clone().add(UP_SPAWN).add(V3(0, 0, -0.45)), 0.6, 'hand', () => this.area === 'up', () => this.goArea('house', P.stairs.clone().add(V3(0.5, 0, 0.6)), Math.PI / 2));
-    this.examine('bath', V3(14.4, F, -6.6), 0.7, '浴缸里放着一只小黄鸭。');
+    this.examine('bath', V3(14.4, F, -6.6), 0.7, '浴缸里蹲着一只小黄鸭。小室说放那儿看着顺眼。');
     // 床——没有床，沙发上蹦一下
     this.inter(V3(9.9, F, -4.2), 0.5, 'bed', () => !this.carry && this.phase === 'play' && this.shitsuSpot !== 0, () => this.bounce());
     // 冰箱（厨房最里面）：拿橘子
