@@ -2,6 +2,8 @@
 // 间章：照片墙上的回忆。点开一张照片 → 照片放大成一张纸 → 纸沿折痕展开 → 进入那一天。
 // 现在做好的是第 1 张（别墅里的直播救火）。整段间章不用字：照片墙也只有照片。
 // ============================================================
+import { openWalkman } from './Walkman';
+import { Headphones } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { Villa } from '../game3d/interlude/home';
 import { sfx } from '../core/audio';
@@ -105,6 +107,13 @@ export const Memory: React.FC<{ index: number; onExit: () => void }> = ({ index,
   return (
     <div className="fixed inset-0 z-50 bg-[#1b1622] overflow-hidden select-none">
       <div ref={host} className="absolute inset-0" style={{ visibility: entered ? 'visible' : 'hidden' }} />
+      {/* 随身听：间章里也能随时掏出来（按 M 或点这里） */}
+      {entered && (
+        <button aria-label="随身听（M）" title="随身听（M）" onPointerDown={e => e.stopPropagation()} onClick={e => { e.currentTarget.blur(); openWalkman(); }}
+          className="absolute top-3 right-14 z-40 w-9 h-9 rounded-full bg-black/35 text-white grid place-items-center hover:bg-black/50 transition-colors">
+          <Headphones size={16} />
+        </button>
+      )}
       {!entered && <Unfold i={index} ready={ready} onDone={() => setEntered(true)} />}
       {!ready && !err && (
         <div className="absolute left-1/2 bottom-12 -translate-x-1/2 z-40 w-64">

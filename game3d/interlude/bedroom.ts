@@ -159,6 +159,15 @@ export async function buildBedroom(): Promise<Bedroom> {
   add(mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.22, 16), toon(0xf2e0c8), bx1 - 0.26, 0.61, bz1 + 0.3));
   const shade = add(mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.16, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xf4d4a2, side: THREE.DoubleSide }), bx1 - 0.26, 0.8, bz1 + 0.3, false));
   shade.userData.noCollide = true;
+  // 床头柜上的随身听（按 E 打开随身听）：小机身 + 圆形转盘窗 + 缠着线的耳机
+  {
+    const wk = new THREE.Group(); wk.position.set(bx1 - 0.12, 0.505, bz1 + 0.2); wk.rotation.y = -0.4; root.add(wk);
+    const body = mesh(rgeo(0.11, 0.03, 0.08, 0.01), toon(0x3a78d6), 0, 0.015, 0, false); body.userData.noCollide = true; wk.add(body);
+    const win = mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.004, 16), toon(0xdfe8f6), -0.02, 0.031, 0, false); win.userData.noCollide = true; wk.add(win);
+    for (const x of [0.02, 0.036]) { const b = mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.006, 8), toon(0xffffff), x, 0.032, 0.02, false); b.userData.noCollide = true; wk.add(b); }
+    const band = mesh(new THREE.TorusGeometry(0.05, 0.006, 6, 20, Math.PI), toon(0xf4f1ea), 0.08, 0.012, -0.02, false); band.rotation.x = -Math.PI / 2; band.userData.noCollide = true; wk.add(band);
+    for (const x of [0.03, 0.13]) { const cup = mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.014, 12), toon(0xf4f1ea), x, 0.008, -0.02, false); cup.userData.noCollide = true; wk.add(cup); }
+  }
   // 床尾软包矮凳 + 叠好的宝蓝外套与白围巾（不再是硬邦邦的棕色大方块）
   const benchX = bx0 - 0.23;
   add(rbox(0.34, 0.10, bd - 0.32, toon(0xf6eadc), benchX, 0.33, bcz, 0.04));

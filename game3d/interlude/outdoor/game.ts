@@ -240,6 +240,8 @@ export class OutdoorGame {
     // ---------------- 卧室：日历切换天色 + 窗户爬出去 ----------------
     v.inter(UP_ORIGIN.clone().add(V(-2.0, 0, -7.1)), 0.9, 'note', () => this.area === 'up', () => this.cycleMode());
     v.inter(UP_ORIGIN.clone().add(V(0.1, 0, -4.3)), 0.7, 'window', () => this.area === 'up' && !v.carry, () => { this.card('推开窗户，从这里可以爬到屋顶的晾衣台。'); setTimeout(() => this.go('roof'), 700); });
+    // 床头柜上的随身听：按 E 打开随身听面板（和游戏里按 M 一样）
+    v.inter(UP_ORIGIN.clone().add(V(1.55, 0, -4.15)), 0.8, 'phones', () => this.area === 'up' && !v.carry, () => { this.act(); window.dispatchEvent(new Event('walkman:open')); this.card('拿起床头的随身听，戴上耳机。（也可以随时按 M）'); });
     void o;
   }
 
