@@ -109,7 +109,7 @@ canvas.pixel { image-rendering: pixelated; image-rendering: crisp-edges; }
 @keyframes tear-l { to { transform: translate(-30%, 8%) rotate(-8deg); opacity: 0; } }
 @keyframes tear-r { to { transform: translate(30%, 6%) rotate(7deg); opacity: 0; } }
 @keyframes shard-fly { 0% { transform: none; opacity: 1; } 15% { transform: translate(calc(var(--dx) * .1), -6px) rotate(calc(var(--rot) * .1)); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) rotate(var(--rot)); opacity: 0; } }
-@keyframes kb-drift { from { transform: scale(1.02) translate(0,0); } to { transform: scale(1.09) translate(-1.5%,-1%); } }
+@keyframes kb-drift { from { transform: scale(1.02) translate(0,0); } to { transform: scale(1.06) translate(-0.8%,-0.5%); } }   /* 幅度柔和：不裁到角色头和气泡 */
 @keyframes eq-bar { from { height: 3px; } to { height: 12px; } }
 @keyframes marquee-x { 0%, 15% { transform: translateX(0); } 85%, 100% { transform: translateX(calc(-100% + 230px)); } }
 @media (prefers-reduced-motion: reduce) { .kb-img { animation: none !important; } }

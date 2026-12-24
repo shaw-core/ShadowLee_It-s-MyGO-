@@ -18,7 +18,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Line3 } from 'three';
 import { Actor, loadDousha, loadShitsu, rimDir } from './cast';
 import { pandaDoll } from './doushaAcc';
-import { toon, box, rgeo, loadProp, rnd, ease, skyTex, makeBox, makeClock, makeTangerines, makeCrown, makeHeadphones, makeLedStrip, canvasTex } from './props';
+import { toon, box, rgeo, loadProp, rnd, ease, loadSkyTex, makeGamingChair, makeBox, makeClock, makeTangerines, makeCrown, makeHeadphones, makeLedStrip, canvasTex } from './props';
 import { iconSprite, iconURL, keycap, IconKind } from './icons';
 import { RhythmLane, ensureStyles, CROWN_SVG } from './stream';
 import { CardGame, COLOR as CARD_COLOR, EMOTE as CARD_EMOTE, ICON as CARD_ICON, COUNTS as CARD_COUNTS } from './cards';
@@ -156,9 +156,10 @@ export class Villa {
   private buildWorld() {
     this.scene.background = new THREE.Color(0x8fa6d8);
     this.scene.fog = new THREE.Fog(0xc8b8c8, 60, 180);
-    const sky = new THREE.Mesh(new THREE.CylinderGeometry(150, 150, 110, 48, 1, true), new THREE.MeshBasicMaterial({ map: skyTex(), side: THREE.BackSide, toneMapped: false, fog: false }));
-    (sky.material as THREE.MeshBasicMaterial).map!.wrapS = THREE.RepeatWrapping; (sky.material as THREE.MeshBasicMaterial).map!.repeat.x = 3;
-    sky.position.y = 40; this.scene.add(sky);
+    const skyMat = new THREE.MeshBasicMaterial({ side: THREE.BackSide, toneMapped: false, fog: false });
+    skyMat.map = loadSkyTex(t => { skyMat.map = t; skyMat.needsUpdate = true; });
+    const sky = new THREE.Mesh(new THREE.CylinderGeometry(150, 150, 110, 48, 1, true), skyMat);
+    sky.position.y = 32; this.scene.add(sky);
     // 人景分离：一楼的墙和家具是烘焙好的光影（不吃这里的灯），这些灯主要照角色和道具
     //  - 太阳：傍晚低角度的暖光，方向和烘焙一致（SUN_OFS），投软阴影——站到窗边的光斑里会被照亮
     //  - 天光：很低的冷暖半球光，只托住暗部
@@ -226,13 +227,8 @@ export class Villa {
     ring.position.set(13.48, F + 1.38, -7.7); st.add(ring);
     // 灯带（门框上沿）
     for (const [c, z] of [[0xff7ab0, -6.29], [0x6fa6ee, -6.27]] as const) { const led = makeLedStrip(0.66, c); led.position.set(13.26, F + 2.2, z); st.add(led); this.leds.push(led); }
-    // 椅子（小电竞椅，背对客厅，面朝厕所）
-    const chair = new THREE.Group();
-    chair.add(box(0.46, 0.08, 0.44, 0xff8fb0, 0, 0.47, 0));
-    chair.add(box(0.44, 0.62, 0.07, 0xff8fb0, 0, 0.84, 0.21));
-    chair.add(box(0.2, 0.22, 0.075, 0xffffff, 0, 0.98, 0.215));
-    chair.add(box(0.06, 0.34, 0.06, 0x2a2a32, 0, 0.26, 0));
-    for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; const leg = box(0.26, 0.03, 0.04, 0x2a2a32, Math.cos(a) * 0.12, 0.06, Math.sin(a) * 0.12); leg.rotation.y = -a; chair.add(leg); }
+    // 椅子（精致版粉色电竞椅，背对客厅，面朝厕所）
+    const chair = makeGamingChair();
     chair.position.set(P.chair.x, F, P.chair.z + 0.05); st.add(chair);
     st.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.castShadow = true; });
     this.toiletLight = new THREE.PointLight(0xffd8f0, 0.25, 4, 1.6); this.toiletLight.position.set(13.25, F + 2.0, -5.3); this.scene.add(this.toiletLight);
@@ -264,11 +260,21 @@ export class Villa {
     for (const s of [-1, 1]) { const ant = box(0.015, 0.18, 0.015, 0xf4f4f8, s * 0.12, 0.12, -0.08); ant.rotation.z = s * 0.2; this.router.add(ant); }
     this.routerLed = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), new THREE.MeshBasicMaterial({ color: 0x5aff8a, toneMapped: false })); this.routerLed.position.set(0.08, 0.052, 0.1); this.router.add(this.routerLed);
     this.put(this.router, 7.65, -4.85, Math.PI / 2, F + 1.0);
-    this.panda = pandaDoll(0.13);
+    // 电视柜上的毛绒熊猫：优先加载真实 CC0 模型 plush-panda-toy.glb，加载前用程序熊猫兜底
+    this.panda = new THREE.Group();
+    const fallbackPanda = pandaDoll(0.13);
+    fallbackPanda.position.y = 0.1;
     const glasses = new THREE.Group();
     for (const s of [-1, 1]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.01, 14), toon(0x1a1a22)); l.rotation.x = Math.PI / 2; l.position.set(s * 0.032, 0, 0); glasses.add(l); }
-    glasses.position.set(0, 0.115, 0.06); this.panda.add(glasses);
-    this.put(this.panda, 7.65, -3.25, Math.PI / 2, F + 1.0, 0.1); this.pandaHome.copy(this.panda.position);
+    glasses.position.set(0, 0.115, 0.06); fallbackPanda.add(glasses);
+    this.panda.add(fallbackPanda);
+    loadProp('plush-panda-toy', 0.26).then(o => {
+      const b = new THREE.Box3().setFromObject(o);
+      o.position.y -= b.min.y;
+      fallbackPanda.visible = false;
+      this.panda.add(o);
+    }).catch(() => { /* 保持程序熊猫兜底 */ });
+    this.put(this.panda, 7.65, -3.25, Math.PI / 2, F + 1.0, 0.0); this.pandaHome.copy(this.panda.position);
     // ---- 玄关、客厅角落：爪印纸箱 ----
     for (const [x, z, w, h, d, r, ic] of [[7.6, -2.6, 0.6, 0.45, 0.5, 0.2, 'paw']] as const) {
       const b = makeBox(w, h, d, ic); this.put(b, x, z, r, F + 0.3);

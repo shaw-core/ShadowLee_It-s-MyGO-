@@ -34,6 +34,85 @@ const portraitUrl = (who: Who, face: Face, ink: boolean) => {
   return u;
 };
 
+// 外部高清立绘 & 场景底图直插槽位（放在 public/portraits/ 和 public/bg/，缺失时无缝回退像素立绘与主题氛围背景）
+const ASSET_BASE = import.meta.env.BASE_URL;
+const hdCache = new Map<string, string | null>();
+function useHdAsset(candidates: string[]): string | null {
+  const key = candidates.join('|');
+  const [url, setUrl] = useState<string | null>(() => (hdCache.has(key) ? hdCache.get(key)! : null));
+  useEffect(() => {
+    if (!candidates.length) { setUrl(null); return; }
+    if (hdCache.has(key)) { setUrl(hdCache.get(key)!); return; }
+    setUrl(prev => (prev && candidates.some(rel => prev === ASSET_BASE + rel) ? prev : null));
+    let alive = true;
+    (async () => {
+      for (const rel of candidates) {
+        const full = ASSET_BASE + rel;
+        const ok = await new Promise<boolean>(res => {
+          const img = new Image();
+          img.onload = () => res(img.naturalWidth > 0);
+          img.onerror = () => res(false);
+          img.src = full;
+        });
+        if (!alive) return;
+        if (ok) { hdCache.set(key, full); setUrl(full); return; }
+      }
+      hdCache.set(key, null); setUrl(null);
+    })();
+    return () => { alive = false; };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return url;
+}
+
+/** 表情差分回退映射：优先加载精确的 {who}_{face}，未单独绘制的表情映射到最贴近的高清表情差分 */
+const FACE_FALLBACK: Record<Who, Partial<Record<Face, Face>>> = {
+  dousha: {
+    sad: 'worried',
+    dizzy: 'worried',
+    grin: 'smile',
+    closed: 'smile',
+    tease: 'smile',
+    serious: 'pout',
+  },
+  novus: {
+    grin: 'smile',
+    closed: 'smile',
+    blush: 'smile',
+    surprised: 'normal',
+    worried: 'serious',
+    sad: 'serious',
+    pout: 'tease',
+  },
+  kimo: {
+    closed: 'grin',
+    smile: 'grin',
+  },
+};
+
+/** 章节剧情 ID → 对应场景底图主题名（放到 public/bg/{theme}.webp|.jpg 即可全自动生效） */
+const SCENE_BG: Record<string, string> = {
+  c1_l1: 'room',
+  c1_l2: 'street',
+  c1_m_clock: 'street',
+  c1_l3: 'apartment',
+  c1_l4: 'warehouse',
+  c1_m_box: 'warehouse',
+  c1_l5: 'park',
+  c1_l6: 'danmaku',
+  c1_l7: 'rooftop',
+  c1_m_door: 'rooftop',
+};
+
+/** 无对应场景图时的主题氛围渐变底图（取代单调统一的米黄渐变） */
+const THEME_GRADIENT: Record<string, string> = {
+  street: 'linear-gradient(180deg, #4b3d7a 0%, #c06c8e 42%, #f4a27e 76%, #ffd8a8 100%)',
+  apartment: 'linear-gradient(180deg, #0b1128 0%, #1a244f 48%, #2e3b6e 82%, #4a4d7a 100%)',
+  warehouse: 'linear-gradient(180deg, #1f2437 0%, #2e354d 50%, #4d4346 84%, #755b48 100%)',
+  park: 'linear-gradient(180deg, #0d1636 0%, #1b2c59 48%, #24445c 80%, #1f3b48 100%)',
+  danmaku: 'linear-gradient(180deg, #120b2e 0%, #261859 48%, #4d2573 82%, #8c3776 100%)',
+  rooftop: 'linear-gradient(180deg, #090e28 0%, #1b2459 44%, #403b7a 76%, #7d568a 100%)',
+};
+
 const INK_MOODS: Mood[] = ['manga', 'wire'];
 
 /** 客厅墙上的熊猫闹钟：七点整（第2话结尾，和街角的钟是两处异常） */
@@ -58,13 +137,35 @@ const WallClock7: React.FC = () => (
   </div>
 );
 
-const Backdrop: React.FC<{ mood: Mood; overlay?: boolean }> = ({ mood, overlay }) => {
+const Backdrop: React.FC<{ mood: Mood; overlay?: boolean; sceneId?: string }> = ({ mood, overlay, sceneId }) => {
   const base = 'absolute inset-0 transition-all duration-500';
+  const theme = sceneId ? SCENE_BG[sceneId] : undefined;
+  const bgCandidates = useMemo(() => {
+    if (mood === 'real') {
+      const list: string[] = [];
+      if (sceneId) list.push(`bg/${sceneId}.webp`, `bg/${sceneId}.jpg`);
+      if (theme && theme !== sceneId) list.push(`bg/${theme}.webp`, `bg/${theme}.jpg`);
+      if (!theme || theme === 'room') list.push('bg/room.webp', 'bg/room.jpg');
+      return list;
+    }
+    if (mood === 'poly') return ['bg/poly.webp', 'bg/poly.jpg'];
+    return [];
+  }, [mood, sceneId, theme]);
+  const bgUrl = useHdAsset(bgCandidates);
+  if (bgUrl && !overlay) {
+    return (
+      <div className={base}>
+        <img src={bgUrl} alt="" className="w-full h-full object-cover scale-[1.02] transition-opacity duration-500" style={{ filter: 'brightness(0.95)' }} />
+        <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(16,14,28,0.08) 0%, rgba(16,14,28,0.12) 48%, rgba(16,14,28,0.58) 100%)' }} />
+      </div>
+    );
+  }
   switch (mood) {
     case 'manga':
-      return <div className={base} style={{ background: '#fff', backgroundImage: 'radial-gradient(rgba(22,24,42,.28) 1px, transparent 1.3px)', backgroundSize: '6px 6px', opacity: overlay ? 0.94 : 1 }}>
+      return <div className={base} style={{ background: '#fcfbf7', backgroundImage: 'radial-gradient(rgba(22,24,42,.26) 1px, transparent 1.35px)', backgroundSize: '6px 6px', opacity: overlay ? 0.94 : 1 }}>
         <div className="absolute inset-3 border-[5px] border-ink-black" />
-        <div className="absolute inset-0" style={{ background: 'repeating-conic-gradient(from 0deg at 50% 38%, rgba(22,24,42,.07) 0deg 2deg, transparent 2deg 9deg)' }} />
+        <div className="absolute inset-5 border border-ink-black/40 pointer-events-none" />
+        <div className="absolute inset-0" style={{ background: 'repeating-conic-gradient(from 0deg at 50% 38%, rgba(22,24,42,.065) 0deg 2deg, transparent 2deg 9deg)' }} />
       </div>;
     case 'dark':
       return <div className={base} style={{ background: 'radial-gradient(ellipse at 50% 30%, #1b2140 0%, #07080f 75%)', opacity: overlay ? 0.92 : 1 }} />;
@@ -74,9 +175,64 @@ const Backdrop: React.FC<{ mood: Mood; overlay?: boolean }> = ({ mood, overlay }
       return <div className={base} style={{ background: 'linear-gradient(170deg, rgba(196,181,253,.88) 0%, rgba(147,197,253,.82) 45%, rgba(254,215,226,.86) 100%)', backdropFilter: 'blur(6px)' }} />;
     case 'wire':
       return <div className={base} style={{ background: '#0c0d12', backgroundImage: 'linear-gradient(rgba(255,255,255,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.07) 1px, transparent 1px)', backgroundSize: '32px 32px', opacity: overlay ? 0.95 : 1 }} />;
-    default:
-      return <div className={base} style={{ background: overlay ? 'linear-gradient(180deg, rgba(254,247,205,.25) 0%, rgba(254,247,205,.75) 55%, rgba(254,247,205,.95) 100%)' : 'linear-gradient(180deg,#fff7d6,#fde7ef)', backdropFilter: overlay ? 'blur(2px)' : undefined }} />;
+    default: {
+      const themed = !overlay && theme && THEME_GRADIENT[theme];
+      return (
+        <div className={base} style={{
+          background: themed || (overlay
+            ? 'linear-gradient(180deg, rgba(254,247,205,.25) 0%, rgba(254,247,205,.75) 55%, rgba(254,247,205,.95) 100%)'
+            : 'linear-gradient(180deg,#fff7d6,#fde7ef)'),
+          backdropFilter: overlay ? 'blur(2px)' : undefined,
+        }}>
+          {themed && <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(12,14,28,0.12) 0%, rgba(12,14,28,0.08) 46%, rgba(12,14,28,0.52) 100%)' }} />}
+        </div>
+      );
+    }
   }
+};
+
+const PortraitSlot: React.FC<{
+  c: { who: Who; face: Face } | null;
+  side: 'L' | 'R';
+  active: boolean;
+  dark: boolean;
+  ink: boolean;
+}> = ({ c, side, active, dark, ink }) => {
+  const candidates = useMemo(() => {
+    if (!c) return [];
+    const alt = FACE_FALLBACK[c.who]?.[c.face];
+    const faces = Array.from(new Set<Face>([c.face, ...(alt ? [alt] : []), 'normal']));
+    return faces.flatMap(f => [`portraits/${c.who}_${f}.webp`, `portraits/${c.who}_${f}.png`]);
+  }, [c?.who, c?.face]);
+  const hdUrl = useHdAsset(candidates);
+  if (!c) return null;
+  const filterParts = [
+    ink ? 'grayscale(1) contrast(1.26)' : '',
+    active ? 'drop-shadow(0 10px 22px rgba(18,16,32,0.32))' : (dark ? 'brightness(.45)' : 'brightness(.72) saturate(.68)'),
+  ].filter(Boolean).join(' ');
+
+  if (hdUrl) {
+    return (
+      <div className={`absolute bottom-[84px] md:bottom-[94px] ${side === 'L' ? 'left-[2%] md:left-[5%]' : 'right-[2%] md:right-[5%]'} transition-all duration-200 pointer-events-none`}
+           style={{ transform: `translateY(${active ? 0 : 12}px) scale(${active ? 1 : 0.94})`, filter: filterParts, transformOrigin: 'bottom center' }}>
+        <div className={`relative ${active ? 'anim-pop' : ''}`} key={`${c.who}${active}`}>
+          <img src={hdUrl} alt={SPEAKER_NAME[c.who]}
+               className="h-[340px] sm:h-[410px] md:h-[490px] w-auto object-contain select-none relative" />
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className={`absolute bottom-[118px] md:bottom-[126px] ${side === 'L' ? 'left-[4%]' : 'right-[4%]'} transition-all duration-200 pointer-events-none`}
+         style={{ transform: `translateY(${active ? 0 : 10}px) scale(${active ? 1 : 0.92})`, filter: active ? 'none' : (dark ? 'brightness(.45)' : 'brightness(.7) saturate(.6)'), transformOrigin: 'bottom center' }}>
+      <div className={`relative ${active ? 'anim-pop' : ''}`} key={`${c.who}${c.face}${active}`}>
+        {!ink && <div className="absolute inset-x-6 bottom-0 h-6 rounded-full bg-ink-black/15 blur-md" />}
+        <img src={portraitUrl(c.who, c.face, ink)} alt={SPEAKER_NAME[c.who]}
+             className="pixel w-[180px] h-[180px] md:w-[256px] md:h-[256px] relative"
+             style={{ imageRendering: 'pixelated', transform: side === 'R' ? 'scaleX(-1)' : undefined }} />
+      </div>
+    </div>
+  );
 };
 
 const DialogueSystem: React.FC<Props> = ({ scene, ngPlus, onEnd, overlay }) => {
@@ -192,25 +348,9 @@ const DialogueSystem: React.FC<Props> = ({ scene, ngPlus, onEnd, overlay }) => {
   const isTv = line.s === 'tv';
   const bigNarr = isNarr && (mood === 'white' || mood === 'dark');
 
-  const renderPortrait = (c: { who: Who; face: Face } | null, side: 'L' | 'R') => {
-    if (!c) return null;
-    const active = speaking === c.who;
-    return (
-      <div key={side} className={`absolute bottom-[118px] md:bottom-[126px] ${side === 'L' ? 'left-[4%]' : 'right-[4%]'} transition-all duration-200`}
-           style={{ transform: `translateY(${active ? 0 : 10}px) scale(${active ? 1 : 0.92})`, filter: active ? 'none' : (dark ? 'brightness(.45)' : 'brightness(.7) saturate(.6)'), transformOrigin: 'bottom center' }}>
-        <div className={`relative ${active ? 'anim-pop' : ''}`} key={`${c.who}${c.face}${active}`}>
-          {!ink && <div className="absolute inset-x-6 bottom-0 h-6 rounded-full bg-ink-black/15 blur-md" />}
-          <img src={portraitUrl(c.who, c.face, ink)} alt={SPEAKER_NAME[c.who]}
-               className="pixel w-[180px] h-[180px] md:w-[256px] md:h-[256px] relative"
-               style={{ imageRendering: 'pixelated', transform: side === 'R' ? 'scaleX(-1)' : undefined }} />
-        </div>
-      </div>
-    );
-  };
-
   return (
     <div className="fixed inset-0 z-[80] select-none" onClick={() => !atChoices && !showLog && advance()}>
-      <Backdrop mood={mood} overlay={overlay} />
+      <Backdrop mood={mood} overlay={overlay} sceneId={scene.id} />
       {node?.prop === 'clock7' && <WallClock7 />}
 
       {/* 场景标题 */}
@@ -223,7 +363,12 @@ const DialogueSystem: React.FC<Props> = ({ scene, ngPlus, onEnd, overlay }) => {
         {seenBefore && <button className={`btn h-8 px-2 text-xs ${skipping ? 'btn-pink' : ''}`} onClick={() => setSkipping(s => !s)} title="快进已读 (按住 Ctrl)"><FastForward size={13} />快进</button>}
       </div>
 
-      {!bigNarr && !isNote && <>{renderPortrait(left, 'L')}{renderPortrait(right, 'R')}</>}
+      {!bigNarr && !isNote && (
+        <>
+          <PortraitSlot c={left} side="L" active={speaking === left?.who} dark={dark} ink={ink} />
+          <PortraitSlot c={right} side="R" active={speaking === right?.who} dark={dark} ink={ink} />
+        </>
+      )}
 
       {/* 弹幕：飘过屏幕上方 */}
       {isDanmaku && (

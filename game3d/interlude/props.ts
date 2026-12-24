@@ -57,7 +57,11 @@ export async function loadProp(name: string, size?: number) {
     const m = c as THREE.Mesh; if (!m.isMesh) return;
     m.castShadow = true; m.receiveShadow = true;
     const mat = m.material as THREE.MeshStandardMaterial;
-    if (mat.isMeshStandardMaterial) { mat.envMapIntensity = 0; if (mat.alphaTest === 0 && mat.transparent) { mat.alphaTest = 0.5; mat.transparent = false; } }
+    if (mat.isMeshStandardMaterial) {
+      // 场景没有环境贴图，金属度高的材质会发黑（比如毛绒熊猫的贴图把 metallic 设成了 1）：统一压成非金属
+      mat.envMapIntensity = 0; mat.metalnessMap = null; mat.metalness = Math.min(mat.metalness, 0.15); mat.needsUpdate = true;
+      // 房间是烘焙光照（实时灯很弱），道具用贴图自发一点光当环境光，亮度和烘焙的墙面对上
+      if (mat.map) { mat.emissive.setRGB(1, 1, 1); mat.emissiveMap = mat.map; mat.emissiveIntensity = 0.38; } if (mat.alphaTest === 0 && mat.transparent) { mat.alphaTest = 0.5; mat.transparent = false; } }
   });
   if (size) {
     const b = new THREE.Box3().setFromObject(o), v = b.getSize(new THREE.Vector3());
@@ -107,8 +111,16 @@ export const roofTiles = (repeat: [number, number]) => canvasTex(256, 256, c => 
   }
 }, repeat);
 export const grass = () => canvasTex(512, 512, c => {
-  c.fillStyle = '#7fae5e'; c.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 2500; i++) { c.fillStyle = `rgba(${60 + rnd() * 60},${120 + rnd() * 60},${50 + rnd() * 30},0.5)`; c.fillRect(rnd() * 512, rnd() * 512, 2, 4 + rnd() * 4); }
+  // 傍晚柔和日式庭院草皮（低饱和暖绿，避免室外像塑料绿砖）
+  c.fillStyle = '#6f8f5a'; c.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 420; i++) {
+    c.fillStyle = `rgba(${85 + rnd() * 35},${115 + rnd() * 30},${65 + rnd() * 25},0.16)`;
+    c.beginPath(); c.arc(rnd() * 512, rnd() * 512, 8 + rnd() * 24, 0, Math.PI * 2); c.fill();
+  }
+  for (let i = 0; i < 3200; i++) {
+    c.fillStyle = `rgba(${58 + rnd() * 55},${96 + rnd() * 50},${48 + rnd() * 32},0.42)`;
+    c.fillRect(rnd() * 512, rnd() * 512, 2, 4 + rnd() * 5);
+  }
 }, [16, 16]);
 /** 纸箱侧面：胶带 + 爪印（MV 开场的纸箱）+ 可选的图标 */
 export function cardboard(icon?: 'panda' | 'clock' | 'mic' | 'paw') {
@@ -216,15 +228,97 @@ export function makeMarker() {
   const m = new THREE.Mesh(new THREE.RingGeometry(0.09, 0.13, 40), new THREE.MeshBasicMaterial({ color: 0xfff1b8, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
   m.renderOrder = 5; return m;
 }
-/** 一碗橘子（MV：她剥的橘子） */
+/** 加载日系傍晚城市全景天空贴图（public/interlude/home/sky_sunset.webp），失败时自动回退到程序化 skyTex() */
+export function loadSkyTex(onReady?: (t: THREE.Texture) => void): THREE.Texture {
+  const fallback = skyTex();
+  fallback.wrapS = THREE.RepeatWrapping; fallback.repeat.x = 2;
+  const loader = new THREE.TextureLoader();
+  loader.load(import.meta.env.BASE_URL + 'interlude/home/sky_sunset.webp', tex => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.repeat.set(2, 1);
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    onReady?.(tex);
+  }, undefined, () => { /* 保持程序化回退图 */ });
+  return fallback;
+}
+
+/** 精致版粉色电竞椅（曲面侧翼、熊猫护颈枕、腰靠、扶手与滚轮底座，替换旧方块积木椅） */
+export function makeGamingChair() {
+  const g = new THREE.Group();
+  const pink = toon(0xf59ab4), pinkDark = toon(0xdc7696), cream = toon(0xfff7f2), dark = toon(0x2a2b34), metal = toon(0x6e7382);
+  // 坐垫 + 两侧包边护翼
+  g.add(mesh(rgeo(0.46, 0.085, 0.46, 0.03), pink, 0, 0.46, 0));
+  for (const s of [-1, 1]) {
+    const wing = mesh(rgeo(0.06, 0.11, 0.44, 0.025), pinkDark, s * 0.22, 0.485, 0);
+    wing.rotation.z = -s * 0.18; g.add(wing);
+  }
+  // 人体工学靠背（略微后倾且向 +z 多让出 4cm，减少豆沙坐姿发尾与裙摆穿模）
+  const back = new THREE.Group(); back.position.set(0, 0.50, 0.30); back.rotation.x = 0.16;   // 再往后让 7cm、多仰一点：豆沙的长发从靠背前面垂下，不再穿出来
+  back.add(mesh(rgeo(0.42, 0.66, 0.07, 0.03), pink, 0, 0.34, 0));
+  back.add(mesh(rgeo(0.24, 0.54, 0.078, 0.025), cream, 0, 0.34, -0.004));
+  for (const s of [-1, 1]) {
+    const bw = mesh(rgeo(0.075, 0.56, 0.11, 0.028), pinkDark, s * 0.215, 0.33, -0.025);
+    bw.rotation.y = -s * 0.32; back.add(bw);
+  }
+  // 白色熊猫耳头枕 + 粉色腰靠
+  const neck = mesh(rgeo(0.24, 0.13, 0.085, 0.04), cream, 0, 0.56, -0.045); back.add(neck);
+  for (const s of [-1, 1]) back.add(mesh(new THREE.SphereGeometry(0.032, 12, 10), dark, s * 0.095, 0.625, -0.04));
+  back.add(mesh(rgeo(0.28, 0.12, 0.075, 0.035), cream, 0, 0.14, -0.045));
+  g.add(back);
+  // 左右扶手
+  for (const s of [-1, 1]) {
+    g.add(mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.20, 10), dark, s * 0.265, 0.56, 0.02));
+    g.add(mesh(rgeo(0.065, 0.028, 0.26, 0.012), dark, s * 0.265, 0.66, 0.0));
+  }
+  // 气压杆 + 倾斜底盘 + 圆润五爪滚轮底座
+  g.add(mesh(rgeo(0.18, 0.045, 0.18, 0.012), dark, 0, 0.40, 0));
+  g.add(mesh(new THREE.CylinderGeometry(0.028, 0.034, 0.31, 14), metal, 0, 0.24, 0));
+  g.add(mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.06, 16), dark, 0, 0.10, 0));
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const arm = new THREE.Group(); arm.rotation.y = -a;
+    const leg = mesh(rgeo(0.28, 0.028, 0.036, 0.012), dark, 0.15, 0.075, 0); leg.rotation.z = -0.08; arm.add(leg);
+    const wheel = mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.024, 12), dark, 0.275, 0.026, 0); wheel.rotation.x = Math.PI / 2; arm.add(wheel);
+    g.add(arm);
+  }
+  return g;
+}
+
+/** 一碗橘子（MV：她剥的橘子 —— 带窑变釉面纹理与橘皮质感） */
 export function makeTangerines() {
   const g = new THREE.Group();
-  const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.14, 24, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), toon(0xf4efe6, null, { side: THREE.DoubleSide }));
-  bowl.position.y = 0.1; bowl.castShadow = true; g.add(bowl);
-  for (let i = 0; i < 6; i++) {
-    const t = mesh(new THREE.SphereGeometry(0.045, 16, 12), toon(0xf08a24), Math.cos(i) * 0.06, 0.06 + (i > 3 ? 0.05 : 0), Math.sin(i * 1.7) * 0.06);
-    t.scale.y = 0.85; g.add(t);
-    const leaf = mesh(new THREE.SphereGeometry(0.012, 6, 4), toon(0x4f9a4a), t.position.x, t.position.y + 0.04, t.position.z); leaf.scale.set(1.6, 0.5, 0.8); g.add(leaf);
+  const bowlTex = canvasTex(256, 256, c => {
+    c.fillStyle = '#f3ece2'; c.fillRect(0, 0, 256, 256);
+    c.fillStyle = 'rgba(130,95,70,0.16)';
+    for (let i = 0; i < 240; i++) c.fillRect(rnd() * 256, rnd() * 256, 2, 2);
+    c.fillStyle = '#8b684d'; c.fillRect(0, 0, 256, 14);
+  });
+  const peelTex = canvasTex(128, 128, c => {
+    c.fillStyle = '#f08622'; c.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 500; i++) {
+      c.fillStyle = rnd() > 0.5 ? 'rgba(255,190,90,0.22)' : 'rgba(180,72,10,0.18)';
+      c.fillRect(rnd() * 128, rnd() * 128, 2, 2);
+    }
+  });
+  const bowlMat = toon(0xffffff, bowlTex, { side: THREE.DoubleSide });
+  const peelMat = toon(0xffffff, peelTex);
+  const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.145, 28, 14, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), bowlMat);
+  bowl.position.y = 0.115; bowl.castShadow = bowl.receiveShadow = true; g.add(bowl);
+  const rim = mesh(new THREE.TorusGeometry(0.145, 0.008, 8, 32), toon(0xa68366), 0, 0.115, 0); rim.rotation.x = Math.PI / 2; g.add(rim);
+  const foot = mesh(new THREE.CylinderGeometry(0.068, 0.072, 0.018, 20), toon(0xe6ddd0), 0, 0.009, 0); g.add(foot);
+  const spots: [number, number, number, number][] = [
+    [-0.055, 0.072, -0.02, 0.044], [0.048, 0.072, -0.03, 0.045], [0.0, 0.074, 0.052, 0.043],
+    [-0.048, 0.075, 0.042, 0.041], [0.052, 0.076, 0.036, 0.042], [0.005, 0.125, 0.005, 0.046],
+  ];
+  for (const [x, y, z, r] of spots) {
+    const t = mesh(new THREE.SphereGeometry(r, 18, 14), peelMat, x, y, z);
+    t.scale.set(1.04, 0.82, 1.0); g.add(t);
+    const stem = mesh(new THREE.CylinderGeometry(0.004, 0.006, 0.012, 6), toon(0x4b6e35), x, y + r * 0.82, z); g.add(stem);
+    const leaf = mesh(new THREE.SphereGeometry(0.014, 8, 6), toon(0x4f9a4a), x + 0.014, y + r * 0.86, z);
+    leaf.scale.set(1.7, 0.35, 0.85); leaf.rotation.z = 0.35; g.add(leaf);
   }
   return g;
 }

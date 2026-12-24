@@ -13,7 +13,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshBVH } from 'three-mesh-bvh';
-import { gradient, woodFloor, canvasTex } from './props';
+import { gradient, woodFloor, grass, canvasTex } from './props';
 
 const BASE = import.meta.env.BASE_URL + 'interlude/home/';
 /** 一楼地板的高度（世界坐标 y） */
@@ -59,8 +59,8 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
   parts.forEach((g, i) => { if (AREA_FILES[id][i] === 'house.glb') g.scene.userData.house = true; root.add(g.scene); });
   if (id === 'up') {
     root.position.copy(UP_ORIGIN);
-    // 二楼是封闭的房间，太阳照不进来：加两盏暖色的吸顶灯
-    for (const z of [-2.2, -5.8]) { const l = new THREE.PointLight(0xffe2c0, 2.0, 8, 1.4); l.position.set(0, 2.35, z); root.add(l); }
+    // 二楼是封闭的房间，太阳照不进来：两盏柔和暖色吸顶灯（避免白发和走廊过曝）
+    for (const z of [-2.2, -5.8]) { const l = new THREE.PointLight(0xffe8cc, 0.95, 8, 1.6); l.position.set(0, 2.35, z); root.add(l); }
   }
   root.updateMatrixWorld(true);
   const mats = new Map<string, THREE.Material>();
@@ -68,6 +68,7 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
   const floorTex = woodFloor([1, 1]); floorTex.repeat.set(0.45, 0.45);
   // 烘焙过的地板：第一套 UV 是 lightmap，木纹走第二套（按世界坐标生成）
   const floorTexLm = floorTex.clone(); floorTexLm.channel = 1; floorTexLm.needsUpdate = true;
+  const grassTex = grass(); grassTex.repeat.set(0.35, 0.35);
   const asphalt = canvasTex(256, 256, c => {
     c.fillStyle = '#55545c'; c.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 1800; i++) { c.fillStyle = `rgba(${Math.random() < 0.5 ? 255 : 0},${Math.random() < 0.5 ? 255 : 0},255,0.05)`; c.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); }
@@ -77,17 +78,32 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
     if (baked.has(name)) return baked.get(name)!;
     const m = new THREE.MeshBasicMaterial({ color: PALETTE[name] ?? 0xcfc8be, lightMap: lm, lightMapIntensity: LM_RANGE * Math.PI * LM_EXPOSURE });
     if (name === 'floor-wood') Object.assign(m, { map: floorTexLm, color: new THREE.Color(0xffffff), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    // 消除烘焙 UV 接缝处的死黑像素渗色：在 MeshBasicMaterial 的 aomap_fragment 处（紧跟 lightMap 采样、乘漫反射色之前）
+    // 给线性空间的间接漫反射抬起柔和的傍晚暖紫暗部底限（0.11 线性 ≈ sRGB 0.37，只托住死黑缝隙，不冲淡正常 Cycles 阴影）
+    m.onBeforeCompile = sh => {
+      sh.fragmentShader = sh.fragmentShader.replace(
+        '#include <aomap_fragment>',
+        `#ifdef USE_LIGHTMAP
+          reflectedLight.indirectDiffuse = max( reflectedLight.indirectDiffuse, vec3( 0.11, 0.10, 0.13 ) );
+        #endif
+        #include <aomap_fragment>`,
+      );
+    };
+    m.customProgramCacheKey = () => 'bakedLmFloor';
     baked.set(name, m); return m;
   };
   const toonFor = (name: string) => {
-    if (mats.has(name)) return mats.get(name)!;
+    const key = id === 'street' && name === 'color-white' ? 'street-white' : name;
+    if (mats.has(key)) return mats.get(key)!;
     let m: THREE.Material;
     if (GLASS.test(name)) m = glass;
     else if (name === 'floor-wood') m = new THREE.MeshToonMaterial({ map: floorTex, gradientMap: gradient(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     else if (name === 'Site_Mat') m = new THREE.MeshToonMaterial({ map: asphalt, gradientMap: gradient() });
+    else if (name === 'color-green') m = new THREE.MeshToonMaterial({ map: grassTex, color: 0xdfe6d6, gradientMap: gradient() });
     else if (name === 'Emissive') m = new THREE.MeshBasicMaterial({ color: PALETTE.Emissive });
+    else if (key === 'street-white') m = new THREE.MeshToonMaterial({ color: 0xe6dfd4, gradientMap: gradient() });
     else m = new THREE.MeshToonMaterial({ color: PALETTE[name] ?? 0xcfc8be, gradientMap: gradient() });
-    mats.set(name, m); return m;
+    mats.set(key, m); return m;
   };
   const geos: THREE.BufferGeometry[] = [];
   root.traverse(o => {
@@ -100,7 +116,7 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
     // 位置是量化存储的（KHR_mesh_quantization），先读成浮点世界坐标
     const p = mesh.geometry.attributes.position, wp = new Float32Array(p.count * 3), v = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld); wp[i * 3] = v.x; wp[i * 3 + 1] = v.y; wp[i * 3 + 2] = v.z; }
-    if (name === 'floor-wood' || name === 'Site_Mat') {
+    if (name === 'floor-wood' || (!isBaked && (name === 'Site_Mat' || name === 'color-green'))) {
       const uv = new Float32Array(p.count * 2);
       for (let i = 0; i < p.count; i++) { uv[i * 2] = wp[i * 3]; uv[i * 2 + 1] = wp[i * 3 + 2]; }
       mesh.geometry.setAttribute(isBaked ? 'uv1' : 'uv', new THREE.BufferAttribute(uv, 2));

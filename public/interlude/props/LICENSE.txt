@@ -6,3 +6,5 @@ potted_plant_02.glb    Potted Plant 02          https://polyhaven.com/a/potted_p
 desk_lamp_arm_01.glb   Desk Lamp Arm 01         https://polyhaven.com/a/desk_lamp_arm_01
 rubber_duck_toy.glb    Rubber Duck Toy          https://polyhaven.com/a/rubber_duck_toy
 gamepad.glb            Gamepad                  https://polyhaven.com/a/gamepad
+
+plush-panda-toy.glb    Plush Panda Toy（CC0 1.0）  https://mint.gg/free-3d-models/plush-panda-toy

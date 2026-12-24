@@ -1,14 +1,15 @@
 // ============================================================
-// 第一章引擎：640×360 像素画布，整数倍放大。
-// 现实层 / 漫画层切换时，新图层以「墨水圆」从豆沙身上扩散开。
+// 第一章引擎：HD-2D 双画布混合渲染
+// 后层 1280×720 高清动画/漫画网点景深背景 + 前层 640×360 锐利像素前景。
+// 现实层 / 漫画层切换时，双画布同步以「墨水圆」从豆沙身上扩散开。
 // 文字（弹幕、拟声词、提示、气泡）走 DOM 叠加层，保证清晰。
 // ============================================================
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BookOpen, Sparkles, Pause, Headphones } from 'lucide-react';
 import { openWalkman } from './Walkman';
 import { Level2D, pageIdFor, shardIdFor } from '../game2d/levels';
 import { World, Body, newBody, step, fitAfterSwitch, PH, TILE, L } from '../game2d/physics';
-import { buildStatic, getBackground, SPR, moverSprite, VIEW_W, VIEW_H, StaticLayers } from '../game2d/world';
+import { buildStatic, getBackground, loadThemeBackdrop, ThemeBackdrop, SPR, moverSprite, VIEW_W, VIEW_H, BG_W, BG_H, StaticLayers } from '../game2d/world';
 import { getSprites, novusWave, SPR_W, SPR_H, Anim } from '../game2d/sprites';
 import { TALKS_CH1 } from '../story/barks';
 import { LevelResult } from '../types';
@@ -32,6 +33,7 @@ interface Particle { x: number; y: number; vx: number; vy: number; life: number;
 const LAYER_CD = 380;
 
 const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit, onMoment }) => {
+  const bgCanvasRef = useRef<HTMLCanvasElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -57,7 +59,6 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
     const fit = () => {
       const w = window.innerWidth, h = window.innerHeight;
       const raw = Math.min(w / VIEW_W, h / VIEW_H);
-      // 够大时取整数倍（像素更干净），小屏直接按比例
       setScale(raw >= 2 ? Math.floor(raw) + (raw % 1 > 0.5 ? 0.5 : 0) : raw);
     };
     fit();
@@ -73,9 +74,16 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
 
   // ======================= 主循环 =======================
   useEffect(() => {
+    const bgCanvas = bgCanvasRef.current!;
+    const bgCtx = bgCanvas.getContext('2d')!;
     const canvas = canvasRef.current!;
     const ctx = canvas.getContext('2d')!;
     ctx.imageSmoothingEnabled = false;
+
+    const bgPrev = document.createElement('canvas');
+    bgPrev.width = BG_W; bgPrev.height = BG_H;
+    const bpCtx = bgPrev.getContext('2d')!;
+
     const prev = document.createElement('canvas');
     prev.width = VIEW_W; prev.height = VIEW_H;
     const pctx = prev.getContext('2d')!;
@@ -84,6 +92,9 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
     const world = new World(level);
     const statics: StaticLayers = buildStatic(level);
     const bg = getBackground(level.theme);
+    let hdBg: ThemeBackdrop | null = null;
+    let alive = true;
+    hdBg = loadThemeBackdrop(level.theme, b => { if (alive) hdBg = b; });
     const LW = world.w * TILE, LH = world.h * TILE;
 
     // ---- 关卡物件 ----
@@ -110,11 +121,10 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
     let lay: L = 'R';
     let t = 0, frame = 0;
     let deaths = 0;
-    let dead = 0;               // 死亡倒计时（帧）
-    let landT = 0;              // 落地压缩
-    /** 弹簧床被踩到时，整张床垫一起起伏一下（x0..x1 是这一排连续的弹簧格） */
+    let dead = 0;
+    let landT = 0;
     let bedWave: { x0: number; x1: number; y: number; cx: number; t: number } | null = null;
-    let switchT = 1;            // 图层切换过场 0→1
+    let switchT = 1;
     let lastSwitch = 0;
     let switchedOnce = false;
     let finished = false;
@@ -138,8 +148,7 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
     const moverLabels = world.movers.map(m => {
       const e = level.ents[m.i] as any;
       if (!e.text) return null;
-      const el = mkEl('absolute pointer-events-none whitespace-nowrap font-bold', e.text);
-      return el;
+      return mkEl('absolute pointer-events-none whitespace-nowrap font-bold', e.text);
     });
     let bubbleTimer = 0;
     const say = (text: string, frames = 200) => { bubbleEl.textContent = text; bubbleTimer = frames; };
@@ -163,7 +172,6 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
     const spawnDanmaku = () => {
       const pool = level.ambientDanmaku!;
       if (emotePool.length && Math.random() < 0.35) {
-        // 表情包弹幕：漫画层里也变成黑白的
         const el = mkEl('absolute pointer-events-none', '');
         const img = document.createElement('img');
         img.src = emoteUrl(emotePool[Math.floor(Math.random() * emotePool.length)], true);
@@ -201,13 +209,16 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
       if (now - lastSwitch < LAYER_CD || dead) return;
       const nl: L = lay === 'R' ? 'M' : 'R';
       if (!fitAfterSwitch(body, world, nl)) { sfx('back'); return; }
-      // 记下旧画面，用于墨水扩散过场
+      // 同步快照双画布旧画面，用于高清+像素同步墨水圆扩散过场
+      bpCtx.drawImage(bgCanvas, 0, 0);
+      pctx.clearRect(0, 0, VIEW_W, VIEW_H);
       pctx.drawImage(canvas, 0, 0);
       lastSwitch = now;
       lay = nl;
       setLayer(nl);
       switchT = 0;
       sfx(nl === 'M' ? 'switch' : 'switchBack');
+      burst(body.x + PH.w / 2, body.y + PH.h / 2, nl === 'M' ? '#16182a' : '#f472b6', 18, 2.2, 0.04);
       if (nl === 'M') {
         sfxText('唰——', body.x + 10, body.y - 6, 20);
         if (!switchedOnce && level.firstSwitchScene && !hasSeen(level.firstSwitchScene)) {
@@ -319,7 +330,6 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
       }
       if (ev.died) { die(); return; }
 
-      // 收集
       const cx = body.x + PH.w / 2, cy = body.y + PH.h / 2;
       for (const it of items) {
         if (it.got) continue;
@@ -330,7 +340,6 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
           else { sfx('candy'); burst(it.x, it.y, lay === 'M' ? '#16182a' : '#93c5fd', 14, 1.4); sfxText('叮！', it.x, it.y - 10, 16); }
         }
       }
-      // 书签存档
       for (const c of checkpoints) {
         if (c.on) continue;
         if (Math.abs(c.x - cx) < 12 && Math.abs((c.y - 14) - cy) < 22) {
@@ -341,7 +350,6 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
           burst(c.x, c.y - 24, lay === 'M' ? '#16182a' : '#f472b6', 16, 1.4);
         }
       }
-      // 剧情触发区
       for (const m of moments) {
         if (seenMoments.has(m.scene)) continue;
         if (m.layer && m.layer !== 'B' && m.layer !== lay) continue;
@@ -351,10 +359,8 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
           if (!hasSeen(m.scene)) { cbRef.current.onMoment(m.scene); keys.l = keys.r = false; }
         }
       }
-      // 终点
       if (Math.abs(cx - (goal.x + 8)) < 16 && cy > goal.y - 52 && cy < goal.y) finish();
 
-      // 附近可互动
       nearSign = null; nearNpc = false;
       for (const s of signs) {
         const sx = s.x * TILE + 12, sy = (s.y + 1) * TILE - 16;
@@ -388,10 +394,10 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
           c.fillStyle = `rgba(255,250,200,${a})`; c.fillRect(Math.round(fx), Math.round(fy), 1, 1);
         }
       } else if (kind === 'dust') {
-        for (let i = 0; i < 24; i++) {
+        for (let i = 0; i < 26; i++) {
           const dx = ((i * 131 + t * 6 * (1 + i % 3)) % VIEW_W);
           const dy = (i * 71 + Math.sin(t + i) * 10) % VIEW_H;
-          c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(Math.round(dx), Math.round(dy), 1, 1);
+          c.fillStyle = 'rgba(255,248,225,0.42)'; c.fillRect(Math.round(dx), Math.round(dy), i % 4 === 0 ? 2 : 1, 1);
         }
       } else if (kind === 'hearts') {
         for (let i = 0; i < 10; i++) {
@@ -403,19 +409,43 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
       }
     };
 
-    const drawScene = (c: CanvasRenderingContext2D, L_: L) => {
+    /** 后层 1280×720 背景绘制：优先高清动画/漫画网点图，否则绘制强化版程序化视差背景 */
+    const drawBackdrop = (bc: CanvasRenderingContext2D, L_: L) => {
       const ink = L_ === 'M';
+      if (hdBg) {
+        bc.imageSmoothingEnabled = true;
+        const src = ink ? hdBg.manga : hdBg.real;
+        // 轻微缩放 1.12 倍留出水平/垂直平滑视差漫游余量
+        const maxSpanX = Math.max(1, LW - VIEW_W);
+        const maxSpanY = Math.max(1, LH - VIEW_H);
+        const px = Math.max(0, Math.min(1, camera.x / maxSpanX));
+        const py = Math.max(0, Math.min(1, camera.y / maxSpanY));
+        const zoomW = BG_W * 1.12, zoomH = BG_H * 1.08;
+        const ox = -(zoomW - BG_W) * px;
+        const oy = -(zoomH - BG_H) * py;
+        bc.drawImage(src, ox, oy, zoomW, zoomH);
+        return;
+      }
+      // 无外部高清底图时，使用强化版程序视差背景（像素对齐放大 2x）
+      bc.imageSmoothingEnabled = false;
       const B = ink ? bg.ink : bg.real;
-      c.drawImage(B.sky, 0, 0);
-      if (!ink) ambient(c, B.ambient === 'stars' ? 'stars' : 'none');
+      bc.drawImage(B.sky, 0, 0, BG_W, BG_H);
       for (const l of B.layers) {
         const w = l.img.width;
         let ox = -((camera.x * l.factor) % w);
         if (ox > 0) ox -= w;
         const oy = Math.round(l.y - (camera.y * l.factor * 0.5));
-        for (let x = Math.round(ox); x < VIEW_W; x += w) c.drawImage(l.img, x, oy);
+        for (let x = Math.round(ox); x < VIEW_W; x += w) bc.drawImage(l.img, x * 2, oy * 2, w * 2, l.img.height * 2);
       }
-      // 现实层灯光
+    };
+
+    /** 前层 640×360 透明像素前景绘制 */
+    const drawForeground = (c: CanvasRenderingContext2D, L_: L) => {
+      const ink = L_ === 'M';
+      const B = ink ? bg.ink : bg.real;
+      if (!ink && B.ambient === 'stars') ambient(c, 'stars');
+
+      // 现实层灯光柔光
       if (!ink) {
         c.save();
         c.globalCompositeOperation = 'lighter';
@@ -433,7 +463,7 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
       c.drawImage(src, Math.max(0, sx), Math.max(0, sy), VIEW_W, VIEW_H, Math.max(0, -sx), Math.max(0, -sy), VIEW_W, VIEW_H);
       c.drawImage(ink ? statics.ghostManga : statics.ghostReal, Math.max(0, sx), Math.max(0, sy), VIEW_W, VIEW_H, Math.max(0, -sx), Math.max(0, -sy), VIEW_W, VIEW_H);
 
-      // 弹簧床垫的起伏：从落点向两边荡开，整张床一起动
+      // 弹簧床垫起伏
       if (bedWave) {
         bedWave.t += 1 / 60;
         const k = 1 - bedWave.t / 0.45;
@@ -474,16 +504,16 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
       for (const it of items) {
         if (it.got) continue;
         const bob = Math.sin(t * 3 + it.x) * 2;
-        if (it.kind === 'p') c.drawImage(ink ? SPR.page.ink : SPR.page.col, Math.round(it.x - 7 - camera.x), Math.round(it.y - 9 + bob - camera.y));
+        if (it.kind === 'p') drawSprite(c, ink ? SPR.page.ink : SPR.page.col, Math.round(it.x - 7 - camera.x), Math.round(it.y - 9 + bob - camera.y), ink);
         else {
           const f = SPR.shard[Math.floor(t * 8 + it.x) % 4];
-          c.drawImage(ink ? f.ink : f.col, Math.round(it.x - 6 - camera.x), Math.round(it.y - 6 + bob - camera.y));
+          drawSprite(c, ink ? f.ink : f.col, Math.round(it.x - 6 - camera.x), Math.round(it.y - 6 + bob - camera.y), ink);
         }
       }
       // 书签
       for (const cp of checkpoints) {
         const s = cp.on ? SPR.bookmarkOn : SPR.bookmarkOff;
-        c.drawImage(ink ? s.ink : s.col, Math.round(cp.x - 7 - camera.x), Math.round(cp.y - 30 - camera.y + (cp.on ? Math.sin(t * 2) : 0)));
+        drawSprite(c, ink ? s.ink : s.col, Math.round(cp.x - 7 - camera.x), Math.round(cp.y - 30 - camera.y + (cp.on ? Math.sin(t * 2) : 0)), ink);
       }
       // 终点
       {
@@ -492,18 +522,18 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
         if (!ink) {
           c.save(); c.globalCompositeOperation = 'lighter';
           const grd = c.createRadialGradient(gx + s.col.width / 2, gy + s.col.height / 2, 0, gx + s.col.width / 2, gy + s.col.height / 2, 60);
-          grd.addColorStop(0, `rgba(255,240,180,${0.35 + Math.sin(t * 2) * 0.1})`); grd.addColorStop(1, 'rgba(0,0,0,0)');
+          grd.addColorStop(0, `rgba(255,240,180,${0.38 + Math.sin(t * 2) * 0.1})`); grd.addColorStop(1, 'rgba(0,0,0,0)');
           c.fillStyle = grd; c.fillRect(gx - 40, gy - 40, s.col.width + 80, s.col.height + 80);
           c.restore();
         }
-        c.drawImage(ink ? s.ink : s.col, gx, gy);
+        drawSprite(c, ink ? s.ink : s.col, gx, gy, ink);
       }
       // 室友姐
       if (npc) {
         const nx = npc.x, ny = npc.y;
         const near = Math.abs(body.x - nx) < 90;
         const img = near ? novusWave(ink, Math.floor(t * 4) % 2) : getSprites('novus', ink).frames.idle[Math.floor(t * 1.6) % 2][body.x < nx ? 1 : 0];
-        c.drawImage(img, Math.round(nx - SPR_W / 2 - camera.x), Math.round(ny - SPR_H + 1 - camera.y));
+        drawSprite(c, img, Math.round(nx - SPR_W / 2 - camera.x), Math.round(ny - SPR_H + 1 - camera.y), ink);
       }
       // 豆沙
       if (!dead) {
@@ -514,7 +544,7 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
         else if (Math.abs(body.vx) > 0.3) { anim = 'run'; fi = Math.floor(frame / 5) % 6; }
         else { anim = blinkT < 8 ? 'blink' : 'idle'; fi = anim === 'idle' ? Math.floor(frame / 32) % 2 : 0; }
         const fr = set.frames[anim][fi][body.facing > 0 ? 0 : 1];
-        c.drawImage(fr, Math.round(body.x + PH.w / 2 - SPR_W / 2 - camera.x), Math.round(body.y + PH.h - (SPR_H - 1) - camera.y));
+        drawSprite(c, fr, Math.round(body.x + PH.w / 2 - SPR_W / 2 - camera.x), Math.round(body.y + PH.h - (SPR_H - 1) - camera.y), ink);
       }
       // 粒子
       for (const p of particles) {
@@ -526,32 +556,32 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
       if (!ink) ambient(c, B.ambient === 'stars' ? 'none' : B.ambient);
       else ambient(c, B.ambient);
 
-      // 漫画层：分镜框
+      // 漫画层：双层日式漫画分镜框
       if (ink) {
         c.fillStyle = '#16182a';
         c.fillRect(0, 0, VIEW_W, 4); c.fillRect(0, VIEW_H - 4, VIEW_W, 4);
         c.fillRect(0, 0, 4, VIEW_H); c.fillRect(VIEW_W - 4, 0, 4, VIEW_H);
-        c.fillStyle = '#ffffff';
+        c.fillStyle = '#fcfbf7';
         c.fillRect(4, 4, VIEW_W - 8, 2); c.fillRect(4, VIEW_H - 6, VIEW_W - 8, 2);
         c.fillRect(4, 4, 2, VIEW_H - 8); c.fillRect(VIEW_W - 6, 4, 2, VIEW_H - 8);
+        c.fillStyle = '#16182a';
+        c.fillRect(6, 6, VIEW_W - 12, 1); c.fillRect(6, VIEW_H - 7, VIEW_W - 12, 1);
+        c.fillRect(6, 6, 1, VIEW_H - 12); c.fillRect(VIEW_W - 7, 6, 1, VIEW_H - 12);
       }
     };
 
     const updateOverlay = () => {
       const s = scaleRef.current;
       const cx = body.x + PH.w / 2;
-      // 提示
       hints.forEach((h, k) => {
         const el = hintEls[k];
         const show = getSave().settings.hints && Math.abs(h.x * TILE - cx) < 140;
         el.classList.toggle('hidden', !show);
         if (show) { el.style.left = `${(h.x * TILE - camera.x) * s}px`; el.style.top = `${(h.y * TILE - camera.y) * s}px`; }
       });
-      // 互动提示
       const target = nearNpc && npc ? { x: npc.x, y: npc.y - 46, t: 'E  说话' } : nearSign ? { x: nearSign.x * TILE + 12, y: (nearSign.y + 1) * TILE - 52, t: 'E  查看' } : null;
       promptEl.classList.toggle('hidden', !target || dead > 0);
       if (target) { promptEl.textContent = target.t; promptEl.style.left = `${(target.x - camera.x) * s - 22}px`; promptEl.style.top = `${(target.y - camera.y) * s}px`; }
-      // 室友姐的气泡
       bubbleEl.classList.toggle('hidden', bubbleTimer <= 0 || !npc);
       if (npc && bubbleTimer > 0) {
         bubbleEl.style.left = `${(npc.x - camera.x) * s - 60}px`;
@@ -577,7 +607,7 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
           }
         }
       } else acc = 0;
-      // 相机
+
       const tx = body.x + PH.w / 2 - VIEW_W * 0.42 + body.facing * 30;
       const ty = body.y - VIEW_H * 0.55;
       camera.x += (tx - camera.x) * 0.12;
@@ -585,29 +615,53 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
       camera.x = Math.max(0, Math.min(LW - VIEW_W, camera.x));
       camera.y = Math.max(Math.min(0, LH - VIEW_H), Math.min(LH - VIEW_H, camera.y));
 
-      drawScene(ctx, lay);
       if (switchT < 1) {
-        switchT = Math.min(1, switchT + dt / 320);
+        switchT = Math.min(1, switchT + dt / 340);
         const r = switchT * Math.hypot(VIEW_W, VIEW_H);
         const ox = body.x + PH.w / 2 - camera.x, oy = body.y + PH.h / 2 - camera.y;
+
+        // 1. 高清背景画布：圆内新图层，圆外旧快照
+        drawBackdrop(bgCtx, lay);
+        bgCtx.save();
+        bgCtx.beginPath(); bgCtx.rect(0, 0, BG_W, BG_H); bgCtx.arc(ox * 2, oy * 2, r * 2, 0, Math.PI * 2, true);
+        bgCtx.clip('evenodd');
+        bgCtx.drawImage(bgPrev, 0, 0);
+        bgCtx.restore();
+
+        // 2. 像素前景画布：透明清空 → 圆内画新前景 → 圆外贴旧前景 → 边缘墨滴飞溅环
+        ctx.clearRect(0, 0, VIEW_W, VIEW_H);
+        ctx.save();
+        ctx.beginPath(); ctx.arc(ox, oy, r, 0, Math.PI * 2);
+        ctx.clip();
+        drawForeground(ctx, lay);
+        ctx.restore();
+
         ctx.save();
         ctx.beginPath(); ctx.rect(0, 0, VIEW_W, VIEW_H); ctx.arc(ox, oy, r, 0, Math.PI * 2, true);
         ctx.clip('evenodd');
         ctx.drawImage(prev, 0, 0);
         ctx.restore();
-        // 墨水边缘的网点
+
         ctx.fillStyle = '#16182a';
-        for (let a = 0; a < Math.PI * 2; a += 0.06) {
-          const rr = r + (Math.sin(a * 7 + switchT * 9) * 4);
-          ctx.fillRect(Math.round(ox + Math.cos(a) * rr), Math.round(oy + Math.sin(a) * rr), 2, 2);
+        for (let a = 0; a < Math.PI * 2; a += 0.05) {
+          const wob = Math.sin(a * 7 + switchT * 9) * 4 + Math.cos(a * 13) * 1.8;
+          const rr = r + wob;
+          const sz = Math.abs(wob) > 3.2 ? 3 : 2;
+          ctx.fillRect(Math.round(ox + Math.cos(a) * rr), Math.round(oy + Math.sin(a) * rr), sz, sz);
         }
+      } else {
+        drawBackdrop(bgCtx, lay);
+        ctx.clearRect(0, 0, VIEW_W, VIEW_H);
+        drawForeground(ctx, lay);
       }
+
       updateOverlay();
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
 
     return () => {
+      alive = false;
       cancelAnimationFrame(raf);
       window.removeEventListener('keydown', kd);
       window.removeEventListener('keyup', ku);
@@ -630,8 +684,11 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
 
   return (
     <div className={`fixed inset-0 flex items-center justify-center overflow-hidden ${layer === 'M' ? 'bg-white' : 'bg-ink-black'}`}>
-      <div ref={wrapRef} className="relative" style={{ width: W, height: H }}>
-        <canvas ref={canvasRef} width={VIEW_W} height={VIEW_H} className="pixel block" style={{ width: W, height: H }} />
+      <div ref={wrapRef} className="relative overflow-hidden" style={{ width: W, height: H }}>
+        {/* 后层：1280×720 平滑高清动画/漫画网点背景 */}
+        <canvas ref={bgCanvasRef} width={BG_W} height={BG_H} className="block absolute inset-0" style={{ width: W, height: H }} />
+        {/* 前层：640×360 锐利像素前景 */}
+        <canvas ref={canvasRef} width={VIEW_W} height={VIEW_H} className="pixel block absolute inset-0" style={{ width: W, height: H }} />
         <div ref={overlayRef} className="absolute inset-0 overflow-hidden pointer-events-none" />
 
         {/* HUD */}
@@ -697,5 +754,27 @@ const GameEngine: React.FC<Props> = ({ level, cleared, paused, onFinish, onExit,
     </div>
   );
 };
+
+
+// ---------- 主体描边：在高清手绘背景前让角色、道具更跳出 ----------
+// 现实层的像素精灵外面加 1px 柔和浅色描边 + 1px 往下的淡阴影（每张精灵只算一次并缓存）。漫画层本身就是黑线，不加。
+const outlineCache = new WeakMap<CanvasImageSource, HTMLCanvasElement>();
+function outlined(img: HTMLCanvasElement | HTMLImageElement): HTMLCanvasElement | HTMLImageElement {
+  const hit = outlineCache.get(img); if (hit) return hit;
+  const w = img.width, h = img.height; if (!w || !h) return img;
+  const c = document.createElement('canvas'); c.width = w + 2; c.height = h + 2;
+  const x = c.getContext('2d')!;
+  const sil = document.createElement('canvas'); sil.width = w; sil.height = h;
+  const sx = sil.getContext('2d')!;
+  const tint = (col: string) => { sx.globalCompositeOperation = 'source-over'; sx.clearRect(0, 0, w, h); sx.drawImage(img, 0, 0); sx.globalCompositeOperation = 'source-in'; sx.fillStyle = col; sx.fillRect(0, 0, w, h); };
+  tint('rgba(28,20,44,0.38)'); x.drawImage(sil, 1, 2);                                 // 往下 1px 的淡阴影
+  tint('rgba(255,250,240,0.82)'); for (const [dx, dy] of [[0, 1], [2, 1], [1, 0], [1, 2]]) x.drawImage(sil, dx, dy);   // 四向 1px 浅描边
+  x.drawImage(img, 1, 1);
+  outlineCache.set(img, c); return c;
+}
+/** 画精灵：现实层带描边（坐标往左上挪 1px 对齐），漫画层原样 */
+function drawSprite(c: CanvasRenderingContext2D, img: HTMLCanvasElement | HTMLImageElement, x: number, y: number, ink: boolean) {
+  if (ink) c.drawImage(img, x, y); else c.drawImage(outlined(img), x - 1, y - 1);
+}
 
 export default GameEngine;

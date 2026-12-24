@@ -83,8 +83,8 @@ print('coplanar duplicates removed', len(kill))
 if len(me.uv_layers) == 0: me.uv_layers.new(name='UVMap')
 lm = me.uv_layers.new(name='lm'); me.uv_layers.active = lm
 bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
-bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0015, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
-bpy.ops.uv.pack_islands(margin=0.0015, rotate=True)
+bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0045, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+bpy.ops.uv.pack_islands(margin=0.0045, rotate=True)
 bpy.ops.object.mode_set(mode='OBJECT')
 
 img = bpy.data.images.new('lightmap', RES, RES, float_buffer=True, alpha=False)
@@ -109,7 +109,7 @@ sc.cycles.sample_clamp_indirect = 2.5; sc.cycles.max_bounces = 4; sc.cycles.diff
 sc.render.threads_mode = 'AUTO'
 bpy.ops.object.select_all(action='DESELECT'); bk.select_set(True); bpy.context.view_layer.objects.active = bk
 import time; t = time.time()
-bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, margin=6, margin_type='EXTEND', use_clear=True)
+bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, margin=8, margin_type='EXTEND', use_clear=True)
 print('BAKE_SECONDS', round(time.time() - t, 1))
 import numpy as np
 px = np.empty(RES * RES * 4, np.float32); img.pixels.foreach_get(px)
