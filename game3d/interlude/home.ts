@@ -157,6 +157,14 @@ export class Villa {
   }
 
   // ======================================================== 世界：天、光
+  private hemi!: THREE.HemisphereLight;
+  /** 每个区域的环境光：卧室是封闭的小房间，主要靠房间自己的灯，跟镜头的补光和天光压低，不然墙和角色会发白 */
+  private applyAreaLights(id: AreaId) {
+    const up = id === 'up';
+    this.hemi.intensity = up ? 0.28 : 0.6;
+    this.fill.intensity = up ? 0.4 : 1.15;
+    this.sun.intensity = up ? 0 : 2.2;
+  }
   private buildWorld() {
     this.scene.background = new THREE.Color(0x8fa6d8);
     this.scene.fog = new THREE.Fog(0xc8b8c8, 60, 180);
@@ -168,7 +176,7 @@ export class Villa {
     //  - 太阳：傍晚低角度的暖光，方向和烘焙一致（SUN_OFS），投软阴影——站到窗边的光斑里会被照亮
     //  - 天光：很低的冷暖半球光，只托住暗部
     //  - 补光：跟着镜头的柔和正面光（不投影），屋里没被太阳照到时角色也不会黑成一团
-    this.scene.add(new THREE.HemisphereLight(0xd8e0ff, 0xa08878, 0.6));
+    this.hemi = new THREE.HemisphereLight(0xd8e0ff, 0xa08878, 0.6); this.scene.add(this.hemi);
     const sun = new THREE.DirectionalLight(0xffd8b4, 2.2);
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
     Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 90 });
@@ -727,6 +735,7 @@ export class Villa {
     this.scene.remove(this.home.root);
     this.home = this.areas[id]!; this.area = id;
     this.scene.add(this.home.root); this.home.root.updateMatrixWorld(true);
+    this.applyAreaLights(id);
     // 落脚点：从上往下找地面
     const hit = this.home.bvh.raycastFirst(new THREE.Ray(spawn.clone().add(V3(0, 1.5, 0)), V3(0, -1, 0)), THREE.DoubleSide);
     const p = spawn.clone(); if (hit) p.y = spawn.y + 1.5 - hit.distance;

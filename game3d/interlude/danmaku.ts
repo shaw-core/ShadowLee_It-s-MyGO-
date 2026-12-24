@@ -672,13 +672,14 @@ export class StreamRun {
       this.fireT = Math.max(this.fireT - dt * rate, -0.11);
       if (this.fireT > 0) return;
       this.fireT += 0.11;
-      // 正面几列平分这一轮的伤害（列数多 = 更好打中，不是更痛）；3 级起两侧多一对散射副弹（打杂兵用）
+      // 正面几列平分这一轮的伤害（列数多 = 更好打中，不是更痛）；「散射」两侧还有斜射副弹（打杂兵用）
       // 第二形态「集中」：几列收成一束（间距 4），能多穿透一个敌人，没有散射副弹，单体伤害 +10%
       const alt = this.altForm;
       const cols = 1 + Math.floor((this.wlv - 1) / 2) + this.multi, gap = alt ? 4 : focus ? 7 : 16, per = dps * STAR_K * 0.11 / cols * (alt ? 1.1 : 1);
       for (let i = 0; i < cols; i++) this.myShots.push({ x: this.px + (i - (cols - 1) / 2) * gap, y: this.py - 16, vx: 0, vy: -700, dmg: m * per, homing: this.has('chaser'), pierce: alt ? 1 : 0, split: this.evolved, assist: STAR_ASSIST });
-      const side = alt ? 0 : this.wlv >= 5 ? 2 : this.wlv >= 3 ? 1 : 0;
-      for (let i = 1; i <= side; i++) for (const s of [-1, 1]) { const a = FWD + s * (focus ? 0.08 : 0.2) * i; this.myShots.push({ x: this.px, y: this.py, vx: Math.cos(a) * 660, vy: Math.sin(a) * 660, dmg: m * per * 0.7, homing: this.has('chaser'), pierce: 0, split: this.evolved, assist: STAR_ASSIST }); }
+      // 「散射」从 1 级起就真的散开：两侧各 1 道斜射副弹（3 级 2 道、5 级 3 道），按住 Shift 低速时收拢；「集中」没有副弹
+      const side = alt ? 0 : 1 + (this.wlv >= 3 ? 1 : 0) + (this.wlv >= 5 ? 1 : 0);
+      for (let i = 1; i <= side; i++) for (const s of [-1, 1]) { const a = FWD + s * (focus ? 0.07 : 0.17) * i; this.myShots.push({ x: this.px + s * 6, y: this.py - 10, vx: Math.cos(a) * 680, vy: Math.sin(a) * 680, dmg: m * per * 0.55, homing: this.has('chaser'), pierce: 0, split: this.evolved, assist: STAR_ASSIST }); }
     } else if (this.weapon === 'laser') {
       // 一直往前照的光束；每 0.08 秒结算一次伤害
       // 第二形态「三叉」：分成往前 ±12° 的三道细光束，每道 45% 伤害（扫一片杂兵，打单个目标只有中间那道）
