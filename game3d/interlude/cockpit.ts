@@ -22,7 +22,7 @@ const SHIP_S = 0.85;            // 船（含豆沙）整体缩放
 // 特效用的常量颜色（HDR，超过 1 的部分会被辉光点亮）
 const _flash = new THREE.Color(), _p3 = new THREE.Vector3();
 const _sparkC = hdr(0xfff2c8, 2.2), _eFlare = hdr(0xff4f86, 1.6, 0.2), _eSpark = hdr(0xff8fb0, 2.2, 0.3);
-const _bFlare = hdr(0x8fe0ff, 1.6, 0.2), _bSpark = hdr(0xbff0ff, 2.4, 0.4), _shotHalo = hdr(0x4aa8ff, 0.9);
+const _bFlare = hdr(0x8fe0ff, 0.7, 0.2), _bSpark = hdr(0xbff0ff, 2.4, 0.4), _shotHalo = hdr(0x4aa8ff, 0.9);
 const _trail = hdr(0xff8fc8, 1.8, 0.2), _trailM = hdr(0xdddddd, 1.6);
 
 class Pool<T extends THREE.Object3D> {
@@ -109,7 +109,7 @@ export class DoushaShip {
     const gemMat = new THREE.MeshBasicMaterial({ color: hdr(0x4aa8ff, 1.9, 0.35), toneMapped: false });
     this.shots = new Pool(root, () => new THREE.Mesh(gemGeo, gemMat));
     const beamGeo = new THREE.BoxGeometry(1, 1, 1); beamGeo.translate(0.5, 0, 0);
-    this.beams = new Pool(root, () => { const g = new THREE.Group(); const outer = new THREE.Mesh(bGeo, beamMaterial(hdr(0x8fe0ff, 1.7))); outer.name = 'o'; const inner = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: hdr(0xffffff, 2.6), transparent: true, toneMapped: false, depthWrite: false, blending: THREE.AdditiveBlending })); inner.name = 'i'; g.add(outer, inner); return g; });
+    this.beams = new Pool(root, () => { const g = new THREE.Group(); const outer = new THREE.Mesh(bGeo, beamMaterial(hdr(0x8fe0ff, 0.9), 0.3)); outer.name = 'o'; const inner = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: hdr(0xeaffff, 1.25), transparent: true, toneMapped: false, depthWrite: false, blending: THREE.AdditiveBlending })); inner.name = 'i'; g.add(outer, inner); g.renderOrder = 1; outer.renderOrder = inner.renderOrder = 1; return g; });
     this.picks = new Pool(root, () => new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, toneMapped: false })));
     const ringGeo = new THREE.PlaneGeometry(2, 2); ringGeo.rotateX(-Math.PI / 2);
     this.puffs = new Pool(root, () => { const m = new THREE.Mesh(ringGeo, ringMaterial()); m.renderOrder = 5; return m; });
@@ -395,15 +395,19 @@ export class DoushaShip {
     for (const s of r.myShots) { const m = this.shots.next(); m.position.set(wx(s.x), 0.12, wz(s.y)); m.rotation.set(0, -Math.atan2(s.vx, -s.vy), this.t * 12); this.halos.add(m.position.x, 0.06, m.position.z, 0.7, 1, 1.1, _shotHalo); }
     this.shots.end();
     this.beams.begin();
-    for (const b of r.beams) {
+    // 豆沙的激光：每帧都会推一条新的光束，旧的还没消失——只画同一类里最新的一条，否则叠加混合会越叠越亮、糊住弹幕
+    const newest = new Map<number, typeof r.beams[number]>();
+    for (const b of r.beams) { const o = newest.get(b.w); if (!o || b.t < o.t) newest.set(b.w, b); }
+    for (const b of newest.values()) {
       const g = this.beams.next(), k = 1 - b.t / 0.35, w = b.w / U;
       g.position.set(wx(b.x), 0.15, wz(b.y)); g.rotation.set(0, -b.a, 0);
       const o = g.getObjectByName('o') as THREE.Mesh, i = g.getObjectByName('i') as THREE.Mesh;
-      o.scale.set(40, 1, w * (1.4 + k * 1.0)); i.scale.set(40, w * 0.28, w * 0.28);
-      const ou = (o.material as THREE.ShaderMaterial).uniforms; ou.uTime.value = this.t; ou.uOpacity.value = k;
-      (i.material as THREE.MeshBasicMaterial).opacity = k;
-      this.halos.add(g.position.x, 0.2, g.position.z, w * 5 * k + 0.4, 1, w * 5 * k + 0.4, _bFlare);
-      if (Math.random() < 0.6) this.sparks.burst(g.position.x, 0.2, g.position.z, _bSpark, 1, 5, 0.25, 0.08);
+      // 收敛：外层窄而淡（看得清后面的弹幕），白芯细，发射口光斑小、火星少
+      o.scale.set(40, 1, w * 1.3); i.scale.set(40, w * 0.18, w * 0.18);
+      const ou = (o.material as THREE.ShaderMaterial).uniforms; ou.uTime.value = this.t; ou.uOpacity.value = 0.45 * k;
+      (i.material as THREE.MeshBasicMaterial).opacity = 0.75 * k;
+      this.halos.add(g.position.x, 0.2, g.position.z, w * 2.5 + 0.3, 1, w * 2.5 + 0.3, _bFlare);
+      if (Math.random() < 0.15) this.sparks.burst(g.position.x, 0.2, g.position.z, _bSpark, 1, 4, 0.2, 0.06);
     }
     this.beams.end();
     // 礼物

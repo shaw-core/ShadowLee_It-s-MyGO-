@@ -44,11 +44,11 @@ export function makeHalos(parent: THREE.Object3D, max = 1600) {
 }
 
 /** 激光的外层：横向柔和衰减 + 顺着光束流动的电弧条纹 */
-export function beamMaterial(color: THREE.ColorRepresentation) {
+export function beamMaterial(color: THREE.ColorRepresentation, arc = 0.9) {
   return new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: new THREE.Color(color) }, uOpacity: { value: 1 }, uTime: { value: 0 }, uLen: { value: 40 } },
+    uniforms: { uColor: { value: new THREE.Color(color) }, uOpacity: { value: 1 }, uTime: { value: 0 }, uLen: { value: 40 }, uArc: { value: 0.9 } },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `uniform vec3 uColor; uniform float uOpacity; uniform float uTime; uniform float uLen; varying vec2 vUv;
+    fragmentShader: `uniform vec3 uColor; uniform float uOpacity; uniform float uTime; uniform float uLen; uniform float uArc; varying vec2 vUv;
       float h(float n){ return fract(sin(n) * 43758.5453); }
       void main(){
         float v = vUv.y - 0.5, u = vUv.x * uLen;
@@ -59,7 +59,7 @@ export function beamMaterial(color: THREE.ColorRepresentation) {
         float arcs = smoothstep(0.08, 0.0, abs(v - (a1 - 0.5) * 0.55)) + smoothstep(0.06, 0.0, abs(v - (a2 - 0.5) * 0.4)) * 0.7;
         float pulse = 0.8 + 0.2 * sin(u * 0.9 - uTime * 40.0);
         float fadeEnd = smoothstep(1.0, 0.75, vUv.x);
-        float a = (body * pulse + arcs * 0.9) * fadeEnd * uOpacity;
+        float a = (body * pulse + arcs * uArc) * fadeEnd * uOpacity;
         gl_FragColor = vec4(uColor * a, 1.0);
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
