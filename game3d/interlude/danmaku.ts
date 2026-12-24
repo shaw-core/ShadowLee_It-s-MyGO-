@@ -822,12 +822,12 @@ export class StreamRun {
     for (const b of this.bullets) {
       if (b.ghost > 0) continue;
       const d = this.distTo(b);
-      if (d < 4.5 && !safe) { this.hit(b); break; }
+      if (d < (this.fpHit ? 0 : 4.5) && !safe) { this.hit(b); break; }
       if (!b.grazed && d < this.grazeR) this.graze(b);
     }
     for (const e of this.eBeams) { e.t += edt; if (e.t > e.warn) e.a += e.spin * edt; if (e.follow && this.boss) { e.x = this.boss.x; e.y = this.boss.y; } }
     this.eBeams = this.eBeams.filter(e => e.t < e.warn + e.dur);
-    if (!safe) for (const e of this.eBeams) if (e.t > e.warn && e.dur > 0 && this.onLine(e.x, e.y, e.a, e.w, this.px, this.py, 3)) { this.hit(null); break; }
+    if (!safe) for (const e of this.eBeams) if (e.t > e.warn && e.dur > 0 && (this.fpHit ? this.onLine(e.x, e.y, e.a, e.w, this.px, this.py + StreamRun.TOILET.dy, StreamRun.TOILET.hx) : this.onLine(e.x, e.y, e.a, e.w, this.px, this.py, 3))) { this.hit(null); break; }
     // 礼物
     const mR = this.setOn('礼物') ? 9999 : this.magnetR * (this.magnetBoost > 0 ? 8 : 1);
     for (const p of this.picks) {
@@ -896,9 +896,16 @@ export class StreamRun {
         break;
     }
   }
+  /** 第一视角：判定不再是船中心的小点，而是船头的马桶（碰到马桶才算中弹）。第三视角保持原来的小判定点 */
+  fpHit = false;
+  /** 马桶在弹幕平面上的位置和半宽高（船体缩放 0.85、马桶在船头前 0.48~1.18 米；40 像素 = 1 米） */
+  static readonly TOILET = { dy: -28, hx: 8.5, hy: 12 };
+  private hitCenter() { return this.fpHit ? { x: this.px, y: this.py + StreamRun.TOILET.dy } : { x: this.px, y: this.py }; }
   private distTo(b: Bullet) {
-    if (b.kind === 'bar') { const dx = Math.max(0, Math.abs(this.px - b.x) - b.w / 2), dy = Math.max(0, Math.abs(this.py - b.y) - b.h / 2); return Math.hypot(dx, dy); }
-    return Math.hypot(this.px - b.x, this.py - b.y) - b.r;
+    const c = this.hitCenter(), hx = this.fpHit ? StreamRun.TOILET.hx : 0, hy = this.fpHit ? StreamRun.TOILET.hy : 0;
+    if (b.kind === 'bar') { const dx = Math.max(0, Math.abs(c.x - b.x) - b.w / 2 - hx), dy = Math.max(0, Math.abs(c.y - b.y) - b.h / 2 - hy); return Math.hypot(dx, dy); }
+    const dx = Math.max(0, Math.abs(c.x - b.x) - hx), dy = Math.max(0, Math.abs(c.y - b.y) - hy);
+    return Math.hypot(dx, dy) - b.r;
   }
   private nearestFoe(x = this.px, y = this.py): { x: number; y: number } | null {
     let best: { x: number; y: number } | null = this.boss && !this.boss.entering ? this.boss : null, bd = best ? Math.hypot(best.x - x, best.y - y) : 1e9;

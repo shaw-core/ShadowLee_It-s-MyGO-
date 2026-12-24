@@ -1091,6 +1091,7 @@ export class Villa {
     this.shafts.group.visible = this.area === 'house'; this.shafts.update(dt);
     for (const f of this.extraTick) f(dt);
     this.musicTick();
+    if (this.run && this.ship) this.run.fpHit = this.ship.fp;   // 第一视角：判定放在马桶上
     this.dousha.update(dt); this.shitsu.update(dt);
     // 窗帘
     for (const [ci, c] of this.curtains.entries()) {

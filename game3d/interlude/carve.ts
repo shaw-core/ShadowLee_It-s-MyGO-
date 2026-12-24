@@ -60,8 +60,9 @@ const HERS: Def[] = [
   D('bigcat', '大橘猫', 3, 4, {}, [], { icon: 'cat', bg: '#ffd8a8' }),
 ];
 const herDef = (id: string) => HERS.find(d => d.id === id)!;
-/** 小室每回合往排队区放什么（越往后越凶） */
-const PLAN: string[][] = [['orange'], ['paw'], ['yarn'], ['plane', 'orange'], ['paw', 'band'], ['box', 'fish'], ['bigcat'], ['plane', 'paw'], ['bigcat', 'fish'], ['band', 'bigcat']];
+/** 小室每回合往排队区放什么：和《邪恶铭刻》的对手一样是一份写好的有限剧本——大多一回合一张、中间有空回合，
+ *  剧本放完就不再出牌（以前最后一回合的「领头 + 大橘猫」会无限重复，豆沙牌摸完后必输） */
+const PLAN: string[][] = [['paw'], ['orange'], [], ['yarn'], ['plane'], ['box'], [], ['fish', 'paw'], ['band'], [], ['bigcat']];
 
 interface Unit { def: Def; hp: number; atk: number; obj: THREE.Group; mine: boolean; }
 const LANES = 4;
@@ -392,7 +393,7 @@ export class CarveGame {
   }
   /** 小室往排队区放下回合的牌：按计划，放在豆沙最强的那条路对面，或者空的地方 */
   private herPlan() {
-    const ids = PLAN[Math.min(this.turn, PLAN.length - 1)] ?? ['paw'];
+    const ids = PLAN[this.turn] ?? [];
     for (const id of ids) {
       const free = [0, 1, 2, 3].filter(i => !this.queue[i]);
       if (!free.length) break;

@@ -3,7 +3,7 @@
 //
 //   · 一副 52 张：A = 1，2–10 按点数，J / Q / K 算半点
 //   · 先下注（1 / 2 / 3 个筹码），然后一张张「要牌」，凑得越接近 10.5 越好，超过 10.5 就爆了
-//   · 你停牌后小室开始要牌（不到 8 点就一直要）。点数大的赢，一样大算庄家（小室）赢
+//   · 你停牌后小室开始要牌（不到 8 点就一直要，到 8 点就停）。点数大的赢，一样大算平手退回下注；你先爆了就直接输
 //   · 特殊牌型（从大到小）：天王（5 张正好 10.5，×5）> 人五小（5 张全是 J/Q/K，×4）> 五小（5 张没爆，×3）> 十点半（×2）
 //   · 画面上一直显示「下一张爆牌的概率」（按还没见过的牌算）
 //   · 一场 8 手，各自 20 个筹码，最后谁筹码多谁赢（有人输光就提前结束）
@@ -97,10 +97,12 @@ export class TenHalfGame {
 
   // ---------------- 流程 ----------------
   private newShoe() { this.deck = shuffle(Array.from({ length: 52 }, (_, i) => ({ r: i % 13 + 1, s: Math.floor(i / 13) }))); this.seen = []; }
-  private take(): Card { if (this.deck.length < 8) { this.newShoe(); this.setHelp('洗牌'); } return this.deck.pop()!; }
+  /** 只在两手之间洗牌（一手最多 10 张，剩不到 12 张就重洗）：以前一手打到一半洗牌，桌上的牌会再出现一次、爆牌概率也跟着算错 */
+  private take(): Card { return this.deck.pop()!; }
   private betPhase() {
     if (this.ended) return;
     this.hand++;
+    if (this.deck.length < 12) { this.newShoe(); }
     for (const h of [...this.me, ...this.her]) this.g.remove(h.obj);
     this.me = []; this.her = [];
     this.phase = 'bet'; this.mood?.(1, 'idle');
@@ -130,25 +132,23 @@ export class TenHalfGame {
     const mine = handType(this.me.map(x => x.c));
     await wait(700);
     if (!mine.bust) {
-      // 小室：不到 8 点就要；你牌型更大时她会冒险多要
+      // 小室（庄家）按固定规则：不到 8 点就要，到 8 点就停——不看你的牌决定（以前她落后就一直要，等于偷看着打，庄家优势大得离谱）
       while (true) {
         const hh = this.her.map(x => x.c), t = total(hh), ht = handType(hh);
         if (ht.bust || hh.length >= 5 || ht.rank >= 2) break;
-        const behind = this.compare(mine, ht, this.me.map(x => x.c), hh) > 0;
-        if (t >= 8 && !behind) break;
-        if (t >= 9.5 && behind && mine.rank === 1 && Math.random() < 0.5) break;
+        if (t >= 8) break;
         const c = this.take(); this.seen.push(c); this.her.push({ c, obj: this.makeCard(c), down: false }); synthTone(780, 0.04, 'square', 0.02);
         this.render(); await wait(650);
       }
     }
     this.settle();
   }
-  /** >0 豆沙赢，<0 小室赢（一样大算庄家赢） */
+  /** >0 豆沙赢，<0 小室赢，0 平手（退回下注）。豆沙先爆就算输，不管小室后面爆不爆 */
   private compare(a: ReturnType<typeof handType>, b: ReturnType<typeof handType>, ah: Card[], bh: Card[]) {
     if (a.bust) return -1; if (b.bust) return 1;
     if (a.rank !== b.rank) return a.rank - b.rank;
-    if (a.rank === 1) return total(ah) > total(bh) ? 1 : -1;
-    return -1;
+    if (a.rank === 1) return Math.sign(total(ah) - total(bh));
+    return 0;
   }
   private async settle() {
     const mh = this.me.map(x => x.c), hh = this.her.map(x => x.c);
@@ -156,11 +156,12 @@ export class TenHalfGame {
     const a = handType(mh), b = handType(hh);
     const r = this.compare(a, b, mh, hh);
     const mult = r > 0 ? a.mult : b.bust ? 1 : b.mult;
-    const amt = Math.min(this.bet * mult, r > 0 ? this.chips[1] : this.chips[0]);
-    if (r > 0) { this.chips[0] += amt; this.chips[1] -= amt; this.mood?.(1, 'sad'); [659, 784, 988].forEach((f, i) => synthTone(f, 0.18, 'triangle', 0.06, undefined, i * 0.07)); }
+    const amt = r === 0 ? 0 : Math.min(this.bet * mult, r > 0 ? this.chips[1] : this.chips[0]);
+    if (r === 0) { this.mood?.(1, 'think'); synthTone(523, 0.15, 'triangle', 0.05); }
+    else if (r > 0) { this.chips[0] += amt; this.chips[1] -= amt; this.mood?.(1, 'sad'); [659, 784, 988].forEach((f, i) => synthTone(f, 0.18, 'triangle', 0.06, undefined, i * 0.07)); }
     else { this.chips[0] -= amt; this.chips[1] += amt; this.mood?.(1, 'happy'); [392, 330].forEach((f, i) => synthTone(f, 0.2, 'triangle', 0.06, undefined, i * 0.1)); }
     this.render();
-    this.setHelp(`你：${a.name}　小室：${b.name}　→ ${r > 0 ? `你赢 ${amt} 个筹码` : `小室赢 ${amt} 个筹码`}`);
+    this.setHelp(`你：${a.name}　小室：${b.name}　→ ${r === 0 ? '平手，下注退回' : r > 0 ? `你赢 ${amt} 个筹码` : `小室赢 ${amt} 个筹码`}`);
     await wait(2000);
     if (this.hand >= this.HANDS || this.chips[0] <= 0 || this.chips[1] <= 0) { this.finish(); return; }
     this.betPhase();
@@ -201,7 +202,7 @@ export class TenHalfGame {
     const box = div(ov, 'background:#fbf7ef;color:#4a3b33;border-radius:18px;padding:18px 22px;max-width:min(92vw,520px);font:14px/1.7 "Klee One",system-ui;animation:cpop .3s');
     box.innerHTML = `<div style="font:900 22px 'Klee One',system-ui;text-align:center;margin-bottom:6px">黑白10点半</div>
       A 算 1，2–10 按点数，J / Q / K 算半点。先下注，再一张张要牌，越接近 10.5 越好，超过就爆。<br>
-      你停牌后小室要牌（不到 8 点一直要）。点数大的赢，一样大算小室（庄家）赢。<br>
+      你停牌后小室要牌（不到 8 点一直要，到 8 点就停）。点数大的赢，一样大算平手退回下注；你先爆了就直接输。<br>
       特殊牌型：<b>天王</b>（5 张正好 10.5，×5）&gt; <b>人五小</b>（5 张全是 J/Q/K，×4）&gt; <b>五小</b>（5 张没爆，×3）&gt; <b>十点半</b>（×2）。<br>
       右边一直显示下一张爆牌的概率。一场 8 手，各 20 个筹码，最后筹码多的人赢。
       <div style="text-align:center;margin-top:10px"><span style="padding:6px 22px;border-radius:999px;background:#4a3b33;color:#fff;cursor:pointer" id="trb">知道了</span></div>`;

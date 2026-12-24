@@ -39,6 +39,48 @@ const AREA_FILES: Record<AreaId, string[]> = { house: ['house.glb'], street: ['t
 /** 二楼房间在世界里的位置（离一楼很远，互不干扰） */
 export const UP_ORIGIN = new THREE.Vector3(60, 0, 0);
 
+/** 客厅 → 玄关的门板（世界坐标，一楼地面 y≈1.12）：x 8.28~9.12、z≈-6.0；门轴在东边（x≈9.1），往玄关里（-z）开 */
+const HALL_DOOR = { min: new THREE.Vector3(8.26, 1.12 - 0.08, -6.16), max: new THREE.Vector3(9.14, 1.12 + 2.2, -5.84), hinge: new THREE.Vector3(9.1, 0, -6.0), open: -Math.PI * 0.47 };
+function openHallDoor(scene: THREE.Object3D) {
+  const targets: THREE.Mesh[] = [];
+  scene.traverse(o => { if ((o as THREE.Mesh).isMesh) targets.push(o as THREE.Mesh); });
+  const pivot = new THREE.Group(); pivot.position.copy(HALL_DOOR.hinge); scene.add(pivot); pivot.updateMatrixWorld(true);
+  const box = new THREE.Box3(HALL_DOOR.min, HALL_DOOR.max), v = new THREE.Vector3();
+  let moved = 0;
+  for (const mesh of targets) {
+    const src = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+    const pos = src.attributes.position, n = pos.count;
+    const inDoor: boolean[] = []; let any = false;
+    for (let t = 0; t < n; t += 3) {
+      let all = true;
+      for (let k = 0; k < 3 && all; k++) { v.fromBufferAttribute(pos, t + k).applyMatrix4(mesh.matrixWorld); if (!box.containsPoint(v)) all = false; }
+      inDoor.push(all); if (all) any = true;
+    }
+    if (!any) continue;
+    // 按三角形拆成两份几何（属性一律转成浮点，量化/归一化的也正确还原）
+    const split = (keep: boolean) => {
+      const g = new THREE.BufferGeometry();
+      for (const [name, attr] of Object.entries(src.attributes)) {
+        const a = attr as THREE.BufferAttribute, sz = a.itemSize, out: number[] = [];
+        for (let t = 0; t < n; t += 3) if (inDoor[t / 3] === keep) for (let k = 0; k < 3; k++) {
+          const i = t + k; out.push(a.getX(i)); if (sz > 1) out.push(a.getY(i)); if (sz > 2) out.push(a.getZ(i)); if (sz > 3) out.push(a.getW(i));
+        }
+        g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(out), sz));
+      }
+      return g;
+    };
+    const door = new THREE.Mesh(split(true), mesh.material); door.name = mesh.name + '_hallDoor';
+    door.matrixAutoUpdate = true; mesh.matrixWorld.decompose(door.position, door.quaternion, door.scale);
+    // 转到门轴的局部坐标下
+    const inv = pivot.matrixWorld.clone().invert();
+    door.applyMatrix4(inv); pivot.add(door);
+    mesh.geometry = split(false);
+    moved += door.geometry.attributes.position.count / 3;
+  }
+  pivot.rotation.y = HALL_DOOR.open;
+  if (import.meta.env.DEV) console.log('[home] hall door triangles moved:', moved);
+}
+
 export function loadHome() { return loadArea('house'); }
 /** 烘焙贴图存的是 sRGB 编码的「光照 ÷ RANGE」（见 tools/interlude/encode_lightmap.py） */
 const LM_RANGE = 2.0;
@@ -62,6 +104,9 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
     // 二楼是封闭的房间，太阳照不进来：两盏柔和暖色吸顶灯（避免白发和走廊过曝）
     for (const z of [-2.2, -5.8]) { const l = new THREE.PointLight(0xffe8cc, 0.95, 8, 1.6); l.position.set(0, 2.35, z); root.add(l); }
   }
+  root.updateMatrixWorld(true);
+  // 模型里客厅通往玄关（大门、楼梯）的那扇门是关着的，而且是碰撞墙：把门板拆出来、绕门轴转开，客厅和玄关才连得上
+  parts.forEach((g, i) => { if (AREA_FILES[id][i] === 'house.glb') openHallDoor(g.scene); });
   root.updateMatrixWorld(true);
   const mats = new Map<string, THREE.Material>();
   const glass = new THREE.MeshBasicMaterial({ color: 0xcfe6f2, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
