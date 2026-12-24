@@ -1,7 +1,6 @@
 // ============================================================
-// 漫画分镜过场：一格一格地出现，点击/空格推进。
-// 支持高清插画分镜直插（public/manga/{art}.webp|.jpg），缺失时无缝回退像素分镜。
-// 结尾特效：tear 撕开 / shatter 碎成三角形 / fade 淡出
+// 漫画分镜过场：100% 纯像素漫画风（2D 分镜严格 pixel 锐利渲染，3D 间章分镜保持立体视差）
+// 一格一格出现，保留单行本网点纸纹、双层墨线分镜框与撕页/碎裂过场。
 // ============================================================
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { MangaPage, Panel } from '../story/cutscenes';
@@ -13,105 +12,53 @@ import { sfx } from '../core/audio';
 
 interface Props { page: MangaPage; onEnd: () => void }
 
-const GUTTER = 1.5; // %
-const ASSET_BASE = import.meta.env.BASE_URL;
-const mangaAssetCache = new Map<string, string | null>();
-
-function useMangaArt(art?: string): string | null {
-  const [url, setUrl] = useState<string | null>(() => (art && mangaAssetCache.has(art) ? mangaAssetCache.get(art)! : null));
-  useEffect(() => {
-    if (!art) { setUrl(null); return; }
-    if (mangaAssetCache.has(art)) { setUrl(mangaAssetCache.get(art)!); return; }
-    let alive = true;
-    (async () => {
-      for (const ext of ['webp', 'jpg', 'png']) {
-        const full = `${ASSET_BASE}manga/${art}.${ext}`;
-        const ok = await new Promise<boolean>(res => {
-          const img = new Image();
-          img.onload = () => res(img.naturalWidth > 0);
-          img.onerror = () => res(false);
-          img.src = full;
-        });
-        if (!alive) return;
-        if (ok) { mangaAssetCache.set(art, full); setUrl(full); return; }
-      }
-      mangaAssetCache.set(art, null); setUrl(null);
-    })();
-    return () => { alive = false; };
-  }, [art]);
-  return url;
-}
+const GUTTER = 1.6; // %
 
 const PanelView: React.FC<{ p: Panel; shown: boolean; index: number; is3d: boolean }> = ({ p, shown, index, is3d }) => {
   const [c, r, w, h] = p.at;
-  const hdArt = useMangaArt(p.shot ? undefined : p.art);
-  const fallbackSrc = useMemo(() => {
-    if (p.shot) return renderShot(p.shot, Math.round(w * 124), Math.round(h * 126), getSave().skin) ?? '';
+  const src = useMemo(() => {
+    if (p.shot) return renderShot(p.shot, Math.round(w * 110), Math.round(h * 113), getSave().skin) ?? '';
     return p.art ? paintPanel(p.art, w, h, p.ink).toDataURL() : '';
   }, [p, w, h]);
-  const src = hdArt || fallbackSrc;
-  const isHd = !!hdArt;
-  const tilt = ((index * 37) % 5 - 2) * 0.28;
-  // 第二章：每一格浮在不同的深度上，翻进来而不是滑进来
+  const tilt = ((index * 37) % 5 - 2) * 0.25;
   const depth = 8 + (index % 3) * 10;
   const transform = is3d
     ? (shown ? `translateZ(${depth}px) rotate(${tilt * 0.6}deg)` : `translateZ(-80px) rotateY(-24deg) rotateX(8deg)`)
-    : (shown ? `rotate(${tilt}deg)` : 'translateY(14px) scale(.96)');
+    : (shown ? `rotate(${tilt}deg)` : 'translateY(10px) scale(.97)');
 
   return (
     <div className="absolute" style={{
       left: `calc(${(c / 12) * 100}% + ${GUTTER / 2}%)`, top: `calc(${(r / 8) * 100}% + ${GUTTER / 2}%)`,
       width: `calc(${(w / 12) * 100}% - ${GUTTER}%)`, height: `calc(${(h / 8) * 100}% - ${GUTTER}%)`,
       opacity: shown ? 1 : 0, transform, transformStyle: is3d ? 'preserve-3d' : undefined,
-      transition: is3d ? 'opacity .45s ease-out, transform .7s cubic-bezier(.16,1,.3,1)' : 'opacity .36s ease-out, transform .48s cubic-bezier(.18,.95,.28,1.15)',
+      transition: is3d ? 'opacity .45s ease-out, transform .7s cubic-bezier(.16,1,.3,1)' : 'opacity .35s ease-out, transform .45s cubic-bezier(.2,.9,.3,1.2)',
     }}>
-      {/* 漫画分镜框：双层墨线框 + 网点/微动效 */}
-      <div className={`absolute inset-0 overflow-hidden ${is3d ? 'border-[3px] border-[#1d2550] bg-[#cfd8f5] rounded-[3px]' : 'border-[3.5px] border-ink-black bg-white'}`}
+      <div className={`absolute inset-0 overflow-hidden ${is3d ? 'border-[3px] border-[#1d2550] bg-[#cfd8f5] rounded-[3px]' : 'border-[3.5px] border-ink-black bg-[#fcfbf7]'}`}
            style={{
              boxShadow: is3d
-               ? '0 14px 28px -10px rgba(29,37,80,.55), 0 0 0 1px rgba(255,255,255,.65) inset'
-               : '4px 4px 0 0 rgba(22,24,42,.38)',
+               ? '0 14px 28px -10px rgba(29,37,80,.55), 0 0 0 1px rgba(255,255,255,.6) inset'
+               : '4px 4px 0 0 rgba(22,24,42,.42), inset 0 0 0 2px #fcfbf7, inset 0 0 0 3.5px #16182a',
            }}>
         {src && (
-          <img src={src} alt="" className={`w-full h-full object-cover ${is3d || isHd ? 'kb-img' : ''}`}
-               style={is3d || isHd
-                 ? {
-                   animation: shown ? `kb-drift ${10 + (index % 3) * 2}s ease-in-out ${index % 2 ? '-2s' : '0s'} infinite alternate` : undefined,
-                   filter: isHd && p.ink ? 'grayscale(1) contrast(1.38) brightness(1.04)' : undefined,
-                 }
+          <img src={src} alt="" className={`w-full h-full object-cover ${is3d ? 'kb-img' : 'pixel'}`}
+               style={is3d
+                 ? { animation: shown ? `kb-drift ${9 + (index % 3) * 2}s ease-in-out ${index % 2 ? '-2s' : '0s'} infinite alternate` : undefined }
                  : { imageRendering: 'pixelated' }} />
         )}
-        {/* 漫画墨线格叠加细腻网点质感 */}
-        {!is3d && p.ink && (
-          <div className="absolute inset-0 pointer-events-none opacity-30 mix-blend-multiply"
-               style={{ backgroundImage: 'radial-gradient(#16182a 0.9px, transparent 1.1px)', backgroundSize: '4px 4px' }} />
-        )}
-        {/* 细腻内边暗角，让每一格更像真实印刷漫画 */}
-        <div className="absolute inset-0 pointer-events-none"
-             style={{ boxShadow: is3d ? 'inset 0 0 24px rgba(29,37,80,0.18)' : 'inset 0 0 0 1px rgba(22,24,42,0.16), inset 0 0 18px rgba(22,24,42,0.08)' }} />
       </div>
-
-      {/* 旁白框 */}
       {p.caption && (
         <div className={is3d
           ? 'absolute left-0 top-3 max-w-[82%] bg-[#1d2550] text-white pl-3 pr-3 py-1 text-[11px] md:text-sm font-bold leading-snug'
-          : 'absolute left-2 top-2 max-w-[82%] bg-[#fffdf4] border-[2.5px] border-ink-black px-2.5 py-1 text-[11px] md:text-sm font-bold text-ink-black leading-snug'}
-             style={is3d
-               ? { transform: 'translateZ(14px)', boxShadow: '3px 3px 0 #f472b6' }
-               : { boxShadow: '2.5px 2.5px 0 0 #16182a' }}>
+          : 'absolute left-2.5 top-2.5 max-w-[80%] bg-[#fffcf2] border-2 border-ink-black px-2.5 py-1 text-[11px] md:text-sm font-bold text-ink-black leading-snug'}
+             style={is3d ? { transform: 'translateZ(14px)', boxShadow: '3px 3px 0 #f472b6' } : { boxShadow: '2px 2px 0 rgba(22,24,42,.35)' }}>
           {p.caption}
         </div>
       )}
-
-      {/* 对话气泡 */}
       {p.bubbles?.map((b, i) => (
         <div key={i} className="absolute"
              style={{ left: `${b.x * 100}%`, top: `${b.y * 100}%`, transform: `translate(-50%,-50%)${is3d ? ' translateZ(22px)' : ''}`, transitionDelay: `${150 + i * 200}ms`, opacity: shown ? 1 : 0, transition: 'opacity .3s' }}>
-          <div className={`relative bg-white border-[2.5px] border-ink-black px-3.5 py-1.5 text-xs md:text-base font-bold text-ink-black whitespace-pre-line text-center ${b.shout ? 'rounded-[2px] -rotate-2' : 'rounded-[50%]'}`}
-               style={{
-                 minWidth: 74,
-                 boxShadow: b.shout ? '3px 3px 0 0 #16182a, -2px -2px 0 0 #f472b6' : '2px 2px 0 0 rgba(22,24,42,0.22)',
-               }}>
+          <div className={`relative bg-white border-[2.5px] border-ink-black px-3 py-1.5 text-xs md:text-base font-bold text-ink-black whitespace-pre-line text-center ${b.shout ? 'rounded-none scale-105' : 'rounded-[50%]'}`}
+               style={{ minWidth: 70, boxShadow: b.shout ? '3px 3px 0 #16182a' : '2px 2px 0 rgba(22,24,42,.25)' }}>
             <span className="sr-only">{SPEAKER_NAME[b.who]}：</span>{b.t}
             {b.tail && b.tail !== 'none' && (
               <span className="absolute w-3 h-3 bg-white border-ink-black"
@@ -125,16 +72,12 @@ const PanelView: React.FC<{ p: Panel; shown: boolean; index: number; is3d: boole
           </div>
         </div>
       ))}
-
-      {/* 漫画手绘风拟声词 */}
       {p.sfx?.map((s, i) => (
         <div key={i} className="absolute font-display text-ink-black pointer-events-none"
              style={{
                left: `${s.x * 100}%`, top: `${s.y * 100}%`, transform: `translate(-50%,-50%) rotate(${s.rot ?? 0}deg)`,
-               fontSize: `clamp(18px, ${3.2 * (s.size ?? 1)}vw, ${48 * (s.size ?? 1)}px)`,
-               WebkitTextStroke: '5px white', paintOrder: 'stroke fill',
-               filter: 'drop-shadow(2px 2px 0 rgba(22,24,42,0.28))',
-               opacity: shown ? 1 : 0, transition: 'opacity .2s .25s',
+               fontSize: `clamp(18px, ${3.2 * (s.size ?? 1)}vw, ${46 * (s.size ?? 1)}px)`,
+               WebkitTextStroke: '5px white', paintOrder: 'stroke fill', opacity: shown ? 1 : 0, transition: 'opacity .2s .25s',
              }}>{s.t}</div>
       ))}
     </div>
@@ -142,11 +85,10 @@ const PanelView: React.FC<{ p: Panel; shown: boolean; index: number; is3d: boole
 };
 
 const MangaCutscene: React.FC<Props> = ({ page, onEnd }) => {
-  const [n, setN] = useState(0);         // 已显示的格数
+  const [n, setN] = useState(0);
   const [out, setOut] = useState(false);
   const total = page.panels.length;
   const is3d = page.style === '3d';
-  // 3D 页：整页跟着鼠标轻轻倾斜
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
   const reduce = useMemo(() => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches, []);
   const onMove = useCallback((e: React.PointerEvent) => {
@@ -173,7 +115,6 @@ const MangaCutscene: React.FC<Props> = ({ page, onEnd }) => {
     return () => window.removeEventListener('keydown', k, true);
   }, [next, total, onEnd]);
 
-  // 碎片：把页面切成三角形
   const shards = useMemo(() => {
     const res: { clip: string; dx: number; dy: number; rot: number }[] = [];
     const C = 6, R = 4;
@@ -190,28 +131,15 @@ const MangaCutscene: React.FC<Props> = ({ page, onEnd }) => {
   const pageBody = (
     <div className="relative w-full h-full" style={{ transformStyle: is3d ? 'preserve-3d' : undefined }}>
       {page.panels.map((p, i) => <PanelView key={i} p={p} shown={i < n} index={i} is3d={is3d} />)}
-      {page.pageNo && <div className={`absolute -bottom-6 right-1 text-xs font-bold tracking-widest ${is3d ? 'text-[#4f66d6]' : 'text-ink-black/55'}`}>{page.pageNo}</div>}
+      {page.pageNo && <div className={`absolute -bottom-6 right-1 text-xs font-bold ${is3d ? 'text-[#4f66d6]' : 'text-ink-black/50'}`}>{page.pageNo}</div>}
     </div>
   );
-
-  const paperStyle: React.CSSProperties = is3d
-    ? {
-      boxShadow: '0 30px 80px rgba(5,8,25,.6), 0 0 0 1px rgba(255,255,255,.45) inset',
-      backgroundImage: 'linear-gradient(#dfe6fb 1px, transparent 1px), linear-gradient(90deg, #dfe6fb 1px, transparent 1px)',
-      backgroundSize: '22px 22px',
-    }
-    : {
-      boxShadow: '0 24px 70px rgba(0,0,0,.55), 0 0 0 1px rgba(22,24,42,.12) inset',
-      backgroundImage: 'radial-gradient(rgba(22,24,42,.055) 1px, transparent 1.2px)',
-      backgroundSize: '10px 10px',
-    };
 
   return (
     <div className="fixed inset-0 z-[85] flex items-center justify-center overflow-hidden select-none"
          style={{
            background: page.outro === 'shatter' && out ? 'linear-gradient(170deg,#c4b5fd,#93c5fd 45%,#fbcfe8)'
-             : is3d ? 'radial-gradient(120% 90% at 50% 20%, #34407a 0%, #1a1f3d 60%, #11142a 100%)'
-             : 'radial-gradient(ellipse at 50% 45%, #34374d 0%, #1d1f2e 75%, #141522 100%)',
+             : is3d ? 'radial-gradient(120% 90% at 50% 20%, #34407a 0%, #1a1f3d 60%, #11142a 100%)' : '#232638',
            transition: 'background .6s', perspective: is3d ? 1600 : undefined,
          }}
          onClick={next} onPointerMove={onMove}>
@@ -221,40 +149,44 @@ const MangaCutscene: React.FC<Props> = ({ page, onEnd }) => {
         transform: is3d ? `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)` : undefined,
         transition: 'transform .4s ease-out',
       }}>
-        {/* 纸张 */}
-        {!(out && page.outro === 'shatter') && !(out && page.outro === 'tear') && (
-          <div className={`absolute inset-0 p-[2.2%] pb-[4%] ${is3d ? 'bg-[#f3f6ff]' : 'bg-[#fbf9f1]'}`}
+        {!out ? (
+          <div className={`w-full h-full p-3 md:p-4 ${is3d ? 'bg-white/90 rounded-lg border-2 border-[#c7d2fe]' : 'bg-[#fbf7ec] border-[3px] border-ink-black'}`}
                style={{
-                 ...paperStyle,
+                 backgroundImage: is3d ? undefined : 'radial-gradient(rgba(22,24,42,.08) 1px, transparent 1.2px)',
+                 backgroundSize: is3d ? undefined : '8px 8px',
+                 boxShadow: is3d ? '0 24px 60px rgba(8,12,32,.55)' : '10px 10px 0 rgba(0,0,0,.38)',
                  transformStyle: is3d ? 'preserve-3d' : undefined,
-                 opacity: out ? 0 : 1, transform: is3d && out ? 'translateZ(-120px)' : undefined, transition: 'opacity .5s, transform .6s ease-in',
                }}>
             {pageBody}
           </div>
+        ) : page.outro === 'shatter' ? (
+          <div className="relative w-full h-full">
+            {shards.map((sh, i) => (
+              <div key={i} className="absolute inset-0 bg-[#fbf7ec] p-3 md:p-4 transition-all duration-1000 ease-in"
+                   style={{ clipPath: sh.clip, transform: `translate(${sh.dx}px, ${sh.dy}px) rotate(${sh.rot}deg)`, opacity: 0 }}>
+                {pageBody}
+              </div>
+            ))}
+          </div>
+        ) : page.outro === 'tear' ? (
+          <div className="relative w-full h-full">
+            <div className="absolute inset-0 bg-[#fbf7ec] p-3 md:p-4 transition-all duration-1000 ease-in"
+                 style={{ clipPath: 'polygon(0 0, 52% 0, 48% 100%, 0 100%)', transform: 'translate(-22%, 4%) rotate(-7deg)', opacity: 0 }}>
+              {pageBody}
+            </div>
+            <div className="absolute inset-0 bg-[#fbf7ec] p-3 md:p-4 transition-all duration-1000 ease-in"
+                 style={{ clipPath: 'polygon(52% 0, 100% 0, 100% 100%, 48% 100%)', transform: 'translate(22%, 6%) rotate(7deg)', opacity: 0 }}>
+              {pageBody}
+            </div>
+          </div>
+        ) : (
+          <div className="w-full h-full p-3 md:p-4 bg-[#fbf7ec] transition-opacity duration-500 opacity-0">{pageBody}</div>
         )}
-        {out && page.outro === 'tear' && (['left', 'right'] as const).map(side => (
-          <div key={side} className="absolute inset-0 bg-[#fbf9f1] p-[2.2%] pb-[4%]"
-               style={{
-                 ...paperStyle,
-                 clipPath: side === 'left' ? 'polygon(0 0, 52% 0, 47% 18%, 53% 35%, 46% 52%, 52% 70%, 47% 86%, 51% 100%, 0 100%)'
-                   : 'polygon(52% 0, 100% 0, 100% 100%, 51% 100%, 47% 86%, 52% 70%, 46% 52%, 53% 35%, 47% 18%)',
-                 animation: `${side === 'left' ? 'tear-l' : 'tear-r'} 1s cubic-bezier(.5,0,.8,.4) forwards`,
-               }}>
-            {pageBody}
-          </div>
-        ))}
-        {out && page.outro === 'shatter' && shards.map((s, i) => (
-          <div key={i} className="absolute inset-0 bg-[#fbf9f1] p-[2.2%] pb-[4%]"
-               style={{ ...paperStyle, clipPath: s.clip, ['--dx' as string]: `${s.dx}px`, ['--dy' as string]: `${s.dy}px`, ['--rot' as string]: `${s.rot}deg`, animation: `shard-fly 1s cubic-bezier(.5,0,.9,.5) ${i * 14}ms forwards` } as React.CSSProperties}>
-            {pageBody}
-          </div>
-        ))}
       </div>
-      {!out && (
-        <div className="absolute bottom-3 left-0 right-0 text-center text-xs text-white/55 tracking-wide">
-          {n < total ? '点击 / 空格 翻到下一格' : '点击 / 空格 继续'} · Esc 跳过
-        </div>
-      )}
+
+      <div className="fixed bottom-4 right-5 text-xs font-bold text-white/75 pointer-events-none">
+        {n < total ? `点击 / 空格继续 (${n}/${total})` : '点击 / 空格进入'} · Esc 跳过
+      </div>
     </div>
   );
 };

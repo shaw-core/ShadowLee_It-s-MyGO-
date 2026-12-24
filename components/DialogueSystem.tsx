@@ -1,11 +1,17 @@
 // ============================================================
-// 对话系统：立绘（随表情切换）+ 打字机 + 纸条卡片 + 选项
+// 对话系统：按章节自动匹配画风！
+//  · 第一章（2D 像素世界）：精修 64×64 像素立绘 + 像素正交背景（image-rendering: pixelated）
+//  · 第二章（3D 体素世界）：实时离屏渲染与玩法同源的 3D 体素立绘（含当前换装与 12 表情）+ 3D 浮岛主题背景；
+//    且在线框层（mood === 'wire'）下，豆沙立绘自动变为白线 3D 线框，而室友姐保持全彩！
+//  · 间章 / 后续章节备用（portraitStyle="hd" 或 chapter >= 3）：高清二次元立绘表情包（public/portraits_hd/）
 // 支持：点击/空格/回车推进，Ctrl 按住快进，A 自动，L 回看，1~3 选择
 // ============================================================
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { History, FastForward, Play, X } from 'lucide-react';
 import { Scene, Line, Mood, Choice, SPEAKER_NAME, SPEAKER_COLOR, Face } from '../story/types';
 import { portrait } from '../game2d/portraits';
+import { renderVoxelPortrait, renderVoxelBackdrop } from '../game3d/voxelPortraits';
+import type { SkinId } from '../game3d/characters3d';
 import { sfx, voiceBlip } from '../core/audio';
 import { getSave, hasSeen } from '../core/save';
 
@@ -15,35 +21,67 @@ export interface DialogueResult {
   choices: string[];   // 选过的选项文本
 }
 
+export type PortraitStyle = 'pixel' | 'voxel' | 'hd';
+
 interface Props {
   scene: Scene;
   ngPlus: boolean;
   onEnd: (r: DialogueResult) => void;
   /** 叠加在游戏画面上（半透明背景），否则整屏 */
   overlay?: boolean;
+  /** 显式指定立绘风格（缺省：第一章='pixel'，第二章='voxel'，间章/后续章节='hd'） */
+  portraitStyle?: PortraitStyle;
 }
 
 type Who = 'dousha' | 'novus' | 'kimo';
 const isChar = (s: string): s is Who => s === 'dousha' || s === 'novus' || s === 'kimo';
 
+/** 高清备用立绘表情映射（供 3D 间章与后续章节按需复用 public/portraits_hd/） */
+const HD_FACE_MAP: Record<Who, Record<Face, string>> = {
+  dousha: {
+    normal: 'normal', smile: 'smile', grin: 'smile', blush: 'blush',
+    surprised: 'surprised', sad: 'worried', worried: 'worried', dizzy: 'worried',
+    pout: 'pout', closed: 'smile', serious: 'pout', tease: 'smile',
+  },
+  novus: {
+    normal: 'normal', smile: 'smile', grin: 'smile', blush: 'smile',
+    surprised: 'normal', sad: 'serious', worried: 'serious', dizzy: 'normal',
+    pout: 'serious', closed: 'smile', serious: 'serious', tease: 'tease',
+  },
+  kimo: {
+    normal: 'normal', smile: 'grin', grin: 'grin', blush: 'grin',
+    surprised: 'normal', sad: 'sad', worried: 'sad', dizzy: 'sad',
+    pout: 'sad', closed: 'normal', serious: 'normal', tease: 'grin',
+  },
+};
+
+/** 解析高清备用立绘路径候选（优先 .webp，回退 .png，也可供间章 UI 直接复用） */
+export function hdPortraitCandidates(who: Who, face: Face = 'normal'): string[] {
+  const mapped = HD_FACE_MAP[who]?.[face] ?? 'normal';
+  const base = `portraits_hd/${who}_${mapped}`;
+  const out = [`${base}.webp`, `${base}.png`];
+  if (mapped !== 'normal') out.push(`portraits_hd/${who}_normal.webp`, `portraits_hd/${who}_normal.png`);
+  return out;
+}
+
 const urlCache = new Map<string, string>();
-const portraitUrl = (who: Who, face: Face, ink: boolean) => {
+const portraitUrl2D = (who: Who, face: Face, ink: boolean) => {
   const k = `${who}:${face}:${ink}`;
   let u = urlCache.get(k);
   if (!u) { u = portrait(who, face, ink).toDataURL(); urlCache.set(k, u); }
   return u;
 };
 
-// 外部高清立绘 & 场景底图直插槽位（放在 public/portraits/ 和 public/bg/，缺失时无缝回退像素立绘与主题氛围背景）
+// 第一章像素场景底图异步加载（读取 public/bg_ch1/{theme}.webp|.png，缺失时回退主题渐变）
 const ASSET_BASE = import.meta.env.BASE_URL;
-const hdCache = new Map<string, string | null>();
-function useHdAsset(candidates: string[]): string | null {
+const bgCache = new Map<string, string | null>();
+function usePixelBg(candidates: string[]): string | null {
   const key = candidates.join('|');
-  const [url, setUrl] = useState<string | null>(() => (hdCache.has(key) ? hdCache.get(key)! : null));
+  const [url, setUrl] = useState<string | null>(() => (bgCache.has(key) ? bgCache.get(key)! : null));
   useEffect(() => {
     if (!candidates.length) { setUrl(null); return; }
-    if (hdCache.has(key)) { setUrl(hdCache.get(key)!); return; }
-    setUrl(prev => (prev && candidates.some(rel => prev === ASSET_BASE + rel) ? prev : null));
+    if (bgCache.has(key)) { setUrl(bgCache.get(key)!); return; }
+    setUrl(null);
     let alive = true;
     (async () => {
       for (const rel of candidates) {
@@ -55,62 +93,38 @@ function useHdAsset(candidates: string[]): string | null {
           img.src = full;
         });
         if (!alive) return;
-        if (ok) { hdCache.set(key, full); setUrl(full); return; }
+        if (ok) { bgCache.set(key, full); setUrl(full); return; }
       }
-      hdCache.set(key, null); setUrl(null);
+      bgCache.set(key, null); setUrl(null);
     })();
     return () => { alive = false; };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   return url;
 }
 
-/** 表情差分回退映射：优先加载精确的 {who}_{face}，未单独绘制的表情映射到最贴近的高清表情差分 */
-const FACE_FALLBACK: Record<Who, Partial<Record<Face, Face>>> = {
-  dousha: {
-    sad: 'worried',
-    dizzy: 'worried',
-    grin: 'smile',
-    closed: 'smile',
-    tease: 'smile',
-    serious: 'pout',
-  },
-  novus: {
-    grin: 'smile',
-    closed: 'smile',
-    blush: 'smile',
-    surprised: 'normal',
-    worried: 'serious',
-    sad: 'serious',
-    pout: 'tease',
-  },
-  kimo: {
-    closed: 'grin',
-    smile: 'grin',
-  },
-};
-
-/** 章节剧情 ID → 对应场景底图主题名（放到 public/bg/{theme}.webp|.jpg 即可全自动生效） */
-const SCENE_BG: Record<string, string> = {
+/** 第一章剧情 ID → 对应像素远景主题 */
+const SCENE_BG_CH1: Record<string, string> = {
   c1_l1: 'room',
-  c1_l2: 'street',
+  c1_l2: 'room',
   c1_m_clock: 'street',
-  c1_l3: 'apartment',
-  c1_l4: 'warehouse',
+  c1_l3: 'room',
+  c1_m_tv: 'apartment',
+  c1_l4: 'room',
   c1_m_box: 'warehouse',
-  c1_l5: 'park',
+  c1_l5: 'room',
   c1_l6: 'danmaku',
   c1_l7: 'rooftop',
   c1_m_door: 'rooftop',
 };
 
-/** 无对应场景图时的主题氛围渐变底图（取代单调统一的米黄渐变） */
 const THEME_GRADIENT: Record<string, string> = {
-  street: 'linear-gradient(180deg, #4b3d7a 0%, #c06c8e 42%, #f4a27e 76%, #ffd8a8 100%)',
-  apartment: 'linear-gradient(180deg, #0b1128 0%, #1a244f 48%, #2e3b6e 82%, #4a4d7a 100%)',
-  warehouse: 'linear-gradient(180deg, #1f2437 0%, #2e354d 50%, #4d4346 84%, #755b48 100%)',
-  park: 'linear-gradient(180deg, #0d1636 0%, #1b2c59 48%, #24445c 80%, #1f3b48 100%)',
-  danmaku: 'linear-gradient(180deg, #120b2e 0%, #261859 48%, #4d2573 82%, #8c3776 100%)',
-  rooftop: 'linear-gradient(180deg, #090e28 0%, #1b2459 44%, #403b7a 76%, #7d568a 100%)',
+  room: 'linear-gradient(180deg, #dbe8ff 0%, #eaf1ff 55%, #f7ebee 100%)',
+  street: 'linear-gradient(180deg, #5b4b99 0%, #be79a6 45%, #f7a58e 78%, #ffe9c6 100%)',
+  apartment: 'linear-gradient(180deg, #0c122e 0%, #1a2450 50%, #2b3972 84%, #424980 100%)',
+  warehouse: 'linear-gradient(180deg, #222638 0%, #313750 55%, #444b66 100%)',
+  park: 'linear-gradient(180deg, #0d1638 0%, #1d2d62 50%, #24445c 85%, #193552 100%)',
+  danmaku: 'linear-gradient(180deg, #100a28 0%, #261859 48%, #4a2576 100%)',
+  rooftop: 'linear-gradient(180deg, #080d26 0%, #1b2459 45%, #483d7e 78%, #9c6c99 100%)',
 };
 
 const INK_MOODS: Mood[] = ['manga', 'wire'];
@@ -119,7 +133,6 @@ const INK_MOODS: Mood[] = ['manga', 'wire'];
 const WallClock7: React.FC = () => (
   <div className="absolute left-1/2 top-[9%] -translate-x-1/2 w-[clamp(96px,14vw,150px)] pointer-events-none anim-fade" aria-label="墙上的熊猫闹钟，指着七点整">
     <svg viewBox="0 0 120 132" className="w-full h-auto drop-shadow-[3px_3px_0_rgba(30,58,138,.35)]">
-      {/* 熊猫闹钟：两只熊猫耳朵 */}
       <circle cx="22" cy="26" r="15" fill="#16182a" />
       <circle cx="98" cy="26" r="15" fill="#16182a" />
       <circle cx="60" cy="72" r="56" fill="#fff7d6" stroke="#16182a" strokeWidth="6" />
@@ -129,7 +142,6 @@ const WallClock7: React.FC = () => (
         return <line key={i} x1={60 + Math.sin(a) * (big ? 36 : 40)} y1={72 - Math.cos(a) * (big ? 36 : 40)} x2={60 + Math.sin(a) * 45} y2={72 - Math.cos(a) * 45}
                      stroke="#16182a" strokeWidth={big ? 4 : 2} strokeLinecap="round" />;
       })}
-      {/* 时针指 7，分针指 12 */}
       <line x1="60" y1="72" x2={60 + Math.sin((7 / 12) * Math.PI * 2) * 24} y2={72 - Math.cos((7 / 12) * Math.PI * 2) * 24} stroke="#16182a" strokeWidth="6" strokeLinecap="round" />
       <line x1="60" y1="72" x2="60" y2="35" stroke="#16182a" strokeWidth="3.5" strokeLinecap="round" />
       <circle cx="60" cy="72" r="5" fill="#f472b6" stroke="#16182a" strokeWidth="2" />
@@ -137,105 +149,208 @@ const WallClock7: React.FC = () => (
   </div>
 );
 
-const Backdrop: React.FC<{ mood: Mood; overlay?: boolean; sceneId?: string }> = ({ mood, overlay, sceneId }) => {
+const Backdrop: React.FC<{ chapter: number; mood: Mood; overlay?: boolean; sceneId?: string }> = ({ chapter, mood, overlay, sceneId }) => {
   const base = 'absolute inset-0 transition-all duration-500';
-  const theme = sceneId ? SCENE_BG[sceneId] : undefined;
+  const isCh2 = chapter === 2;
+
+  // 第二章：实时离屏渲染与该关 3D 玩法同源的体素浮岛 / 3D 线框背景
+  const voxelBg = useMemo(() => {
+    if (!isCh2 || overlay) return null;
+    if (mood === 'poly' || mood === 'wire') return renderVoxelBackdrop(sceneId, mood === 'wire');
+    return null;
+  }, [isCh2, overlay, mood, sceneId]);
+
+  const theme = sceneId ? SCENE_BG_CH1[sceneId] : 'room';
   const bgCandidates = useMemo(() => {
-    if (mood === 'real') {
-      const list: string[] = [];
-      if (sceneId) list.push(`bg/${sceneId}.webp`, `bg/${sceneId}.jpg`);
-      if (theme && theme !== sceneId) list.push(`bg/${theme}.webp`, `bg/${theme}.jpg`);
-      if (!theme || theme === 'room') list.push('bg/room.webp', 'bg/room.jpg');
-      return list;
+    if (overlay) return [];
+    if (!isCh2 && mood === 'real') {
+      const k = theme ?? 'room';
+      return [`bg_ch1/${k}.webp`, `bg_ch1/${k}.png`];
     }
-    if (mood === 'poly') return ['bg/poly.webp', 'bg/poly.jpg'];
+    if (isCh2 && mood === 'poly' && !voxelBg) return ['bg_ch1/poly.webp', 'bg_ch1/poly.png'];
     return [];
-  }, [mood, sceneId, theme]);
-  const bgUrl = useHdAsset(bgCandidates);
-  if (bgUrl && !overlay) {
+  }, [isCh2, mood, overlay, theme, voxelBg]);
+  const pixelBgUrl = usePixelBg(bgCandidates);
+
+  if (voxelBg && !overlay) {
     return (
       <div className={base}>
-        <img src={bgUrl} alt="" className="w-full h-full object-cover scale-[1.02] transition-opacity duration-500" style={{ filter: 'brightness(0.95)' }} />
-        <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(16,14,28,0.08) 0%, rgba(16,14,28,0.12) 48%, rgba(16,14,28,0.58) 100%)' }} />
+        <img src={voxelBg} alt="" className="w-full h-full object-cover" />
+        <div
+          className="absolute inset-0"
+          style={{
+            background: mood === 'wire'
+              ? 'linear-gradient(180deg, rgba(10,12,24,0.12) 0%, rgba(10,12,24,0.22) 55%, rgba(8,10,20,0.58) 100%)'
+              : 'linear-gradient(180deg, rgba(255,255,255,0.04) 0%, rgba(28,36,74,0.10) 56%, rgba(18,22,48,0.44) 100%)',
+          }}
+        />
       </div>
     );
   }
+
+  if (pixelBgUrl && !overlay) {
+    const isLight = mood === 'real' && (!theme || theme === 'room');
+    return (
+      <div className={base}>
+        <img
+          src={pixelBgUrl}
+          alt=""
+          className="pixel w-full h-full object-cover"
+          style={{ imageRendering: 'pixelated' }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background: isLight
+              ? 'linear-gradient(180deg, rgba(255,250,240,0.08) 0%, rgba(255,244,238,0.16) 55%, rgba(28,24,48,0.34) 100%)'
+              : 'linear-gradient(180deg, rgba(16,18,36,0.08) 0%, rgba(16,18,36,0.16) 50%, rgba(16,18,36,0.52) 100%)',
+          }}
+        />
+      </div>
+    );
+  }
+
   switch (mood) {
     case 'manga':
-      return <div className={base} style={{ background: '#fcfbf7', backgroundImage: 'radial-gradient(rgba(22,24,42,.26) 1px, transparent 1.35px)', backgroundSize: '6px 6px', opacity: overlay ? 0.94 : 1 }}>
+      return <div className={base} style={{ background: '#fcfbf7', backgroundImage: 'radial-gradient(rgba(22,24,42,.24) 1px, transparent 1.3px)', backgroundSize: '6px 6px', opacity: overlay ? 0.94 : 1 }}>
         <div className="absolute inset-3 border-[5px] border-ink-black" />
-        <div className="absolute inset-5 border border-ink-black/40 pointer-events-none" />
-        <div className="absolute inset-0" style={{ background: 'repeating-conic-gradient(from 0deg at 50% 38%, rgba(22,24,42,.065) 0deg 2deg, transparent 2deg 9deg)' }} />
+        <div className="absolute inset-0" style={{ background: 'repeating-conic-gradient(from 0deg at 50% 38%, rgba(22,24,42,.06) 0deg 2deg, transparent 2deg 9deg)' }} />
       </div>;
     case 'dark':
       return <div className={base} style={{ background: 'radial-gradient(ellipse at 50% 30%, #1b2140 0%, #07080f 75%)', opacity: overlay ? 0.92 : 1 }} />;
     case 'white':
       return <div className={base} style={{ background: 'radial-gradient(ellipse at 50% 40%, #ffffff 0%, #f1f3f8 80%)' }} />;
     case 'poly':
-      return <div className={base} style={{ background: 'linear-gradient(170deg, rgba(196,181,253,.88) 0%, rgba(147,197,253,.82) 45%, rgba(254,215,226,.86) 100%)', backdropFilter: 'blur(6px)' }} />;
+      return <div className={base} style={{ background: 'linear-gradient(170deg, rgba(196,181,253,.88) 0%, rgba(147,197,253,.82) 45%, rgba(254,215,226,.86) 100%)', backdropFilter: 'blur(4px)' }} />;
     case 'wire':
       return <div className={base} style={{ background: '#0c0d12', backgroundImage: 'linear-gradient(rgba(255,255,255,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.07) 1px, transparent 1px)', backgroundSize: '32px 32px', opacity: overlay ? 0.95 : 1 }} />;
-    default: {
-      const themed = !overlay && theme && THEME_GRADIENT[theme];
-      return (
-        <div className={base} style={{
-          background: themed || (overlay
-            ? 'linear-gradient(180deg, rgba(254,247,205,.25) 0%, rgba(254,247,205,.75) 55%, rgba(254,247,205,.95) 100%)'
-            : 'linear-gradient(180deg,#fff7d6,#fde7ef)'),
-          backdropFilter: overlay ? 'blur(2px)' : undefined,
-        }}>
-          {themed && <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(12,14,28,0.12) 0%, rgba(12,14,28,0.08) 46%, rgba(12,14,28,0.52) 100%)' }} />}
-        </div>
-      );
-    }
+    default:
+      if (!overlay && theme && THEME_GRADIENT[theme]) {
+        return <div className={base} style={{ background: THEME_GRADIENT[theme] }} />;
+      }
+      return <div className={base} style={{ background: overlay ? 'linear-gradient(180deg, rgba(254,247,205,.25) 0%, rgba(254,247,205,.75) 55%, rgba(254,247,205,.95) 100%)' : 'linear-gradient(180deg,#fff7d6,#fde7ef)', backdropFilter: overlay ? 'blur(2px)' : undefined }} />;
   }
 };
 
 const PortraitSlot: React.FC<{
-  c: { who: Who; face: Face } | null;
-  side: 'L' | 'R';
-  active: boolean;
-  dark: boolean;
+  chapter: number;
+  who: Who;
+  face: Face;
+  mood: Mood;
   ink: boolean;
-}> = ({ c, side, active, dark, ink }) => {
-  const candidates = useMemo(() => {
-    if (!c) return [];
-    const alt = FACE_FALLBACK[c.who]?.[c.face];
-    const faces = Array.from(new Set<Face>([c.face, ...(alt ? [alt] : []), 'normal']));
-    return faces.flatMap(f => [`portraits/${c.who}_${f}.webp`, `portraits/${c.who}_${f}.png`]);
-  }, [c?.who, c?.face]);
-  const hdUrl = useHdAsset(candidates);
-  if (!c) return null;
-  const filterParts = [
-    ink ? 'grayscale(1) contrast(1.26)' : '',
-    active ? 'drop-shadow(0 10px 22px rgba(18,16,32,0.32))' : (dark ? 'brightness(.45)' : 'brightness(.72) saturate(.68)'),
-  ].filter(Boolean).join(' ');
+  active: boolean;
+  side: 'L' | 'R';
+  skin: SkinId;
+  portraitStyle?: PortraitStyle;
+}> = ({ chapter, who, face, mood, ink, active, side, skin, portraitStyle }) => {
+  const style: PortraitStyle = portraitStyle ?? (chapter === 2 ? 'voxel' : chapter === 1 ? 'pixel' : 'hd');
+  const isVoxel = style === 'voxel';
+  const isHd = style === 'hd';
 
-  if (hdUrl) {
+  const voxelSrc = useMemo(
+    () => (isVoxel ? renderVoxelPortrait(who, face, skin, mood === 'wire', side) : null),
+    [isVoxel, who, face, skin, mood, side],
+  );
+
+  const hdCandidates = useMemo(
+    () => (isHd ? hdPortraitCandidates(who, face) : []),
+    [isHd, who, face],
+  );
+  const hdSrc = usePixelBg(hdCandidates);
+  const lastHdRef = useRef<{ who: Who; src: string } | null>(null);
+  if (hdSrc) lastHdRef.current = { who, src: hdSrc };
+  const effectiveHdSrc = hdSrc ?? (lastHdRef.current?.who === who ? lastHdRef.current.src : null);
+  const hdFailed = isHd && hdCandidates.length > 0 && bgCache.get(hdCandidates.join('|')) === null;
+
+  // 间章 / 后续章节：高清二次元立绘（不水平翻转，严格保留 Kimo 熊单侧右脸蓝星朝向；切换表情无闪烁）
+  if (isHd && !hdFailed) {
+    const dim = active ? 'opacity-100 scale-100' : 'opacity-72 scale-[0.94]';
+    const shadow = active
+      ? 'drop-shadow(0 12px 20px rgba(18,22,48,0.34))'
+      : 'brightness(0.84) drop-shadow(0 6px 12px rgba(18,22,48,0.22))';
     return (
-      <div className={`absolute bottom-[84px] md:bottom-[94px] ${side === 'L' ? 'left-[2%] md:left-[5%]' : 'right-[2%] md:right-[5%]'} transition-all duration-200 pointer-events-none`}
-           style={{ transform: `translateY(${active ? 0 : 12}px) scale(${active ? 1 : 0.94})`, filter: filterParts, transformOrigin: 'bottom center' }}>
-        <div className={`relative ${active ? 'anim-pop' : ''}`} key={`${c.who}${active}`}>
-          <img src={hdUrl} alt={SPEAKER_NAME[c.who]}
-               className="h-[340px] sm:h-[410px] md:h-[490px] w-auto object-contain select-none relative" />
-        </div>
+      <div
+        className={`pointer-events-none select-none transition-all duration-200 origin-bottom ${dim}`}
+        style={{
+          width: 'clamp(200px, 31vw, 340px)',
+          height: 'clamp(200px, 31vw, 340px)',
+          transform: active ? 'translateY(10px)' : 'translateY(18px)',
+        }}
+      >
+        {effectiveHdSrc && (
+          <img
+            src={effectiveHdSrc}
+            alt={SPEAKER_NAME[who]}
+            className="w-full h-full object-contain object-bottom"
+            style={{ filter: shadow }}
+          />
+        )}
       </div>
     );
   }
-  return (
-    <div className={`absolute bottom-[118px] md:bottom-[126px] ${side === 'L' ? 'left-[4%]' : 'right-[4%]'} transition-all duration-200 pointer-events-none`}
-         style={{ transform: `translateY(${active ? 0 : 10}px) scale(${active ? 1 : 0.92})`, filter: active ? 'none' : (dark ? 'brightness(.45)' : 'brightness(.7) saturate(.6)'), transformOrigin: 'bottom center' }}>
-      <div className={`relative ${active ? 'anim-pop' : ''}`} key={`${c.who}${c.face}${active}`}>
-        {!ink && <div className="absolute inset-x-6 bottom-0 h-6 rounded-full bg-ink-black/15 blur-md" />}
-        <img src={portraitUrl(c.who, c.face, ink)} alt={SPEAKER_NAME[c.who]}
-             className="pixel w-[180px] h-[180px] md:w-[256px] md:h-[256px] relative"
-             style={{ imageRendering: 'pixelated', transform: side === 'R' ? 'scaleX(-1)' : undefined }} />
+
+  // 第二章：原生 3D 体素立绘（含当前换装皮肤、12 表情与线框层彩/白伏笔）
+  if (voxelSrc) {
+    const dim = active ? 'opacity-100 scale-100' : 'opacity-72 scale-[0.94]';
+    const isWireSelf = mood === 'wire' && who !== 'novus';
+    const shadow = isWireSelf
+      ? 'drop-shadow(0 0 12px rgba(147,197,253,0.45))'
+      : active
+        ? 'drop-shadow(0 10px 18px rgba(18,22,48,0.34))'
+        : 'brightness(0.86) drop-shadow(0 6px 12px rgba(18,22,48,0.22))';
+    return (
+      <div
+        className={`pointer-events-none select-none transition-all duration-200 origin-bottom ${dim}`}
+        style={{
+          width: 'clamp(180px, 28vw, 310px)',
+          height: 'clamp(180px, 28vw, 310px)',
+          transform: active ? 'translateY(8px)' : 'translateY(16px)',
+        }}
+      >
+        <img
+          src={voxelSrc}
+          alt={SPEAKER_NAME[who]}
+          className="w-full h-full object-contain"
+          style={{ filter: shadow }}
+        />
       </div>
+    );
+  }
+
+  // 第一章（或无 WebGL 兜底）：精修 64×64 纯像素立绘
+  const src = portraitUrl2D(who, face, ink);
+  const flip = side === 'R' && who !== 'kimo';
+  const dim = active ? 'opacity-100 scale-100' : 'opacity-65 scale-[0.94]';
+  const shadow = ink
+    ? 'drop-shadow(4px 4px 0 rgba(22,24,42,0.45))'
+    : active
+      ? 'drop-shadow(4px 5px 0 rgba(22,24,42,0.34))'
+      : 'brightness(0.86) drop-shadow(3px 4px 0 rgba(22,24,42,0.22))';
+
+  return (
+    <div
+      className={`pointer-events-none select-none transition-all duration-200 origin-bottom ${dim}`}
+      style={{
+        width: 'clamp(148px, 24vw, 256px)',
+        height: 'clamp(148px, 24vw, 256px)',
+        transform: active ? 'translateY(0)' : 'translateY(8px)',
+      }}
+    >
+      <img
+        src={src}
+        alt={SPEAKER_NAME[who]}
+        className="pixel w-full h-full object-contain"
+        style={{
+          imageRendering: 'pixelated',
+          transform: flip ? 'scaleX(-1)' : undefined,
+          filter: shadow,
+        }}
+      />
     </div>
   );
 };
 
-const DialogueSystem: React.FC<Props> = ({ scene, ngPlus, onEnd, overlay }) => {
+const DialogueSystem: React.FC<Props> = ({ scene, ngPlus, onEnd, overlay, portraitStyle }) => {
   const [nodeId, setNodeId] = useState(scene.start);
   const [li, setLi] = useState(0);
   const [shown, setShown] = useState(0);
@@ -249,6 +364,7 @@ const DialogueSystem: React.FC<Props> = ({ scene, ngPlus, onEnd, overlay }) => {
   const endedRef = useRef(false);
   const lastChar = useRef<Record<'L' | 'R', { who: Who; face: Face } | null>>({ L: null, R: null });
   const seenBefore = useMemo(() => hasSeen(scene.id), [scene.id]);
+  const activeSkin = useMemo<SkinId>(() => getSave().skin ?? 'skin1', [scene.id]);
 
   const node = scene.nodes[nodeId];
   const line: Line | undefined = node?.lines[li];
@@ -259,7 +375,6 @@ const DialogueSystem: React.FC<Props> = ({ scene, ngPlus, onEnd, overlay }) => {
   const atChoices = !!node && li >= node.lines.length - 1 && !typing && !!node.choices?.length;
   const choices: Choice[] = (node?.choices ?? []).filter(c => !c.ng || ngPlus);
 
-  // 立绘站位：豆沙在左，室友姐 / Kimo熊 在右
   if (line && isChar(line.s)) {
     const side = line.s === 'dousha' ? 'L' : 'R';
     lastChar.current[side] = { who: line.s, face: line.f ?? 'normal' };
@@ -272,7 +387,6 @@ const DialogueSystem: React.FC<Props> = ({ scene, ngPlus, onEnd, overlay }) => {
     onEnd({ aff: affRef.current, path: pathRef.current, choices: choicesRef.current });
   }, [onEnd]);
 
-  // 打字机
   useEffect(() => {
     if (!line) return;
     setShown(0);
@@ -295,7 +409,7 @@ const DialogueSystem: React.FC<Props> = ({ scene, ngPlus, onEnd, overlay }) => {
     if (!node || endedRef.current) return;
     if (typing) { setShown(full.length); return; }
     if (li < node.lines.length - 1) { setLi(li + 1); sfx('type'); return; }
-    if (choices.length) return; // 等待选择
+    if (choices.length) return;
     if (node.next) { setNodeId(node.next); setLi(0); pathRef.current.push(node.next); sfx('type'); }
     else end();
   }, [node, typing, full, li, choices.length, end]);
@@ -309,146 +423,209 @@ const DialogueSystem: React.FC<Props> = ({ scene, ngPlus, onEnd, overlay }) => {
     else end();
   }, [end]);
 
-  // 自动 / 快进
   useEffect(() => {
     if (atChoices || showLog) return;
     if (skipping && !typing) { const t = setTimeout(advance, 60); return () => clearTimeout(t); }
     if (auto && !typing) { const t = setTimeout(advance, 900 + full.length * 45); return () => clearTimeout(t); }
-  }, [auto, skipping, typing, advance, atChoices, full.length, showLog]);
-  useEffect(() => { if (atChoices) setSkipping(false); }, [atChoices]);
+  }, [auto, skipping, typing, atChoices, showLog, advance, full.length]);
 
-  // 键盘
   useEffect(() => {
     const kd = (e: KeyboardEvent) => {
-      if (showLog) { if (e.code === 'Escape' || e.code === 'KeyL') { setShowLog(false); e.preventDefault(); } return; }
-      if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyE') { e.preventDefault(); if (!e.repeat) advance(); }
-      else if (e.code === 'ControlLeft' || e.code === 'ControlRight') setSkipping(true);
-      else if (e.code === 'KeyA' && !e.repeat) setAuto(a => !a);
-      else if (e.code === 'KeyL') setShowLog(true);
-      else if (atChoices && /^Digit[1-4]$/.test(e.code)) {
-        const c = choices[parseInt(e.code.slice(5), 10) - 1];
-        if (c) choose(c);
+      if (showLog) { if (e.code === 'Escape' || e.code === 'KeyL') { e.preventDefault(); setShowLog(false); } return; }
+      if (e.code === 'ControlLeft' || e.code === 'ControlRight') { setSkipping(true); return; }
+      if (e.code === 'KeyA') { setAuto(a => !a); return; }
+      if (e.code === 'KeyL') { setShowLog(true); return; }
+      if (atChoices) {
+        const idx = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
+        if (idx >= 0 && choices[idx]) { e.preventDefault(); choose(choices[idx]); }
+        return;
       }
-      e.stopPropagation();
+      if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyE') {
+        e.preventDefault();
+        if (!e.repeat) advance();
+      }
     };
-    const ku = (e: KeyboardEvent) => { if (e.code === 'ControlLeft' || e.code === 'ControlRight') setSkipping(false); };
-    window.addEventListener('keydown', kd, true);
-    window.addEventListener('keyup', ku, true);
-    return () => { window.removeEventListener('keydown', kd, true); window.removeEventListener('keyup', ku, true); };
+    const ku = (e: KeyboardEvent) => {
+      if (e.code === 'ControlLeft' || e.code === 'ControlRight') setSkipping(false);
+    };
+    window.addEventListener('keydown', kd);
+    window.addEventListener('keyup', ku);
+    return () => { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); };
   }, [advance, atChoices, choices, choose, showLog]);
 
-  if (!node || !line) return null;
-
-  const speaking = isChar(line.s) ? line.s : null;
-  const name = SPEAKER_NAME[line.s];
-  const dark = mood === 'dark' || mood === 'wire';
+  if (!line) return null;
   const isNote = line.s === 'note';
   const isNarr = line.s === 'narr';
-  const isDanmaku = line.s === 'danmaku';
-  const isTv = line.s === 'tv';
-  const bigNarr = isNarr && (mood === 'white' || mood === 'dark');
+  const isDm = line.s === 'danmaku';
+  const isDarkBg = mood === 'dark' || mood === 'wire';
+  const isMangaUI = mood === 'manga';
 
   return (
-    <div className="fixed inset-0 z-[80] select-none" onClick={() => !atChoices && !showLog && advance()}>
-      <Backdrop mood={mood} overlay={overlay} sceneId={scene.id} />
-      {node?.prop === 'clock7' && <WallClock7 />}
+    <div className="fixed inset-0 z-[90] flex flex-col justify-end select-none" onClick={() => !atChoices && !showLog && advance()}>
+      <Backdrop chapter={scene.chapter} mood={mood} overlay={overlay} sceneId={scene.id} />
 
-      {/* 场景标题 */}
-      <div className={`absolute top-4 left-4 text-xs font-bold px-2 py-1 ${dark ? 'text-white/70 border border-white/30' : 'text-ink/70 bg-white/70 border-2 border-ink/30'}`}>
-        {scene.title}
-      </div>
-      <div className="absolute top-3 right-3 flex gap-2 z-10" onClick={e => e.stopPropagation()}>
-        <button className={`btn h-8 px-2 text-xs ${auto ? 'btn-pink' : ''}`} onClick={() => setAuto(a => !a)} title="自动播放 (A)"><Play size={13} />自动</button>
-        <button className="btn h-8 px-2 text-xs" onClick={() => setShowLog(true)} title="回看 (L)"><History size={13} />回看</button>
-        {seenBefore && <button className={`btn h-8 px-2 text-xs ${skipping ? 'btn-pink' : ''}`} onClick={() => setSkipping(s => !s)} title="快进已读 (按住 Ctrl)"><FastForward size={13} />快进</button>}
-      </div>
-
-      {!bigNarr && !isNote && (
-        <>
-          <PortraitSlot c={left} side="L" active={speaking === left?.who} dark={dark} ink={ink} />
-          <PortraitSlot c={right} side="R" active={speaking === right?.who} dark={dark} ink={ink} />
-        </>
-      )}
-
-      {/* 弹幕：飘过屏幕上方 */}
-      {isDanmaku && (
-        <div key={`${nodeId}-${li}`} className="absolute top-[18%] left-0 right-0 overflow-hidden h-16 pointer-events-none">
-          <div className="absolute whitespace-nowrap text-2xl md:text-3xl font-bold text-sakura" style={{ animation: 'danmaku-fly 4s linear forwards', WebkitTextStroke: '5px white', paintOrder: 'stroke fill' }}>{full}</div>
+      {/* 顶部栏：标题 + 功能按钮 */}
+      <div className="relative z-10 flex items-center justify-between px-4 pt-3 pb-1 pointer-events-none">
+        <div className={`px-3 py-1 text-xs md:text-sm font-bold border-2 ${isMangaUI || isDarkBg ? 'bg-ink-black text-white border-white/80' : 'bg-white/95 text-ink border-ink'}`}
+             style={{ boxShadow: '3px 3px 0 rgba(22,24,42,.35)' }}>
+          {scene.title}
         </div>
-      )}
-
-      {/* 纸条：手写卡片 */}
-      {isNote ? (
-        <div className="absolute inset-0 flex items-center justify-center p-6">
-          <div key={`${nodeId}-${li}`} className="paper-note relative max-w-md w-full px-8 py-9 anim-pop" style={{ transform: 'rotate(-1.5deg)' }}>
-            <span className="tape" />
-            <p className="font-hand text-[24px] md:text-[27px] leading-[36px] text-[#3b2f2a] whitespace-pre-wrap">{full.slice(0, shown)}<span className="opacity-0">{full.slice(shown)}</span></p>
-            {!typing && !atChoices && <span className="absolute bottom-3 right-4 text-xs text-[#92400e]/60 caret">▼</span>}
-          </div>
-        </div>
-      ) : bigNarr ? (
-        <div className="absolute inset-0 flex items-center justify-center p-8">
-          <p key={`${nodeId}-${li}`} className={`max-w-2xl text-center text-xl md:text-2xl leading-loose anim-fade ${mood === 'white' ? 'text-slate-600' : 'text-slate-200'}`}>
-            {full.slice(0, shown)}<span className="opacity-0">{full.slice(shown)}</span>
-          </p>
-        </div>
-      ) : (
-        <div className="absolute left-1/2 -translate-x-1/2 bottom-5 w-[min(94%,860px)]">
-          {name && !isNarr && (
-            <div className="relative z-10 inline-block ml-4 -mb-3 px-4 py-1 font-display text-lg text-white border-[3px] border-ink-black"
-                 style={{ background: ink ? '#16182a' : SPEAKER_COLOR[line.s], transform: 'rotate(-2deg)' }}>
-              {name}
-            </div>
+        <div className="flex items-center gap-1.5 pointer-events-auto" onClick={e => e.stopPropagation()}>
+          <button onClick={() => setAuto(a => !a)}
+                  className={`px-2.5 py-1 text-xs font-bold border-2 flex items-center gap-1 ${auto ? 'bg-sakura text-white border-ink-black' : 'bg-white/95 text-ink border-ink'}`}
+                  title="自动播放（A）"><Play size={12} /> 自动</button>
+          {seenBefore && (
+            <button onClick={() => end()}
+                    className="px-2.5 py-1 text-xs font-bold border-2 bg-white/95 text-ink border-ink flex items-center gap-1"
+                    title="跳过已读剧情"><FastForward size={12} /> 跳过</button>
           )}
-          <div className={`relative min-h-[118px] px-6 pt-6 pb-5 border-[3px] ${
-            dark ? 'bg-[#11131f]/92 border-white/70 text-slate-100' :
-            ink ? 'bg-white border-ink-black text-ink-black' :
-            isTv ? 'bg-[#0b1530]/95 border-blue-400 text-blue-200' :
-            'bg-white/95 border-ink-black text-slate-800'}`}
-               style={{ boxShadow: dark ? '0 0 0 1px rgba(255,255,255,.1), 0 10px 30px rgba(0,0,0,.4)' : '6px 6px 0 0 #16182a' }}>
-            <p className={`text-lg md:text-xl leading-relaxed ${isNarr ? 'italic opacity-85' : ''} ${isTv ? 'font-mono tracking-wide' : ''}`}>
-              {full.slice(0, shown)}<span className="opacity-0">{full.slice(shown)}</span>
-            </p>
-            {!typing && !atChoices && <span className="absolute bottom-2 right-4 text-sm caret">▼</span>}
+          <button onClick={() => setShowLog(true)}
+                  className="px-2.5 py-1 text-xs font-bold border-2 bg-white/95 text-ink border-ink flex items-center gap-1"
+                  title="对话记录（L）"><History size={12} /> 回看</button>
+        </div>
+      </div>
+
+      {/* 特殊道具：七点整熊猫闹钟 */}
+      {node.prop === 'clock7' && <WallClock7 />}
+
+      {/* 纸条卡片 */}
+      {isNote && (
+        <div className="relative z-10 flex-1 flex items-center justify-center px-6 pointer-events-none">
+          <div className="anim-pop max-w-md w-full bg-[#fffbe8] border-[3px] border-ink-black px-6 py-5 -rotate-1"
+               style={{ boxShadow: '6px 6px 0 rgba(22,24,42,.35)' }}>
+            <div className="text-xs font-bold text-ink/60 mb-2 tracking-wider">便签纸条</div>
+            <div className="text-base md:text-lg font-bold text-ink-black whitespace-pre-line leading-relaxed">
+              {full.slice(0, shown)}
+            </div>
           </div>
         </div>
       )}
 
-      {/* 选项 */}
-      {atChoices && (
-        <div className="absolute inset-x-0 top-[22%] flex flex-col items-center gap-3 px-4" onClick={e => e.stopPropagation()}>
-          {choices.map((c, i) => (
-            <button key={c.t} onClick={() => choose(c)} onMouseEnter={() => sfx('hover')}
-              className={`anim-up w-[min(92%,520px)] text-left px-5 py-3 text-base md:text-lg font-bold border-[3px] transition-transform hover:-translate-y-0.5 ${
-                c.ng ? 'bg-sakura text-white border-[#9d174d]' : ink ? 'bg-white text-ink-black border-ink-black' : dark ? 'bg-[#1b1f33] text-white border-white/70' : 'bg-white text-ink border-ink'}`}
-              style={{ animationDelay: `${i * 60}ms`, boxShadow: c.ng ? '4px 4px 0 0 #9d174d' : '4px 4px 0 0 #16182a' }}>
-              <span className="opacity-50 mr-2 text-sm">{i + 1}</span>{c.t}
-            </button>
-          ))}
+      {/* 立绘与选项舞台 */}
+      <div className="relative z-10 flex-1 flex flex-col justify-end">
+        {atChoices && (
+          <div className="mx-auto w-[min(92vw,680px)] mb-4 flex flex-col gap-2.5 px-2 z-20" onClick={e => e.stopPropagation()}>
+            {choices.map((c, idx) => (
+              <button
+                key={idx}
+                onClick={() => choose(c)}
+                className={`anim-up text-left px-4 py-3 border-[3px] font-bold text-sm md:text-base transition-transform hover:-translate-y-0.5 active:translate-y-0 ${
+                  c.ng
+                    ? 'bg-[#fff0f6] border-[#db2777] text-[#9d174d]'
+                    : isMangaUI
+                      ? 'bg-white border-ink-black text-ink-black hover:bg-[#f1f3f9]'
+                      : isDarkBg
+                        ? 'bg-[#151a36]/95 border-[#93c5fd] text-white hover:bg-[#1e264d]'
+                        : 'bg-white/95 border-ink text-ink hover:bg-[#eef4ff]'
+                }`}
+                style={{ boxShadow: `4px 4px 0 ${c.ng ? '#db2777' : isDarkBg ? '#3b82f6' : '#16182a'}` }}
+              >
+                <span className="inline-block w-5 text-xs opacity-60">{idx + 1}.</span>{c.t}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* 左右立绘（第一章=纯像素 / 第二章=3D体素 / 间章与后续章节=高清二次元） */}
+        {!isNote && (
+          <div className="mx-auto w-[min(96vw,840px)] flex items-end justify-between px-4 md:px-10 -mb-2 pointer-events-none">
+            <div>
+              {left && (
+                <PortraitSlot
+                  chapter={scene.chapter}
+                  who={left.who}
+                  face={left.face}
+                  mood={mood}
+                  ink={ink}
+                  active={line.s === left.who}
+                  side="L"
+                  skin={activeSkin}
+                  portraitStyle={portraitStyle}
+                />
+              )}
+            </div>
+            <div>
+              {right && (
+                <PortraitSlot
+                  chapter={scene.chapter}
+                  who={right.who}
+                  face={right.face}
+                  mood={mood}
+                  ink={ink}
+                  active={line.s === right.who}
+                  side="R"
+                  skin={activeSkin}
+                  portraitStyle={portraitStyle}
+                />
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 底部对话框 */}
+      {!isNote && (
+        <div className="relative z-20 mx-auto w-[min(96vw,860px)] mb-4 md:mb-6 px-2">
+          <div
+            className={`relative border-[3px] px-5 pt-4 pb-5 min-h-[118px] md:min-h-[132px] ${
+              isMangaUI
+                ? 'bg-white border-ink-black text-ink-black'
+                : isDarkBg
+                  ? 'bg-[#12162e]/95 border-[#93c5fd] text-white'
+                  : 'bg-[#fffdf6]/95 border-ink text-ink-black'
+            }`}
+            style={{ boxShadow: isMangaUI ? '6px 6px 0 #16182a' : '6px 6px 0 rgba(22,24,42,.45)' }}
+          >
+            {!isNarr && (
+              <div
+                className="absolute -top-4 left-4 px-3.5 py-0.5 text-sm md:text-base font-display border-[2.5px] border-ink-black text-white"
+                style={{
+                  background: isMangaUI ? '#16182a' : (SPEAKER_COLOR[line.s] ?? '#3b6fd8'),
+                  boxShadow: '2px 2px 0 #16182a',
+                }}
+              >
+                {SPEAKER_NAME[line.s]}
+              </div>
+            )}
+
+            <div className={`text-base md:text-lg leading-relaxed font-bold ${isNarr ? 'italic opacity-85' : ''} ${isDm ? 'text-center tracking-wide' : ''}`}>
+              {full.slice(0, shown)}
+              {!typing && !atChoices && (
+                <span className="inline-block ml-1.5 text-sakura animate-bounce">▼</span>
+              )}
+            </div>
+
+            <div className="absolute right-3 bottom-1.5 text-[11px] opacity-45">
+              {atChoices ? '按 1~3 选择' : '空格 / 点击继续 · 按住 Ctrl 快进'}
+            </div>
+          </div>
         </div>
       )}
 
-      {/* 回看 */}
+      {/* 回看弹窗 */}
       {showLog && (
-        <div className="absolute inset-0 z-20 bg-ink-black/70 flex items-center justify-center p-4 anim-fade" onClick={e => { e.stopPropagation(); setShowLog(false); }}>
-          <div className="panel w-full max-w-xl max-h-[80vh] flex flex-col" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between px-5 py-3 border-b-2 border-ink/20">
-              <h3 className="font-display text-xl text-ink">回看</h3>
-              <button className="btn w-8 h-8" onClick={() => setShowLog(false)}><X size={16} /></button>
+        <div className="fixed inset-0 z-30 bg-ink-black/70 flex items-center justify-center p-4" onClick={e => { e.stopPropagation(); setShowLog(false); }}>
+          <div className="bg-paper border-[3px] border-ink-black w-[min(92vw,680px)] max-h-[78vh] flex flex-col"
+               style={{ boxShadow: '6px 6px 0 #16182a' }} onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-4 py-2.5 border-b-2 border-ink-black bg-white">
+              <span className="font-display text-base text-ink">对话记录</span>
+              <button onClick={() => setShowLog(false)} className="p-1 hover:bg-ink/10"><X size={18} /></button>
             </div>
-            <div className="overflow-y-auto scroll-thin px-5 py-3 space-y-2.5">
-              {log.map((l, i) => (
-                <div key={i} className="text-sm leading-relaxed">
-                  {SPEAKER_NAME[l.s] && l.s !== 'narr' && <span className="font-bold mr-2" style={{ color: SPEAKER_COLOR[l.s] }}>{l.t.startsWith('▶') ? '你的选择' : SPEAKER_NAME[l.s]}</span>}
-                  <span className={l.s === 'narr' ? 'italic text-slate-500' : 'text-slate-800'}>{l.t}</span>
+            <div className="overflow-y-auto p-4 space-y-2.5 text-sm">
+              {log.map((item, i) => (
+                <div key={i} className="leading-relaxed">
+                  {item.s !== 'narr' && (
+                    <span className="font-bold mr-2" style={{ color: SPEAKER_COLOR[item.s] ?? '#1e3a8a' }}>
+                      {SPEAKER_NAME[item.s]}
+                    </span>
+                  )}
+                  <span className={item.s === 'narr' ? 'italic text-ink/70' : 'text-ink-black'}>{item.t}</span>
                 </div>
               ))}
             </div>
           </div>
         </div>
       )}
-
-      <div className={`absolute bottom-1 right-3 text-[10px] ${dark ? 'text-white/30' : 'text-ink/35'}`}>空格 / 点击 继续 · 按住 Ctrl 快进 · L 回看</div>
     </div>
   );
 };

@@ -1,11 +1,10 @@
 // ============================================================
-// 《快醒醒！》用的像素精灵（全部手画的格子，不用 emoji / 图标库）
-//  · PENGUIN_A / PENGUIN_B：32×32 企鹅两帧（圆头、两只眼睛、小嘴、深蓝背、浅色肚皮、两侧短翅、两只分开的脚）
-//  · ALIEN：32×32 外星人头像（大脑袋、两只大眼、窄下巴）
-//  · PAIR：两个人的低对比剪影（戴熊猫耳帽的豆沙、长发的室友姐，牵着手）
-// 用 SVG 一格一个 rect、crispEdges 渲染，放大也是方方正正的像素。
+// 《快醒醒！》用的像素精灵与电子 LED 屏组件
+//  · 优先加载精绘 64×64 / 80×64 原生像素图（public/wakeup/alien.png、penguin_a.png、penguin_b.png、pair.png）
+//  · 搭配轻量 CSS 点阵网纹 + 扫描线 + 四角科技准星玻璃框（零千级 SVG 节点卡顿，60fps 丝滑）
+//  · 图片缺失时自动无痕回退内置 SVG 点阵精灵，兼容所有 dev 验收页
 // ============================================================
-import React from 'react';
+import React, { useState } from 'react';
 
 export const PIXEL_COLORS: Record<string, string> = {
   O: '#12407e', D: '#1b58aa', M: '#347cde', L: '#acd8ff', W: '#ffffff', K: '#0d2a5c', Y: '#f2c96b',
@@ -144,19 +143,14 @@ export const PAIR: string[] = [
   '........................................',
 ];
 
-/** 电子屏（点阵）配色：亮的地方是灯珠亮，眼珠这种深色是灭着的灯珠 */
+/** 电子屏（点阵）配色（SVG 兜底用） */
 export const LED_COLORS: Record<string, string> = {
   O: '#5aaeff', D: '#2f72d6', M: '#3d8bef', L: '#a6dcff', W: '#eaf7ff', K: '', Y: '#8fe3ff',
 };
 
-/**
- * 点阵电子图标：深色小屏 + 一颗颗发光的圆灯珠，没点亮的灯珠也隐约可见。
- * 用来把企鹅 / 外星人画成「电子企鹅」那种屏幕图标。
- */
 export const LedSprite: React.FC<{ grid: string[]; colors?: Record<string, string>; className?: string; style?: React.CSSProperties; title?: string; panel?: boolean; dim?: number }> = ({ grid, colors = LED_COLORS, className, style, title, panel = true, dim = 1 }) => {
   const w = Math.max(...grid.map(r => r.length)), h = grid.length, pad = 2;
   const W = w + pad * 2, H = h + pad * 2;
-  // 灯珠只在图案变化时重建（每帧只改外层的 style，不重画上千个圆点）
   const body = React.useMemo(() => {
     const dots: React.ReactElement[] = [];
     grid.forEach((row, y) => {
@@ -186,7 +180,6 @@ export const LedSprite: React.FC<{ grid: string[]; colors?: Record<string, strin
   return <svg viewBox={`0 0 ${W} ${H}`} className={className} style={style} role="img" aria-label={title}>{body}</svg>;
 };
 
-/** 把一张格子图画成 SVG：同色的横向连续格合并成一个 rect，少一点节点 */
 export const PixelSprite: React.FC<{ grid: string[]; colors?: Record<string, string>; className?: string; style?: React.CSSProperties; title?: string }> = ({ grid, colors = PIXEL_COLORS, className, style, title }) => {
   const w = Math.max(...grid.map(r => r.length)), h = grid.length;
   const rects: React.ReactElement[] = [];
@@ -204,5 +197,106 @@ export const PixelSprite: React.FC<{ grid: string[]; colors?: Record<string, str
     <svg viewBox={`0 0 ${w} ${h}`} className={className} style={{ imageRendering: 'pixelated', ...style }} shapeRendering="crispEdges" role="img" aria-label={title}>
       {rects}
     </svg>
+  );
+};
+
+// ---------------- 升级版电子像素图标（读取 public/wakeup/*.png，无缝回退 SVG） ----------------
+const WAKEUP_BASE = import.meta.env.BASE_URL + 'wakeup/';
+const FALLBACK_GRID = { alien: ALIEN, penguin_a: PENGUIN_A, penguin_b: PENGUIN_B } as const;
+
+export const CyberLedIcon: React.FC<{
+  kind: 'alien' | 'penguin_a' | 'penguin_b';
+  panel?: boolean;
+  className?: string;
+  style?: React.CSSProperties;
+  title?: string;
+}> = ({ kind, panel = true, className, style, title }) => {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return <LedSprite grid={FALLBACK_GRID[kind]} panel={panel} className={className} style={style} title={title} />;
+  }
+  const src = `${WAKEUP_BASE}${kind}.png`;
+
+  if (!panel) {
+    return (
+      <div className={className} style={style}>
+        <img
+          src={src}
+          alt={title ?? ''}
+          onError={() => setFailed(true)}
+          className="pixel w-full h-full object-contain"
+          style={{ imageRendering: 'pixelated' }}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`${className ?? ''} overflow-hidden`}
+      style={{
+        borderRadius: '14%',
+        background: 'radial-gradient(circle at 50% 42%, #0e2450 0%, #07142e 72%, #040c1f 100%)',
+        border: '2px solid rgba(92, 172, 255, 0.78)',
+        boxShadow: '0 0 26px rgba(56, 136, 245, 0.36), inset 0 0 22px rgba(72, 152, 255, 0.24)',
+        ...style,
+      }}
+      role="img"
+      aria-label={title}
+    >
+      {/* 微细 LED 像素灯珠矩阵底纹 */}
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          backgroundImage: 'radial-gradient(rgba(100, 175, 255, 0.16) 1px, transparent 1.2px)',
+          backgroundSize: '4px 4px',
+        }}
+      />
+      {/* 精绘 64×64 电子像素精灵 */}
+      <img
+        src={src}
+        alt=""
+        onError={() => setFailed(true)}
+        className="pixel relative w-full h-full object-contain p-[6%]"
+        style={{
+          imageRendering: 'pixelated',
+          filter: 'drop-shadow(0 0 8px rgba(96, 192, 255, 0.55))',
+        }}
+      />
+      {/* 细扫描线 + 玻璃左上角高光反光 */}
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          backgroundImage: 'repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.24) 0 1px, transparent 1px 3px)',
+        }}
+      />
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background: 'linear-gradient(142deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.03) 34%, transparent 42%)',
+        }}
+      />
+      {/* 四角微细电子准星框 */}
+      <span className="absolute left-2 top-2 w-2.5 h-2.5 border-l-2 border-t-2 border-[#93dbff]/70 pointer-events-none" />
+      <span className="absolute right-2 top-2 w-2.5 h-2.5 border-r-2 border-t-2 border-[#93dbff]/70 pointer-events-none" />
+      <span className="absolute left-2 bottom-2 w-2.5 h-2.5 border-l-2 border-b-2 border-[#93dbff]/70 pointer-events-none" />
+      <span className="absolute right-2 bottom-2 w-2.5 h-2.5 border-r-2 border-b-2 border-[#93dbff]/70 pointer-events-none" />
+    </div>
+  );
+};
+
+export const MistPairSprite: React.FC<{ className?: string; style?: React.CSSProperties; title?: string }> = ({ className, style, title }) => {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return <PixelSprite grid={PAIR} colors={{ O: '#c3d5ec' }} className={className} style={style} title={title} />;
+  }
+  return (
+    <img
+      src={`${WAKEUP_BASE}pair.png`}
+      alt={title ?? '豆沙和室友姐的剪影'}
+      onError={() => setFailed(true)}
+      className={`pixel ${className ?? ''}`}
+      style={{ imageRendering: 'pixelated', ...style }}
+    />
   );
 };
