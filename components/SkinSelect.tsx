@@ -1,3 +1,4 @@
+import { startChantListener } from '../core/voice';
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { ArrowLeft, ChevronLeft, ChevronRight, Check, Mic } from 'lucide-react';
@@ -62,50 +63,28 @@ const SkinSelect: React.FC<SkinSelectProps> = ({ currentSkin, novusUnlocked, rec
       recognitionRef.current = null;
       return;
     }
-    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SR) return;
-    try {
-      const rec = new SR();
-      rec.lang = 'zh-CN';
-      rec.continuous = true;
-      rec.interimResults = false;
-      rec.onresult = (ev: any) => {
-        for (let i = ev.resultIndex; i < ev.results.length; i++) {
-          const r = ev.results[i];
-          if (!r.isFinal) continue;
-          const txt = String(r[0]?.transcript ?? '').replace(/[\s，,。.！!？?、~～]/g, '');
-          const YOUYA = /[悠优幽呦游由油有右又哟幼柚佑youYU][亚雅呀压鸭丫哑娅芽阿啊吖噢哦aA]/g;
-          const pairs = (txt.match(YOUYA) ?? []).length;
-          if (/结婚|皆婚|结昏/.test(txt) && pairs >= 1) {
-            // 和游戏内一样：要喊满三声
-            const hits = Math.max(1, Math.min(3, Math.floor(pairs / 2)));
-            chantRef.current += hits;
-            setChantCount(Math.min(3, chantRef.current));
-            if (chantRef.current >= 3) {
-              chantRef.current = 0;
-              setChantCount(0);
-              micOnRef.current = false;
-              setMicOn(false);
-              try { rec.stop(); } catch { /* ignore */ }
-              recognitionRef.current = null;
-              setYuaRevealed(true);
-              setIndex(SKINS.length + (pandaRevealed ? 1 : 0)); // 翻到悠亚页
-            }
-          }
-        }
-      };
-      rec.onend = () => { if (micOnRef.current) { try { rec.start(); } catch { /* ignore */ } } };
-      rec.onerror = (ev: any) => {
-        if (ev?.error === 'not-allowed' || ev?.error === 'service-not-allowed') {
+    // 识别和游戏里共用 core/voice（拼音模糊匹配 + 临时结果 + 多候选 + 自动重启）
+    const l = startChantListener({
+      onHits: n => {
+        chantRef.current += n;
+        setChantCount(Math.min(3, chantRef.current));
+        if (chantRef.current >= 3) {
+          chantRef.current = 0;
+          setChantCount(0);
           micOnRef.current = false;
           setMicOn(false);
+          l?.stop();
+          recognitionRef.current = null;
+          setYuaRevealed(true);
+          setIndex(SKINS.length + (pandaRevealed ? 1 : 0)); // 翻到悠亚页
         }
-      };
-      rec.start();
-      recognitionRef.current = rec;
-      micOnRef.current = true;
-      setMicOn(true);
-    } catch { /* ignore */ }
+      },
+      onError: (_m, fatal) => { if (fatal) { micOnRef.current = false; setMicOn(false); } },
+    });
+    if (!l) return;
+    recognitionRef.current = l;
+    micOnRef.current = true;
+    setMicOn(true);
   };
   useEffect(() => () => {
     micOnRef.current = false;
