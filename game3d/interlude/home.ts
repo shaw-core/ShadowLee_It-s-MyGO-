@@ -35,6 +35,7 @@ import { makeSunShafts, makeContactShadow } from './atmos';
 import { INTERLUDE_SHITSU_BARKS as SB, INTERLUDE_EXAMINE as EX } from '../../story/interlude_barks';
 import { loadHome, loadArea, HomeScene, AreaId, UP_ORIGIN, FLOOR as F } from './homeScene';
 import { synthTone, synthNoise, sfx } from '../../core/audio';
+import { score } from '../../core/score';
 
 const V3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 /** 太阳相对角色的位置：傍晚低角度，从西南边照进来。改这里要同步改 tools/interlude/bake_home.py */
@@ -860,7 +861,7 @@ export class Villa {
       this.cardMenuOpen = true; this.cards = null;
       openCardMenu(this.host, {
         pick: id => {
-          this.cardMenuOpen = false;
+          this.cardMenuOpen = false; this.cardId = id;
           const done = (won: boolean, me: number, her: number) => { wonAny = wonAny || won; addRecord({ game: id, won, me, her, date: Date.now() }); this.cards = null; menu(); };
           if (id === 'carve') { this.cards = new CarveGame(this.host, table, done, mood) as any; return; }
           if (id === 'hanami') { this.cards = new HanamiGame(this.host, table, done, mood) as any; return; }
@@ -876,6 +877,18 @@ export class Villa {
     menu();
   }
   private cardMenuOpen = false;
+  /** 正在玩的桌游（决定配乐） */
+  private cardId: string | null = null;
+  private bgm: string | null = null;
+  /** 间章配乐：家 / 厕所大战（标题·道中·Boss）/ 各桌游 */
+  private musicTick() {
+    let id = 'interlude';
+    const run = this.run as any;
+    if (run) id = run.boss && !run.boss.def.elite ? 'stream_boss' : 'stream_battle';
+    else if (this.ship && this.renderPass.scene === this.ship.scene) id = 'stream_title';
+    else if (this.cards && this.cardId) id = 'card_' + this.cardId;
+    if (id !== this.bgm) { this.bgm = id; score.scene(id); }
+  }
   /** 开播：厕所一闪，变成豆沙船 */
   private enterShip() {
     if (!this.ship) { this.ship = new DoushaShip(); }
@@ -1077,6 +1090,7 @@ export class Villa {
     this.updateStream(dt);
     this.shafts.group.visible = this.area === 'house'; this.shafts.update(dt);
     for (const f of this.extraTick) f(dt);
+    this.musicTick();
     this.dousha.update(dt); this.shitsu.update(dt);
     // 窗帘
     for (const [ci, c] of this.curtains.entries()) {

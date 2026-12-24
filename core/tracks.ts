@@ -387,6 +387,174 @@ const T: TrackDef[] = [
     arp: { inst: 'piano', style: 'broken8', vol: 0.3, oct: -1 },
     bass: { inst: 'sub', style: 'long', vol: 0.35 },
   },
+  // ================= 间章（她们的家）专属配乐 =================
+  // ---------------- 间章 · 家：傍晚的客厅（Lo-fi 电钢 + 拨弦，懒洋洋的同居日常） ----------------
+  {
+    id: 'interlude', title: '傍晚的客厅', bpm: 88, swing: 0.16, space: 0.6,
+    chords: ['Gmaj7', 'F#m7', 'Em7', 'A7sus4 A7', 'Gmaj7', 'F#m7 Bm7', 'Em7', 'A7sus4 A7'],
+    lead: {
+      inst: 'epiano', vol: 0.31, bars: [
+        '. d5 f#5 a5 - g5 f#5 e5',
+        'f#5 - - . e5 - c#5 -',
+        'b4 - d5 e5 - f#5 e5 d5',
+        'e5 - - - . . a4 .',
+        '. d5 f#5 a5 - b5 a5 f#5',
+        'a5 - g5 f#5 - e5 - .',
+        'g5 - f#5 e5 - d5 - b4',
+        'c#5 - - - d5 - . .',
+      ],
+    },
+    arp: { inst: 'pluck', style: 'off8', vol: 0.14, oct: -1 },
+    bass: { inst: 'softbass', style: 'rootFifth', vol: 0.28 },
+    drums: { kick2: 'x......x..x.....', rim: '....x.......x...', shaker: 'x.x.x.x.x.x.x.x.', crackle: 'x...x...x...x...', vol: 0.26 },
+  },
+
+  // ---------------- 厕所大战 · 标题：开播待机 ----------------
+  {
+    id: 'stream_title', title: '开播待机', bpm: 128, space: 0.35,
+    chords: ['Am', 'F', 'C', 'G', 'Am', 'F', 'G', 'E7'],
+    lead: {
+      inst: 'pulse', vol: 0.45, bars: [
+        'a5 - e5 - a5 c6 b5 a5',
+        'f5 - c5 - f5 a5 g5 f5',
+        'g5 - e5 - c5 e5 g5 c6',
+        'b5 - - . g5 - d5 -',
+        'a5 - e5 - a5 c6 e6 -',
+        'd6 c6 a5 - f5 - a5 -',
+        'g5 - b5 - d6 - b5 g5',
+        'g#5 - - - e5 - . .',
+      ],
+    },
+    arp: { inst: 'chipArp', style: 'up16', vol: 0.26, oct: 0 },
+    bass: { inst: 'tri', style: 'octave', vol: 0.5 },
+    drums: { kick: 'x...x...x...x...', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', fill: { snare: '....x.....x.xxxx' }, vol: 0.5 },
+  },
+
+  // ---------------- 厕所大战 · 道中：厕所大战（快节奏 8bit，东方道中曲的感觉） ----------------
+  {
+    id: 'stream_battle', title: '厕所大战', bpm: 156, space: 0.3,
+    chords: ['Em', 'C', 'D', 'B7', 'Em', 'C', 'Am', 'B7'],
+    lead: {
+      inst: 'pulse', vol: 0.45, bars: [
+        'e5 g5 b5 e6 d6 b5 a5 g5',
+        'e5,f#5 g5 - e5 c6 - b5 a5',
+        'f#5 a5 d6 - c6 a5 f#5 d5',
+        'd#5 f#5 b5 - a5 f#5 d#5 b4',
+        'e5 g5 b5 e6 f#6 e6 d6 b5',
+        'c6 - e6 - g6 f#6 e6 c6',
+        'a5 c6 e6 - d6 c6 b5 a5',
+        'b5 - d#6 - f#6 - - .',
+      ],
+    },
+    arp: { inst: 'chipArp', style: 'up16', vol: 0.24, oct: 0 },
+    bass: { inst: 'tri', style: 'root8', vol: 0.55 },
+    drums: { kick: 'x...x...x...x...', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.xx', fill: { snare: '....x...x.x.xxxx' }, vol: 0.55 },
+  },
+
+  // ---------------- 厕所大战 · Boss：Kimo熊来了（更急、更压迫的小调） ----------------
+  {
+    id: 'stream_boss', title: 'Kimo熊来了', bpm: 168, space: 0.35,
+    chords: ['Am', 'Am', 'F', 'G', 'Dm', 'E7', 'Am', 'E7'],
+    lead: {
+      inst: 'saw', vol: 0.27, bars: [
+        'a5 - c6 e6 - a6 g6 e6',
+        'f6 e6 d6 c6 b5 c6 d6 e6',
+        'f6 - e6 d6 - c6 a5 f5',
+        'g5 - b5 d6 - g6 f6 d6',
+        'f6 e6 d6 - a5 - d6 f6',
+        'e6 - g#5 - b5 - d6 -',
+        'c6 b5 a5 e5 c6 b5 a5 e5',
+        'g#5 - b5 - e6 - - .',
+      ],
+    },
+    arp: { inst: 'chipArp', style: 'up16', vol: 0.19, oct: 0 },
+    bass: { inst: 'tri', style: 'octave', vol: 0.51 },
+    drums: { kick: 'x.x.x.x.x.x.x.x.', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.xx', fill: { snare: '..x.x.x.xxxxxxxx' }, vol: 0.47 },
+  },
+
+  // ---------------- 桌游 · 情书对决（慵懒的爵士） ----------------
+  {
+    id: 'card_letter', title: '情书对决', bpm: 100, swing: 0.22, space: 0.55,
+    chords: ['Dm9', 'G9', 'Cmaj7', 'Am7', 'Dm9', 'G9', 'Em7 A7', 'Dm7 G7'],
+    lead: {
+      inst: 'flute', vol: 0.22, bars: [
+        '. f5 a5 c6 - e6 d6 c6',
+        'b5 - - . a5 - g5 -',
+        'e5 - g5 b5 - d6 c6 b5',
+        'a5 - - - . . e5 .',
+        '. f5 a5 c6 - e6 f6 e6',
+        'd6 - b5 - g5 - f5 -',
+        'e5 - g5 - c#6 - e6 -',
+        'd6 - c6 - b5 - . .',
+      ],
+    },
+    arp: { inst: 'epiano', style: 'off8', vol: 0.18, oct: 0 },
+    bass: { inst: 'softbass', style: 'half', vol: 0.27 },
+    drums: { kick2: 'x.......x.......', rim: '....x.......x...', shaker: 'x.x.x.x.x.x.x.x.', vol: 0.23 },
+  },
+
+  // ---------------- 桌游 · 熊猫铭刻（昏暗木屋里的八音盒，有点诡异） ----------------
+  {
+    id: 'card_carve', title: '熊猫铭刻', bpm: 72, space: 0.9,
+    chords: ['Cm', 'Cm', 'Ab', 'G', 'Fm', 'Ab', 'G7', 'G7'],
+    lead: {
+      inst: 'musicbox', vol: 0.68, bars: [
+        'c5 - eb5 - g5 - - .',
+        'f5 - eb5 - d5 - - .',
+        'c5 - eb5 - ab5 - g5 -',
+        'f5 - - - d5 - - .',
+        'c6 - - bb5 ab5 - g5 -',
+        'ab5 - c6 - eb6 - d6 -',
+        'b5 - - - g5 - d5 -',
+        'f5 - - - . . . .',
+      ],
+    },
+    pad: { inst: 'pad', vol: 0.26 },
+    bass: { inst: 'sub', style: 'long', vol: 0.38 },
+    drums: { kick2: 'x...............', crackle: 'x...x...x...x...', vol: 0.34 },
+  },
+
+  // ---------------- 桌游 · 熊猫小路（花见小路：拨弦和风） ----------------
+  {
+    id: 'card_hanami', title: '熊猫小路', bpm: 96, space: 0.7,
+    chords: ['Dm', 'Bb', 'Gm', 'A', 'Dm', 'Bb', 'C', 'A'],
+    lead: {
+      inst: 'pluck', vol: 0.38, bars: [
+        'd5 - e5 f5 - a5 - .',
+        'bb5 - a5 - f5 - e5 -',
+        'd5 - f5 - g5 a5 bb5 -',
+        'a5 - - - e5 - . .',
+        'f5 - a5 - d6 - c6 a5',
+        'bb5 - a5 f5 - e5 - d5',
+        'e5 - f5 - g5 - e5 c5',
+        'd5 - - - . . a4 .',
+      ],
+    },
+    arp: { inst: 'bell', style: 'up8', vol: 0.12, oct: 0 },
+    bass: { inst: 'softbass', style: 'half', vol: 0.30 },
+    drums: { rim: 'x.......x...x...', shaker: '..x...x...x...x.', vol: 0.27 },
+  },
+
+  // ---------------- 桌游 · 黑白10点半（赌场摇摆） ----------------
+  {
+    id: 'card_tenhalf', title: '黑白10点半', bpm: 132, swing: 0.28, space: 0.45,
+    chords: ['C6', 'A7', 'Dm7', 'G7', 'Em7', 'A7', 'Dm7 G7', 'C6'],
+    lead: {
+      inst: 'piano', vol: 0.28, bars: [
+        'e5 g5 a5 c6 - a5 g5 e5',
+        'c#5 - e5 - g5 - bb5 -',
+        'a5 - f5 - d5 - f5 a5',
+        'b5 - g5 - f5 - d5 -',
+        'e5 - g5 b5 - d6 b5 g5',
+        'a5 - c#6 - e6 - c#6 a5',
+        'f5 - a5 - b5 - d6 -',
+        'c6 - - - . . . .',
+      ],
+    },
+    arp: { inst: 'epiano', style: 'off8', vol: 0.13, oct: -1 },
+    bass: { inst: 'softbass', style: 'rootFifth', vol: 0.28 },
+    drums: { kick2: 'x.......x.......', rim: '....x.......x...', hat: 'x..xx..xx..xx..x', vol: 0.25 },
+  },
 ];
 
 export const TRACKS: Record<string, TrackDef> = Object.fromEntries(T.map(t => [t.id, t]));

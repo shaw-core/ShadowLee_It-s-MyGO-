@@ -650,6 +650,9 @@ const TrueEnding: React.FC<Props> = ({ cleared2, skin, onExit }) => {
   const [page, setPage] = useState<'dousha' | 'novus' | null>(null);
   const [cg, setCg] = useState(false);
   const [memory, setMemory] = useState<'wall' | number | null>(null);
+  // 间章（照片墙 + 回忆里的家）有自己的配乐，离开后回到「门的另一边」
+  const inMemory = memory !== null;
+  useEffect(() => { if (!inMemory) return; score.scene('interlude'); return () => score.scene('ending'); }, [inMemory]);
   const openMemories = useCallback(() => { sfx('page'); setMemory('wall'); }, []);
   const openPc = useCallback(() => { sfx('confirm'); setView('pc'); }, []);
   const openPhoto = useCallback(() => { sfx('page'); setCg(true); }, []);
