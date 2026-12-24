@@ -53,15 +53,18 @@ type Carry = 'roll' | 'panda' | 'orange' | 'parcel';
 
 // 关键位置（世界坐标，一楼地板 y = F）
 /** 二楼房间里的入口（楼梯口），相对 UP_ORIGIN */
-const UP_SPAWN = new THREE.Vector3(0, 0, -7.1);
+/** 二楼公寓的入户门在尽头墙 z≈-8.2、x -0.1~0.7（模型里的门板）；上楼后站在门里、面朝屋内 */
+const UP_SPAWN = new THREE.Vector3(0.3, 0, -6.9);
 const P = {
   spawn: V3(10.4, F, -2.9),
-  doorIn: V3(6.2, F, -7.0), doorOut: V3(4.35, 0, -7.0),     // 前门里外（门口传送）
+  // 前门在西墙 x≈6.06、z -7.66~-6.73（模型里的门板）；门里是低一级的玄关（y 0.97），门外是同高的门廊
+  doorIn: V3(6.5, F, -7.2), doorOut: V3(5.55, 0.97, -7.2),
   chair: V3(13.25, F, -5.78),                                  // 厕所门口的椅子
   toilet: V3(13.22, F, -7.35),
   sofaD: V3(9.38, F, -4.55), sofaS: V3(9.38, F, -3.75),        // 沙发上两个位置（面朝电视 -x）
   table: V3(11.6, F, -4.1),
-  stairs: V3(8.55, F, -8.3),
+  // 楼梯：模型里是一段 U 形楼梯，第一级在 (8.1, -7.95)，往北上、转到东边再折回，顶在 (9.46, -8.65) 接二楼地板
+  stairs: V3(8.1, F, -7.45),
 };
 
 export class Villa {
@@ -592,8 +595,8 @@ export class Villa {
     this.examine('boxes', V3(7.9, F, -3.0), 0.7, EX.boxes);
     this.examine('tv', V3(8.3, F, -4.1), 0.6, EX.tv);
     // 上二楼：二楼是单独的场景，走到楼梯口才加载
-    this.inter(P.stairs, 0.8, 'hand', () => this.area === 'house' && !this.carry, () => this.goArea('up', UP_ORIGIN.clone().add(UP_SPAWN), 0));
-    this.inter(UP_ORIGIN.clone().add(UP_SPAWN).add(V3(0, 0, -0.45)), 0.6, 'hand', () => this.area === 'up', () => this.goArea('house', P.stairs.clone().add(V3(0.5, 0, 0.6)), Math.PI / 2));
+    this.inter(P.stairs, 0.85, 'hand', () => this.area === 'house' && !this.carry, () => this.goArea('up', UP_ORIGIN.clone().add(UP_SPAWN), 0));
+    this.inter(UP_ORIGIN.clone().add(V3(0.3, 0, -7.95)), 0.9, 'hand', () => this.area === 'up', () => this.goArea('house', P.stairs.clone().add(V3(0, 0, 0.4)), 0));
     this.examine('bath', V3(14.4, F, -6.6), 0.7, EX.bath);
     // 床——没有床，沙发上蹦一下
     this.inter(V3(9.9, F, -4.2), 0.5, 'bed', () => !this.carry && this.phase === 'play' && this.shitsuSpot !== 0, () => this.bounce());
@@ -612,8 +615,8 @@ export class Villa {
     this.examine('upWindow', up(0, -0.6), 0.8, '从二楼的窗户能看到对面楼的灯。');
     this.examine('upKitchen', up(-0.9, -6.6), 0.7, '二楼的小厨房。泡面放在最上面那层。');
     // 出门：外面的街道是单独的场景，第一次出门时才加载
-    this.inter(P.doorIn, 0.6, 'hand', () => this.area === 'house' && this.carry?.kind !== 'parcel', () => this.goArea('street', P.doorOut.clone().add(V3(-0.4, 0, 0)), -Math.PI / 2));
-    this.inter(P.doorOut, 0.8, 'hand', () => this.area === 'street', () => this.goArea('house', P.doorIn.clone().add(V3(0.45, 0, 0)), Math.PI / 2).then(() => this.say(SB.returnHome)));
+    this.inter(P.doorIn, 0.85, 'hand', () => this.area === 'house' && this.carry?.kind !== 'parcel', () => this.goArea('street', P.doorOut.clone().add(V3(-0.35, 0, 0)), -Math.PI / 2));
+    this.inter(P.doorOut, 0.9, 'hand', () => this.area === 'street', () => this.goArea('house', P.doorIn.clone().add(V3(0.35, 0, 0)), Math.PI / 2).then(() => this.say(SB.returnHome)));
     // 餐桌：和小室打牌
     this.inter(V3(11.6, F, -3.35), 0.7, 'cards', () => !this.carry && !this.seated && !this.cards && !this.cardTable && (this.phase === 'play' || this.phase === 'after'), () => {
       if (this.shitsuSpot !== 1) { this.puff(this.shitsu.object.position.clone().add(V3(0, 0.8, 0))); this.placeShitsu(1); }

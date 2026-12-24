@@ -14,8 +14,8 @@ import type { IconKind } from './icons';
 export type Tag = '星星' | '激光' | '音波' | '次元' | '擦弹' | '礼物' | '连击' | '小室' | '防御' | '通用' | '风险';
 export type WeaponId = 'star' | 'laser' | 'wave';
 export const WEAPONS: Record<WeaponId, { name: string; icon: IconKind; text: string; evo: string; evoRelic: string; evoText: string; tag: Tag }> = {
-  star: { name: '星星', icon: 'star', tag: '星星', text: '往前直线打蓝色星星，伤害最高。升级多一列，3 级起多散射副弹。', evo: '流星群', evoRelic: 'chaser', evoText: '星星打中敌人后裂成三颗追踪星。' },
-  laser: { name: '激光', icon: 'bolt', tag: '激光', text: '一直往前照的光束，瞬间命中、穿透一路上所有敌人。升级更粗更痛。', evo: '七色棱镜', evoRelic: 'prism', evoText: '光束分成三道扇形。' },
+  star: { name: '星星', icon: 'star', tag: '星星', text: '往前直线打蓝色星星，伤害最高。升级多一列，3 级起多散射副弹。按 E 切成「集中」：收成一束、能穿透，没有副弹。', evo: '流星群', evoRelic: 'chaser', evoText: '星星打中敌人后裂成三颗追踪星。' },
+  laser: { name: '激光', icon: 'bolt', tag: '激光', text: '一直往前照的光束，瞬间命中、穿透一路上所有敌人。升级更粗更痛。按 E 切成「三叉」：三道细光束扫一片，每道伤害低。', evo: '七色棱镜', evoRelic: 'prism', evoText: '光束分成三道扇形。' },
   wave: { name: '音波', icon: 'mic', tag: '音波', text: '往正前方推出扇形音波，一道能打中一排敌人，射程全屏。按 E 切成船头的音墙，挡住小弹（长条弹、大弹不行），但这时不出伤害；再按 E 切回来。', evo: '全场开麦', evoRelic: 'goldmic', evoText: '每 3 秒一次全屏音波，震碎所有弹幕。' },
 };
 

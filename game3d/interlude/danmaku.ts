@@ -54,6 +54,8 @@ export const BAR_COLORS = ['#ff4f86', '#ff9f1a', '#3d8bff', '#22b573', '#a35cff'
 const VOICES = ['other_06.mp3', 'jiejie_02.mp3', 'other_09.mp3', 'baobao_02.mp3', 'mama_01.mp3', 'other_00.mp3'];
 /** 三把主武器的伤害系数（乘在基准 DPS 上）。越容易打中系数越低；用自动躲弹机器人打实战关卡对齐（见 docs/qa） */
 /** 主武器都不带自动追踪（追踪只来自藏品「追星手环」）；越难打中系数越高 */
+/** E 切换的两种形态名字 */
+const FORM_NAME: Record<WeaponId, [string, string]> = { star: ['散射', '集中'], laser: ['直射', '三叉'], wave: ['扇形', '音墙'] };
 const STAR_K = 2.0, STAR_ASSIST = 0, LASER_K = 1.6, WAVE_K = 0.85;
 /** 敌人血量倍率（普通难度下仍然要认真打）：杂兵 ×1.7，精英 ×2.6，Boss ×2.8；符卡限时相应 ×1.5 */
 const MOB_HP = 1.7, ELITE_HP = 2.6, BOSS_HP = 2.8, CARD_TIME = 1.5;
@@ -214,7 +216,7 @@ export class StreamRun {
     const slot = (key: string, icon: IconKind | null, cd: number, max: number, accent = '#fffaf0', label = '', extra = '') =>
       `<div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="position:relative;width:52px;height:52px;border-radius:14px;background:${icon ? accent : 'rgba(255,255,255,.15)'};display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.3)">${icon ? `<img src="${iconURL(icon, 'none')}" style="width:36px;opacity:${cd > 0 ? .35 : 1}"/>` : ''}${icon && cd > 0 ? `<div style="position:absolute;inset:0;border-radius:14px;background:conic-gradient(rgba(20,14,30,.55) ${cd / max * 360}deg,transparent 0)"></div>` : ''}<div style="position:absolute;left:-6px;top:-8px">${keycap(key, 22)}</div>${extra}</div><span style="color:#fff;font:700 11px system-ui;text-shadow:0 1px 3px #000">${label}</span></div>`;
     const w = WEAPONS[this.weapon];
-    this.hud.bottom.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="width:52px;height:52px;border-radius:14px;background:${this.evolved ? 'linear-gradient(135deg,#ffd25a,#ff8fb0)' : '#fffaf0'};display:grid;place-items:center;position:relative"><img src="${iconURL(w.icon, 'none')}" style="width:36px"/><span style="position:absolute;right:-4px;bottom:-4px;background:#4a3b33;color:#fff;font:800 11px system-ui;padding:1px 5px;border-radius:8px">${this.evolved ? '★' : 'Lv' + this.wlv}</span></div><span style="color:#fff;font:700 11px system-ui;text-shadow:0 1px 3px #000">${this.evolved ? w.evo : w.name}${this.weapon === 'wave' ? `<br><span style="color:${this.waveWall ? '#9fe8ff' : '#ffd25a'}">E：${this.waveWall ? '音墙' : '锁定'}</span>` : ''}</span></div>`
+    this.hud.bottom.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="width:52px;height:52px;border-radius:14px;background:${this.evolved ? 'linear-gradient(135deg,#ffd25a,#ff8fb0)' : '#fffaf0'};display:grid;place-items:center;position:relative"><img src="${iconURL(w.icon, 'none')}" style="width:36px"/><span style="position:absolute;right:-4px;bottom:-4px;background:#4a3b33;color:#fff;font:800 11px system-ui;padding:1px 5px;border-radius:8px">${this.evolved ? '★' : 'Lv' + this.wlv}</span></div><span style="color:#fff;font:700 11px system-ui;text-shadow:0 1px 3px #000">${this.evolved ? w.evo : w.name}<br><span style="color:${this.altForm ? '#9fe8ff' : '#ffd25a'}">E：${FORM_NAME[this.weapon][this.altForm ? 1 : 0]}</span></span></div>`
       + `<div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="display:flex;align-items:center;gap:4px;background:rgba(0,0,0,.35);padding:6px 10px;border-radius:12px">${keycap('␣', 30)}${`<img src="${iconURL('mic', 'none')}" style="width:22px;filter:invert(1)"/>`.repeat(Math.min(6, this.bombs))}</div><span style="color:#fff;font:700 11px system-ui;text-shadow:0 1px 3px #000">开麦</span></div>`
       + slot('Q', 'window', this.warpStock > 0 ? 0 : this.warpCd, this.warpMax, '#e8e4ff', '次元转移', this.warpCharges > 1 ? `<span style="position:absolute;right:-4px;bottom:-4px;background:#6a5acd;color:#fff;font:800 11px system-ui;padding:1px 5px;border-radius:8px">${this.warpStock}</span>` : '')
       + slot('J', this.skills[0] ? SKILL[this.skills[0]].icon : null, this.skillCd[0], this.skills[0] ? SKILL[this.skills[0]].cd * this.cdMul : 1, '#fffaf0', this.skills[0] ? SKILL[this.skills[0]].name : '')
@@ -255,7 +257,7 @@ export class StreamRun {
       e.stopPropagation();
       if (this.paused) return;
       if (e.code === 'KeyQ' || e.code === 'KeyC') this.warp();
-      if (e.code === 'KeyE' && this.weapon === 'wave') { this.waveWall = !this.waveWall; synthTone(this.waveWall ? 520 : 360, 0.06, 'triangle', 0.04); this.renderHud(); }
+      if (e.code === 'KeyE') { this.altForm = !this.altForm; synthTone(this.altForm ? 520 : 360, 0.06, 'triangle', 0.04); this.renderHud(); }
       if (e.code === 'Space' || e.code === 'KeyX') this.bomb();
       if (e.code === 'KeyJ' || e.code === 'Digit1') this.useSkill(0);
       if (e.code === 'KeyK' || e.code === 'Digit2') this.useSkill(1);
@@ -357,7 +359,7 @@ export class StreamRun {
     { keys: ['W', 'A', 'S', 'D'], text: '移到捣乱的 Kimo熊 下面，把它们打下去。' },
     { keys: ['Q'], text: '弹幕压过来了：按 Q（或右键）次元转移，把它们全送去漫画次元。过几秒它们会回来，趁这时候走开。' },
     { keys: ['␣'], text: '弹幕太多就开麦：空格清屏，次数有限。' },
-    { keys: ['Shift', 'V'], text: 'Shift 慢速、看清判定点；用音波时按 E 切成音墙挡小弹；V 切第一人称驾驶舱。之后在地图上选路，打完能拿道具和藏品，凑齐同一流派还有加成。' },
+    { keys: ['Shift', 'V'], text: 'Shift 慢速、看清判定点；E 切换武器形态（音波的音墙能挡小弹）；V 切第一人称驾驶舱。之后在地图上选路，打完能拿道具和藏品，凑齐同一流派还有加成。' },
   ];
   private startTutorial() {
     this.paused = false;
@@ -671,25 +673,30 @@ export class StreamRun {
       if (this.fireT > 0) return;
       this.fireT += 0.11;
       // 正面几列平分这一轮的伤害（列数多 = 更好打中，不是更痛）；3 级起两侧多一对散射副弹（打杂兵用）
-      const cols = 1 + Math.floor((this.wlv - 1) / 2) + this.multi, gap = focus ? 7 : 16, per = dps * STAR_K * 0.11 / cols;
-      for (let i = 0; i < cols; i++) this.myShots.push({ x: this.px + (i - (cols - 1) / 2) * gap, y: this.py - 16, vx: 0, vy: -700, dmg: m * per, homing: this.has('chaser'), pierce: 0, split: this.evolved, assist: STAR_ASSIST });
-      const side = this.wlv >= 5 ? 2 : this.wlv >= 3 ? 1 : 0;
+      // 第二形态「集中」：几列收成一束（间距 4），能多穿透一个敌人，没有散射副弹，单体伤害 +10%
+      const alt = this.altForm;
+      const cols = 1 + Math.floor((this.wlv - 1) / 2) + this.multi, gap = alt ? 4 : focus ? 7 : 16, per = dps * STAR_K * 0.11 / cols * (alt ? 1.1 : 1);
+      for (let i = 0; i < cols; i++) this.myShots.push({ x: this.px + (i - (cols - 1) / 2) * gap, y: this.py - 16, vx: 0, vy: -700, dmg: m * per, homing: this.has('chaser'), pierce: alt ? 1 : 0, split: this.evolved, assist: STAR_ASSIST });
+      const side = alt ? 0 : this.wlv >= 5 ? 2 : this.wlv >= 3 ? 1 : 0;
       for (let i = 1; i <= side; i++) for (const s of [-1, 1]) { const a = FWD + s * (focus ? 0.08 : 0.2) * i; this.myShots.push({ x: this.px, y: this.py, vx: Math.cos(a) * 660, vy: Math.sin(a) * 660, dmg: m * per * 0.7, homing: this.has('chaser'), pierce: 0, split: this.evolved, assist: STAR_ASSIST }); }
     } else if (this.weapon === 'laser') {
       // 一直往前照的光束；每 0.08 秒结算一次伤害
-      const w = 22 + this.wlv * 4 + this.multi * 6;
-      const angs = this.evolved ? [FWD - 0.25, FWD, FWD + 0.25] : [FWD];
+      // 第二形态「三叉」：分成往前 ±12° 的三道细光束，每道 45% 伤害（扫一片杂兵，打单个目标只有中间那道）
+      const alt = this.altForm;
+      const w = (22 + this.wlv * 4 + this.multi * 6) * (alt ? 0.6 : 1);
+      const angs = this.evolved ? (alt ? [FWD - 0.42, FWD - 0.21, FWD, FWD + 0.21, FWD + 0.42] : [FWD - 0.25, FWD, FWD + 0.25]) : alt ? [FWD - 0.21, FWD, FWD + 0.21] : [FWD];
+      const kAlt = alt ? 0.45 : 1;
       this.fireT = Math.max(this.fireT - dt * rate, -0.08);
       const tickNow = this.fireT <= 0; if (tickNow) this.fireT += 0.08;
       for (const a of angs) {
         this.beams.push({ x: this.px, y: this.py - 10, a, t: 0, w, life: 0.06 });
-        if (tickNow) this.laserHit(this.px, this.py - 10, a, w, m * dps * 0.08 * LASER_K, this.wlv >= 4);
+        if (tickNow) this.laserHit(this.px, this.py - 10, a, w, m * dps * 0.08 * LASER_K * kAlt, this.wlv >= 4);
       }
     } else {
       // 音波：往正前方推的扇形，射程全屏
       // 按 E 切换成音墙形态：不出音波，船头前方变成一面音墙（见 updateWaves），挡小弹、没有输出；再按 E 切回来
       this.waveT = Math.max(this.waveT - dt * rate, -0.32);
-      if (!this.waveWall && this.waveT <= 0) {
+      if (!this.altForm && this.waveT <= 0) {
         this.waveT += 0.32;
         // 不锁定：一道往正前方推的扇形音波（宽 ±26°），射程全屏
         const a = FWD;
@@ -700,11 +707,12 @@ export class StreamRun {
     }
   }
   /** 音墙（音波 + 按住 Shift）：船头前方一道弧，持续震碎碰到的小弹；长条弹、大弹挡不住；墙在的时候没有输出 */
-  wallOn = false; waveWall = false;
-  private weaponWall() { return this.weapon === 'wave' && this.waveWall && !this.ended; }
+  wallOn = false;
+  /** 主武器的第二形态（按 E 切换）：星星「集中」、激光「三叉」、音波「音墙」 */
+  altForm = false;
+  private weaponWall() { return this.weapon === 'wave' && this.altForm && !this.ended; }
   static readonly WALL_R = 62; static readonly WALL_ARC = 2.0;
   private updateWaves(dt: number) {
-    if (this.weapon !== 'wave') this.waveWall = false;
     this.wallOn = this.weaponWall();
     if (this.wallOn) {
       const R = StreamRun.WALL_R, half = StreamRun.WALL_ARC / 2;
@@ -1099,7 +1107,7 @@ export function openTitle(host: HTMLElement, meta: Meta, hk: TitleHooks) {
     const row = (keys: string[], text: string) => `<div style="display:flex;align-items:center;gap:12px;width:100%"><span style="display:flex;gap:4px;min-width:150px;justify-content:flex-end">${keys.map(k => keycap(k, 28)).join('')}</span><span>${text}</span></div>`;
     body.innerHTML = row(['W', 'A', 'S', 'D'], '移动豆沙船；主武器一直往前打')
       + row(['Q', '右键'], '次元转移：弹幕全部送去漫画次元，几秒后才回来') + row(['␣'], '开麦：清屏，次数有限')
-      + row(['J', 'K'], '技能') + row(['Shift'], '慢速，显示判定点') + row(['E'], '音波：切换「锁定」/「音墙」（音墙挡小弹，但不出伤害）') + row(['V'], '切换第一人称驾驶舱')
+      + row(['J', 'K'], '技能') + row(['Shift'], '慢速，显示判定点') + row(['E'], '切换武器形态：星星 散射/集中，激光 直射/三叉，音波 扇形/音墙（音墙挡小弹，不出伤害）') + row(['V'], '切换第一人称驾驶舱')
       + `<div style="opacity:.85;text-align:center;line-height:1.7">开局选主武器（星星 / 激光 / 音波）和一个技能。<br>一共三幕，每幕在地图上选路：战斗、精英、事件、商店、休息，最后是关底 Boss。<br>战斗后挑道具（能叠加），精英掉藏品（永久被动）。<br><b>主武器满级 + 对应藏品 → 进化</b>；<b>同一标签凑满 3 件 → 流派加成</b>。<br>第三幕的 Boss 是 Kimo熊 本熊。</div>`;
     const again = div(body, 'padding:6px 16px;border-radius:999px;background:#e8e4ff;cursor:pointer;font:700 14px system-ui', '下次开播重新看教学');
     again.addEventListener('click', () => { meta.tut = false; saveMeta(meta); again.textContent = '好的，下次开播会先教学'; });

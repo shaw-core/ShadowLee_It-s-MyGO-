@@ -396,8 +396,8 @@ export class DoushaShip {
     this.shots.end();
     this.beams.begin();
     // 豆沙的激光：每帧都会推一条新的光束，旧的还没消失——只画同一类里最新的一条，否则叠加混合会越叠越亮、糊住弹幕
-    const newest = new Map<number, typeof r.beams[number]>();
-    for (const b of r.beams) { const o = newest.get(b.w); if (!o || b.t < o.t) newest.set(b.w, b); }
+    const newest = new Map<string, typeof r.beams[number]>();
+    for (const b of r.beams) { const key = b.w + '|' + b.a.toFixed(3); const o = newest.get(key); if (!o || b.t < o.t) newest.set(key, b); }
     for (const b of newest.values()) {
       const g = this.beams.next(), k = 1 - b.t / 0.35, w = b.w / U;
       g.position.set(wx(b.x), 0.15, wz(b.y)); g.rotation.set(0, -b.a, 0);
