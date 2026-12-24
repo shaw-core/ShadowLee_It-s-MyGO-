@@ -14,9 +14,9 @@ import type { IconKind } from './icons';
 export type Tag = '星星' | '激光' | '音波' | '次元' | '擦弹' | '礼物' | '连击' | '小室' | '防御' | '通用' | '风险';
 export type WeaponId = 'star' | 'laser' | 'wave';
 export const WEAPONS: Record<WeaponId, { name: string; icon: IconKind; text: string; evo: string; evoRelic: string; evoText: string; tag: Tag }> = {
-  star: { name: '星星', icon: 'star', tag: '星星', text: '往前打蓝色星星，会轻轻拐向前方的敌人（按 Shift 时直线集中）。伤害最高。升级多一列，3 级起多散射副弹。', evo: '流星群', evoRelic: 'chaser', evoText: '星星打中敌人后裂成三颗追踪星。' },
+  star: { name: '星星', icon: 'star', tag: '星星', text: '往前打蓝色星星，会稍微拐向正前方的敌人。升级多一列，3 级起多散射副弹。', evo: '流星群', evoRelic: 'chaser', evoText: '星星打中敌人后裂成三颗追踪星。' },
   laser: { name: '激光', icon: 'bolt', tag: '激光', text: '一直往前照的光束，瞬间命中、穿透一路上所有敌人。升级更粗更痛。', evo: '七色棱镜', evoRelic: 'prism', evoText: '光束分成三道扇形。' },
-  wave: { name: '音波', icon: 'mic', tag: '音波', text: '自动锁定最近的敌人推出音波，一定打得中，伤害偏低。按住 Shift 变成船头的音墙，挡住小弹（长条弹、大弹不行），但这时不出伤害。', evo: '全场开麦', evoRelic: 'goldmic', evoText: '每 3 秒一次全屏音波，震碎所有弹幕。' },
+  wave: { name: '音波', icon: 'mic', tag: '音波', text: '自动锁定正前方的敌人推出音波，伤害偏低。按 E 切成船头的音墙，挡住小弹（长条弹、大弹不行），但这时不出伤害；再按 E 切回来。', evo: '全场开麦', evoRelic: 'goldmic', evoText: '每 3 秒一次全屏音波，震碎所有弹幕。' },
 };
 
 export interface ItemDef { id: string; name: string; icon: IconKind; text: string; tags: Tag[]; kind: 'item' | 'relic'; rarity: 1 | 2 | 3; max?: number; weapon?: WeaponId; }
@@ -208,9 +208,10 @@ export function makeMap(): NodeKind[][] {
 // ---------- 难度 ----------
 export type DiffId = 'easy' | 'normal' | 'hard' | 'lunatic';
 /** bullet 弹速、fire 开火频率、hp 敌人血量、spawn 刷怪速度、cap 同屏杂兵上限增减、life 血量增减、score 得分倍率 */
-export const DIFFS: Record<DiffId, { name: string; text: string; color: string; bullet: number; fire: number; hp: number; spawn: number; cap: number; life: number; score: number }> = {
-  easy: { name: '轻松', text: '弹幕慢、稀，血多两格。适合先熟悉玩法。', color: '#5ac88a', bullet: 0.75, fire: 0.7, hp: 0.75, spawn: 0.8, cap: -1, life: 2, score: 0.6 },
-  normal: { name: '普通', text: '标准难度。', color: '#6fa6ee', bullet: 1, fire: 1, hp: 1, spawn: 1, cap: 0, life: 0, score: 1 },
-  hard: { name: '困难', text: '弹更快更密，敌人更耐打。', color: '#ff9f1a', bullet: 1.15, fire: 1.25, hp: 1.3, spawn: 1.2, cap: 1, life: 0, score: 1.5 },
-  lunatic: { name: '豆沙船', text: 'kimo熊大量入侵！警告！警告！（弹幕速度与密度大幅上升，血量减少一格）', color: '#e83a5a', bullet: 1.3, fire: 1.5, hp: 1.6, spawn: 1.4, cap: 2, life: -1, score: 2.2 },
+export const DIFFS: Record<DiffId, { name: string; en: string; text: string; color: string; bullet: number; fire: number; hp: number; spawn: number; cap: number; life: number; score: number }> = {
+  // 对齐东方 Project 的 Easy / Normal / Hard / Lunatic：难度主要体现在弹幕的密度和速度上，敌人血量差得不多
+  easy: { name: '轻松', en: 'Easy', text: 'Easy：弹幕又慢又稀，血多两格。适合先熟悉玩法。', color: '#5ac88a', bullet: 0.85, fire: 0.85, hp: 0.85, spawn: 0.9, cap: -1, life: 2, score: 0.5 },
+  normal: { name: '普通', en: 'Normal', text: 'Normal：要认真躲的标准难度。', color: '#6fa6ee', bullet: 1.1, fire: 1.35, hp: 1, spawn: 1.1, cap: 0, life: 0, score: 1 },
+  hard: { name: '困难', en: 'Hard', text: 'Hard：弹更快更密，需要背板和擦弹。', color: '#ff9f1a', bullet: 1.25, fire: 1.7, hp: 1.15, spawn: 1.25, cap: 1, life: 0, score: 1.6 },
+  lunatic: { name: '豆沙船', en: 'Lunatic', text: 'kimo熊大量入侵！警告！警告！（弹幕速度与密度大幅上升，血量减少一格）', color: '#e83a5a', bullet: 1.4, fire: 2.1, hp: 1.3, spawn: 1.45, cap: 2, life: -1, score: 2.5 },
 };

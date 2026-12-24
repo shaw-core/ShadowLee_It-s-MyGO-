@@ -53,7 +53,11 @@ const EVENT_ICON: Record<EventId, IconKind> = { wifi: 'wifi', pot: 'pot', alarm:
 export const BAR_COLORS = ['#ff4f86', '#ff9f1a', '#3d8bff', '#22b573', '#a35cff'];
 const VOICES = ['other_06.mp3', 'jiejie_02.mp3', 'other_09.mp3', 'baobao_02.mp3', 'mama_01.mp3', 'other_00.mp3'];
 /** 三把主武器的伤害系数（乘在基准 DPS 上）。越容易打中系数越低；用自动躲弹机器人打实战关卡对齐（见 docs/qa） */
-const STAR_K = 1.0, STAR_ASSIST = 1.5, LASER_K = 1.6, WAVE_K = 0.95;
+const STAR_K = 1.0, STAR_ASSIST = 0.55, LASER_K = 1.6, WAVE_K = 0.95;
+/** 敌人血量倍率（普通难度下仍然要认真打）：杂兵 ×1.7，精英 ×2.6，Boss ×2.8；符卡限时相应 ×1.5 */
+const MOB_HP = 1.7, ELITE_HP = 2.6, BOSS_HP = 2.8, CARD_TIME = 1.5;
+/** 音波自动锁定只找正前方 ±30° 以内的敌人，找不到就直直往前推 */
+const WAVE_LOCK = 0.52;
 const FOE_HP: Record<FoeType, number> = { basic: 6, triple: 8, ring: 9, flood: 10, dash: 5, sniper: 7, gift: 14 };
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
@@ -211,7 +215,7 @@ export class StreamRun {
     const slot = (key: string, icon: IconKind | null, cd: number, max: number, accent = '#fffaf0', label = '', extra = '') =>
       `<div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="position:relative;width:52px;height:52px;border-radius:14px;background:${icon ? accent : 'rgba(255,255,255,.15)'};display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.3)">${icon ? `<img src="${iconURL(icon, 'none')}" style="width:36px;opacity:${cd > 0 ? .35 : 1}"/>` : ''}${icon && cd > 0 ? `<div style="position:absolute;inset:0;border-radius:14px;background:conic-gradient(rgba(20,14,30,.55) ${cd / max * 360}deg,transparent 0)"></div>` : ''}<div style="position:absolute;left:-6px;top:-8px">${keycap(key, 22)}</div>${extra}</div><span style="color:#fff;font:700 11px system-ui;text-shadow:0 1px 3px #000">${label}</span></div>`;
     const w = WEAPONS[this.weapon];
-    this.hud.bottom.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="width:52px;height:52px;border-radius:14px;background:${this.evolved ? 'linear-gradient(135deg,#ffd25a,#ff8fb0)' : '#fffaf0'};display:grid;place-items:center;position:relative"><img src="${iconURL(w.icon, 'none')}" style="width:36px"/><span style="position:absolute;right:-4px;bottom:-4px;background:#4a3b33;color:#fff;font:800 11px system-ui;padding:1px 5px;border-radius:8px">${this.evolved ? '★' : 'Lv' + this.wlv}</span></div><span style="color:#fff;font:700 11px system-ui;text-shadow:0 1px 3px #000">${this.evolved ? w.evo : w.name}</span></div>`
+    this.hud.bottom.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="width:52px;height:52px;border-radius:14px;background:${this.evolved ? 'linear-gradient(135deg,#ffd25a,#ff8fb0)' : '#fffaf0'};display:grid;place-items:center;position:relative"><img src="${iconURL(w.icon, 'none')}" style="width:36px"/><span style="position:absolute;right:-4px;bottom:-4px;background:#4a3b33;color:#fff;font:800 11px system-ui;padding:1px 5px;border-radius:8px">${this.evolved ? '★' : 'Lv' + this.wlv}</span></div><span style="color:#fff;font:700 11px system-ui;text-shadow:0 1px 3px #000">${this.evolved ? w.evo : w.name}${this.weapon === 'wave' ? `<br><span style="color:${this.waveWall ? '#9fe8ff' : '#ffd25a'}">E：${this.waveWall ? '音墙' : '锁定'}</span>` : ''}</span></div>`
       + `<div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="display:flex;align-items:center;gap:4px;background:rgba(0,0,0,.35);padding:6px 10px;border-radius:12px">${keycap('␣', 30)}${`<img src="${iconURL('mic', 'none')}" style="width:22px;filter:invert(1)"/>`.repeat(Math.min(6, this.bombs))}</div><span style="color:#fff;font:700 11px system-ui;text-shadow:0 1px 3px #000">开麦</span></div>`
       + slot('Q', 'window', this.warpStock > 0 ? 0 : this.warpCd, this.warpMax, '#e8e4ff', '次元转移', this.warpCharges > 1 ? `<span style="position:absolute;right:-4px;bottom:-4px;background:#6a5acd;color:#fff;font:800 11px system-ui;padding:1px 5px;border-radius:8px">${this.warpStock}</span>` : '')
       + slot('J', this.skills[0] ? SKILL[this.skills[0]].icon : null, this.skillCd[0], this.skills[0] ? SKILL[this.skills[0]].cd * this.cdMul : 1, '#fffaf0', this.skills[0] ? SKILL[this.skills[0]].name : '')
@@ -252,6 +256,7 @@ export class StreamRun {
       e.stopPropagation();
       if (this.paused) return;
       if (e.code === 'KeyQ' || e.code === 'KeyC') this.warp();
+      if (e.code === 'KeyE' && this.weapon === 'wave') { this.waveWall = !this.waveWall; synthTone(this.waveWall ? 520 : 360, 0.06, 'triangle', 0.04); this.renderHud(); }
       if (e.code === 'Space' || e.code === 'KeyX') this.bomb();
       if (e.code === 'KeyJ' || e.code === 'Digit1') this.useSkill(0);
       if (e.code === 'KeyK' || e.code === 'Digit2') this.useSkill(1);
@@ -353,7 +358,7 @@ export class StreamRun {
     { keys: ['W', 'A', 'S', 'D'], text: '移到捣乱的 Kimo熊 下面，把它们打下去。' },
     { keys: ['Q'], text: '弹幕压过来了：按 Q（或右键）次元转移，把它们全送去漫画次元。过几秒它们会回来，趁这时候走开。' },
     { keys: ['␣'], text: '弹幕太多就开麦：空格清屏，次数有限。' },
-    { keys: ['Shift', 'V'], text: 'Shift 慢速、看清判定点（用音波时变成音墙挡小弹）；V 切第一人称驾驶舱。之后在地图上选路，打完能拿道具和藏品，凑齐同一流派还有加成。' },
+    { keys: ['Shift', 'V'], text: 'Shift 慢速、看清判定点；用音波时按 E 切成音墙挡小弹；V 切第一人称驾驶舱。之后在地图上选路，打完能拿道具和藏品，凑齐同一流派还有加成。' },
   ];
   private startTutorial() {
     this.paused = false;
@@ -491,7 +496,7 @@ export class StreamRun {
     }, 1300);
   }
   private addFoe(type: FoeType, x = rand(90, W - 90), y = -30): Foe {
-    const d = this.lvl.hp * (1 + this.act * 0.3);
+    const d = this.lvl.hp * (1 + this.act * 0.3) * MOB_HP;
     const f: Foe = { x, y, vx: 0, vy: 0, r: 22, hp: FOE_HP[type] * d, max: FOE_HP[type] * d, type, cd: rand(0.8, 1.6), t: 0,
       fan: Math.floor(Math.random() * KIMO_FANS.length), state: 0, tx: x, ty: rand(90, 330), hitT: 0 };
     if (type === 'flood') { f.x = Math.random() < 0.5 ? -40 : W + 40; f.y = rand(60, 110); f.vx = f.x < 0 ? 120 : -120; f.ty = f.y; }
@@ -501,7 +506,7 @@ export class StreamRun {
   }
   private spawnBoss(def: BossDef) {
     const b: Boss = { def, x: W / 2, y: -160, tx: W / 2, ty: def.elite ? 150 : 140, hp: 1, max: 1, ci: 0, timer: def.cards[0].time, t: 0, cd: 1.6, ang: 0, ang2: 0, sub: 0, slam: 0, hitT: 0, moveT: 0, entering: true };
-    b.max = b.hp = def.cards[0].hp * this.lvl.hp * (1 + this.act * 0.25) * (def.elite ? 1.2 : 1);   // 精英比杂兵波难一点
+    b.max = b.hp = def.cards[0].hp * this.lvl.hp * (1 + this.act * 0.25) * (def.elite ? ELITE_HP : BOSS_HP);   // 精英比杂兵波难一点
     this.boss = b;
     if (!def.elite) { this.hooks.react?.('boss'); synthTone(110, 0.8, 'sawtooth', 0.05, 330); synthTone(165, 0.8, 'sawtooth', 0.04, 440, 0.2); }
     else synthTone(220, 0.4, 'sawtooth', 0.04, 440);
@@ -657,7 +662,7 @@ export class StreamRun {
   }
   /** 主武器的基准单体 DPS 曲线（伤害倍率 1、攻速 1 时每秒伤害）：1 级 9 → 5 级 22，双声道每层 +25%。
    *  平衡原则：越容易打中，理论伤害越低——音波自动锁定 ×0.8，激光瞬间命中 ×1.0，星星要靠走位 ×1.15（另有轻微吸附）。
-   *  各自的特点只体现在「怎么打」：星星有散射副弹，激光穿透一条线，音波自动锁定、按住 Shift 变音墙挡小弹 */
+   *  各自的特点只体现在「怎么打」：星星有散射副弹，激光穿透一条线，音波锁定正前方、按 E 切成音墙挡小弹 */
   private weaponDps() { return (9 + 3.25 * (this.wlv - 1)) * (1 + 0.25 * this.multi); }
   private fireMain(dt: number) {
     const focus = this.focus, rate = this.fireRate(), m = this.dmgMul('main'), dps = this.weaponDps();
@@ -668,9 +673,9 @@ export class StreamRun {
       this.fireT += 0.11;
       // 正面几列平分这一轮的伤害（列数多 = 更好打中，不是更痛）；3 级起两侧多一对散射副弹（打杂兵用）
       const cols = 1 + Math.floor((this.wlv - 1) / 2) + this.multi, gap = focus ? 7 : 12, per = dps * STAR_K * 0.11 / cols;
-      for (let i = 0; i < cols; i++) this.myShots.push({ x: this.px + (i - (cols - 1) / 2) * gap, y: this.py - 16, vx: 0, vy: -700, dmg: m * per, homing: this.has('chaser'), pierce: 0, split: this.evolved, assist: focus ? 0 : STAR_ASSIST });
+      for (let i = 0; i < cols; i++) this.myShots.push({ x: this.px + (i - (cols - 1) / 2) * gap, y: this.py - 16, vx: 0, vy: -700, dmg: m * per, homing: this.has('chaser'), pierce: 0, split: this.evolved, assist: STAR_ASSIST });
       const side = this.wlv >= 5 ? 2 : this.wlv >= 3 ? 1 : 0;
-      for (let i = 1; i <= side; i++) for (const s of [-1, 1]) { const a = FWD + s * (focus ? 0.08 : 0.2) * i; this.myShots.push({ x: this.px, y: this.py, vx: Math.cos(a) * 660, vy: Math.sin(a) * 660, dmg: m * per * 0.7, homing: this.has('chaser'), pierce: 0, split: this.evolved, assist: focus ? 0 : STAR_ASSIST }); }
+      for (let i = 1; i <= side; i++) for (const s of [-1, 1]) { const a = FWD + s * (focus ? 0.08 : 0.2) * i; this.myShots.push({ x: this.px, y: this.py, vx: Math.cos(a) * 660, vy: Math.sin(a) * 660, dmg: m * per * 0.7, homing: this.has('chaser'), pierce: 0, split: this.evolved, assist: STAR_ASSIST }); }
     } else if (this.weapon === 'laser') {
       // 一直往前照的光束；每 0.08 秒结算一次伤害
       const w = 22 + this.wlv * 4 + this.multi * 6;
@@ -682,12 +687,15 @@ export class StreamRun {
         if (tickNow) this.laserHit(this.px, this.py - 10, a, w, m * dps * 0.08 * LASER_K, this.wlv >= 4);
       }
     } else {
-      // 音波（不按 Shift）：自动锁定最近的敌人推过去，射程全屏，一定打得中；伤害是三把里最低的
-      // 按住 Shift：不出音波，船头前方变成一面音墙（见 updateWaves），挡小弹、没有输出
+      // 音波：自动锁定正前方的敌人推过去，射程全屏
+      // 按 E 切换成音墙形态：不出音波，船头前方变成一面音墙（见 updateWaves），挡小弹、没有输出；再按 E 切回来
       this.waveT = Math.max(this.waveT - dt * rate, -0.32);
-      if (!focus && this.waveT <= 0) {
+      if (!this.waveWall && this.waveT <= 0) {
         this.waveT += 0.32;
-        const tg = this.nearestFoe(this.px, this.py - 10);
+        // 只锁正前方 ±30° 以内最近的敌人；旁边的敌人要自己挪过去
+        let tg: { x: number; y: number } | null = null, best = 1e9;
+        const cands: { x: number; y: number }[] = [...this.foes]; if (this.boss && !this.boss.entering) cands.push(this.boss);
+        for (const f of cands) { const dx = f.x - this.px, dy = f.y - (this.py - 10); let da = Math.atan2(dy, dx) - FWD; da = Math.atan2(Math.sin(da), Math.cos(da)); const d = Math.hypot(dx, dy); if (Math.abs(da) < WAVE_LOCK && d < best) { best = d; tg = f; } }
         const a = tg ? Math.atan2(tg.y - (this.py - 10), tg.x - this.px) : FWD;
         const dist = tg ? Math.hypot(tg.x - this.px, tg.y - (this.py - 10)) : 500;
         this.waves.push({ x: this.px, y: this.py - 10, r: 20, t: 0, life: Math.min(1.4, dist / 760 + 0.2), arc: 0.5 + this.multi * 0.15, full: false, hit: new Set(), a });
@@ -697,10 +705,12 @@ export class StreamRun {
     }
   }
   /** 音墙（音波 + 按住 Shift）：船头前方一道弧，持续震碎碰到的小弹；长条弹、大弹挡不住；墙在的时候没有输出 */
-  wallOn = false;
+  wallOn = false; waveWall = false;
+  private weaponWall() { return this.weapon === 'wave' && this.waveWall && !this.ended; }
   static readonly WALL_R = 62; static readonly WALL_ARC = 2.0;
   private updateWaves(dt: number) {
-    this.wallOn = this.weapon === 'wave' && this.focus && !this.ended;
+    if (this.weapon !== 'wave') this.waveWall = false;
+    this.wallOn = this.weaponWall();
     if (this.wallOn) {
       const R = StreamRun.WALL_R, half = StreamRun.WALL_ARC / 2;
       this.bullets = this.bullets.filter(x => {
@@ -718,7 +728,7 @@ export class StreamRun {
       w.t += dt; w.r += (w.full ? 900 : 760) * dt;
       const inArc = (x: number, y: number, pad: number) => { const dx = x - w.x, dy = y - w.y, d = Math.hypot(dx, dy); if (Math.abs(d - w.r) > 22 + pad) return false; if (w.full) return true; let da = Math.atan2(dy, dx) - w.a; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) < w.arc / 2 + pad / Math.max(40, d); };
       for (const f of this.foes) if (!w.hit.has(f) && inArc(f.x, f.y, f.r)) { w.hit.add(f); f.hp -= m * hitDmg * (w.full ? 0.6 : 1); f.hitT = 0.12; }
-      const b = this.boss; if (b && !b.entering && !w.hit.has(b) && inArc(b.x, b.y, this.bossR())) { w.hit.add(b); this.damageBoss(m * hitDmg * (w.full ? 0.6 : 1)); }
+      const b = this.boss; if (b && !b.entering && !w.hit.has(b) && inArc(b.x, b.y, this.bossR())) { w.hit.add(b); this.damageBoss(m * hitDmg * (w.full ? 0.6 : 1.5)); }   // 打精英/Boss ×1.5：锁定只看正前方，Boss 一挪就容易打空
       // 进化后的全屏音波（全场开麦，每 3 秒一次）震碎所有弹幕
       if (w.full) this.bullets = this.bullets.filter(x => !(x.ghost <= 0 && inArc(x.x, x.y, 6)));
     }
@@ -780,16 +790,16 @@ export class StreamRun {
     this.foes = this.foes.filter(f => { if (f.hp <= 0) { this.killFoe(f); return false; } return f.y < H + 80 && f.y > -260 && f.x > -140 && f.x < W + 140; });
     // 星星
     for (const s of this.myShots) {
-      // 追踪：藏品/技能给的是强追踪；星星本身带轻微吸附（只往前方 70° 以内的敌人拐，慢速时关掉、直线集中）
-      const turn = s.homing ? 4.5 : s.assist ?? 0;
-      if (turn) { const tg = this.nearestFoe(s.x, s.y); if (tg) { const a = Math.atan2(tg.y - s.y, tg.x - s.x), sp2 = Math.hypot(s.vx, s.vy), cur = Math.atan2(s.vy, s.vx); let da = a - cur; da = Math.atan2(Math.sin(da), Math.cos(da)); if (s.homing || Math.abs(da) < 1.2) { const na = cur + clamp(da, -turn * dt, turn * dt); s.vx = Math.cos(na) * sp2; s.vy = Math.sin(na) * sp2; } } }
+      // 追踪：藏品给的追踪（3 rad/s）；星星本身只有很弱的吸附（0.55 rad/s，只拐向正前方 ±35° 以内的敌人）
+      const turn = s.homing ? 3.0 : s.assist ?? 0;
+      if (turn) { const tg = this.nearestFoe(s.x, s.y); if (tg) { const a = Math.atan2(tg.y - s.y, tg.x - s.x), sp2 = Math.hypot(s.vx, s.vy), cur = Math.atan2(s.vy, s.vx); let da = a - cur; da = Math.atan2(Math.sin(da), Math.cos(da)); if (s.homing || Math.abs(da) < 0.6) { const na = cur + clamp(da, -turn * dt, turn * dt); s.vx = Math.cos(na) * sp2; s.vy = Math.sin(na) * sp2; } } }
       s.x += s.vx * dt; s.y += s.vy * dt;
     }
     const bR = this.bossR(), spawned: Shot[] = [];
     this.myShots = this.myShots.filter(s => {
       if (s.y < -40 || s.y > H + 40 || s.x < -40 || s.x > W + 40) return false;
       const onHit = () => { if (s.split) { s.split = false; for (const o of [-0.6, 0, 0.6]) { const a = Math.atan2(s.vy, s.vx) + o; spawned.push({ x: s.x, y: s.y, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, dmg: s.dmg * 0.5, homing: true, pierce: 0 }); } } };
-      for (const f of this.foes) if (Math.hypot(s.x - f.x, s.y - f.y) < f.r + 8) { f.hp -= s.dmg; f.hitT = 0.1; this.addViewers(0.5); onHit(); if (s.pierce-- > 0) { s.y -= 30; continue; } return false; }
+      for (const f of this.foes) if (Math.hypot(s.x - f.x, s.y - f.y) < f.r + 5) { f.hp -= s.dmg; f.hitT = 0.1; this.addViewers(0.5); onHit(); if (s.pierce-- > 0) { s.y -= 30; continue; } return false; }
       if (this.boss && !this.boss.entering && Math.hypot(s.x - this.boss.x, s.y - this.boss.y) < bR) { this.damageBoss(s.dmg); onHit(); return false; }
       return true;
     });
@@ -958,7 +968,7 @@ export class StreamRun {
     b.ci++;
     if (b.ci >= b.def.cards.length) { this.bossDown(); return; }
     const card = b.def.cards[b.ci];
-    b.max = b.hp = card.hp * this.lvl.hp * (1 + this.act * 0.25) * (b.def.elite ? 1.2 : 1); b.timer = card.time; b.ang = 0; b.ang2 = 0;
+    b.max = b.hp = card.hp * this.lvl.hp * (1 + this.act * 0.25) * (b.def.elite ? ELITE_HP : BOSS_HP); b.timer = card.time * CARD_TIME; b.ang = 0; b.ang2 = 0;
     setTimeout(() => { if (this.boss === b) this.declare(); }, 700); b.cd = 99;
   }
   private bossDown() {
@@ -1052,6 +1062,7 @@ export function openTitle(host: HTMLElement, meta: Meta, hk: TitleHooks) {
     for (const id of Object.keys(DIFFS) as DiffId[]) {
       const d = DIFFS[id], on = id === cur;
       const c = div(diffRow, `padding:4px 12px;border-radius:999px;cursor:pointer;font:800 14px 'Klee One',system-ui;background:${on ? d.color : 'rgba(255,250,240,.85)'};color:${on ? '#fff' : '#4a3b33'};box-shadow:0 3px 0 ${on ? 'rgba(0,0,0,.25)' : '#c9b8a6'}`, d.name);
+      c.innerHTML = `${d.name}<span style="font:700 9px system-ui;opacity:.75;margin-left:4px">${d.en}</span>`;
       c.addEventListener('click', () => { meta.level = id; saveMeta(meta); synthTone(1000, 0.04, 'triangle', 0.03); drawDiff(); });
       c.addEventListener('mouseenter', () => { diffTip.textContent = d.text; });
     }
@@ -1093,7 +1104,7 @@ export function openTitle(host: HTMLElement, meta: Meta, hk: TitleHooks) {
     const row = (keys: string[], text: string) => `<div style="display:flex;align-items:center;gap:12px;width:100%"><span style="display:flex;gap:4px;min-width:150px;justify-content:flex-end">${keys.map(k => keycap(k, 28)).join('')}</span><span>${text}</span></div>`;
     body.innerHTML = row(['W', 'A', 'S', 'D'], '移动豆沙船；主武器一直往前打')
       + row(['Q', '右键'], '次元转移：弹幕全部送去漫画次元，几秒后才回来') + row(['␣'], '开麦：清屏，次数有限')
-      + row(['J', 'K'], '技能') + row(['Shift'], '慢速，显示判定点；用音波时变成船头的音墙挡小弹') + row(['V'], '切换第一人称驾驶舱')
+      + row(['J', 'K'], '技能') + row(['Shift'], '慢速，显示判定点') + row(['E'], '音波：切换「锁定」/「音墙」（音墙挡小弹，但不出伤害）') + row(['V'], '切换第一人称驾驶舱')
       + `<div style="opacity:.85;text-align:center;line-height:1.7">开局选主武器（星星 / 激光 / 音波）和一个技能。<br>一共三幕，每幕在地图上选路：战斗、精英、事件、商店、休息，最后是关底 Boss。<br>战斗后挑道具（能叠加），精英掉藏品（永久被动）。<br><b>主武器满级 + 对应藏品 → 进化</b>；<b>同一标签凑满 3 件 → 流派加成</b>。<br>第三幕的 Boss 是 Kimo熊 本熊。</div>`;
     const again = div(body, 'padding:6px 16px;border-radius:999px;background:#e8e4ff;cursor:pointer;font:700 14px system-ui', '下次开播重新看教学');
     again.addEventListener('click', () => { meta.tut = false; saveMeta(meta); again.textContent = '好的，下次开播会先教学'; });
