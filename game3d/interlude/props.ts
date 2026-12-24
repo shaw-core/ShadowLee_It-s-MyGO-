@@ -1,5 +1,5 @@
 // ============================================================
-// 间章的道具与贴图（全部程序生成，统一卡通材质）
+// 间章的道具与贴图（全部程序生成 + 定制高精贴图按需加载，统一卡通材质）
 // 里面有几样来自 MV《折纸的世界-二人的房间》：爪印纸箱、橘子、钢琴、剪刀、窗台上的熊猫。
 // ============================================================
 import * as THREE from 'three';
@@ -44,7 +44,44 @@ const mesh = (geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 
 export const rgeo = (w: number, h: number, d: number, r?: number) => new RoundedBoxGeometry(w, h, d, 2, r ?? Math.min(0.03, Math.min(w, h, d) * 0.3));
 export const box = (w: number, h: number, d: number, color: THREE.ColorRepresentation, x = 0, y = 0, z = 0) => mesh(rgeo(w, h, d), toon(color), x, y, z);
 
-// ---------- 外部道具模型（Poly Haven，CC0；见 public/interlude/props/LICENSE.txt） ----------
+// ---------- 间章定制高清贴图加载器（public/interlude/tex/，优先 .webp，回退 .jpg/.png，加载前用程序图兜底） ----------
+const TEX_BASE = import.meta.env.BASE_URL + 'interlude/tex/';
+const texLoader = new THREE.TextureLoader();
+export interface InterludeTexOpts {
+  ext?: 'jpg' | 'png';
+  repeat?: [number, number];
+  clamp?: boolean;
+  onReady?: (t: THREE.Texture) => void;
+}
+export function loadInterludeTex(name: string, fallback: THREE.Texture, opts: InterludeTexOpts = {}): THREE.Texture {
+  const configure = (t: THREE.Texture) => {
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    if (opts.clamp) {
+      t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    } else {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      if (opts.repeat) t.repeat.set(opts.repeat[0], opts.repeat[1]);
+    }
+    t.needsUpdate = true;
+    return t;
+  };
+  configure(fallback);
+  const exts = opts.ext === 'png' ? ['webp', 'png'] : ['webp', 'jpg', 'png'];
+  const tryAt = (i: number) => {
+    if (i >= exts.length) return;
+    texLoader.load(
+      `${TEX_BASE}${name}.${exts[i]}`,
+      tex => { configure(tex); opts.onReady?.(tex); },
+      undefined,
+      () => tryAt(i + 1),
+    );
+  };
+  tryAt(0);
+  return fallback;
+}
+
+// ---------- 外部道具模型（Poly Haven / CC0；见 public/interlude/props/LICENSE.txt） ----------
 const PROP_BASE = import.meta.env.BASE_URL + 'interlude/props/';
 let propLoader: GLTFLoader | null = null;
 const propCache = new Map<string, Promise<THREE.Object3D>>();
@@ -61,7 +98,9 @@ export async function loadProp(name: string, size?: number) {
       // 场景没有环境贴图，金属度高的材质会发黑（比如毛绒熊猫的贴图把 metallic 设成了 1）：统一压成非金属
       mat.envMapIntensity = 0; mat.metalnessMap = null; mat.metalness = Math.min(mat.metalness, 0.15); mat.needsUpdate = true;
       // 房间是烘焙光照（实时灯很弱），道具用贴图自发一点光当环境光，亮度和烘焙的墙面对上
-      if (mat.map) { mat.emissive.setRGB(1, 1, 1); mat.emissiveMap = mat.map; mat.emissiveIntensity = 0.38; } if (mat.alphaTest === 0 && mat.transparent) { mat.alphaTest = 0.5; mat.transparent = false; } }
+      if (mat.map) { mat.emissive.setRGB(1, 1, 1); mat.emissiveMap = mat.map; mat.emissiveIntensity = 0.38; }
+      if (mat.alphaTest === 0 && mat.transparent) { mat.alphaTest = 0.5; mat.transparent = false; }
+    }
   });
   if (size) {
     const b = new THREE.Box3().setFromObject(o), v = b.getSize(new THREE.Vector3());
@@ -228,12 +267,13 @@ export function makeMarker() {
   const m = new THREE.Mesh(new THREE.RingGeometry(0.09, 0.13, 40), new THREE.MeshBasicMaterial({ color: 0xfff1b8, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
   m.renderOrder = 5; return m;
 }
-/** 加载日系傍晚城市全景天空贴图（public/interlude/home/sky_sunset.webp），失败时自动回退到程序化 skyTex() */
+/** 加载日系傍晚城市全景天空贴图（public/interlude/home/sky_sunset.webp|.jpg），失败时自动回退到程序化 skyTex() */
 export function loadSkyTex(onReady?: (t: THREE.Texture) => void): THREE.Texture {
   const fallback = skyTex();
   fallback.wrapS = THREE.RepeatWrapping; fallback.repeat.x = 2;
   const loader = new THREE.TextureLoader();
-  loader.load(import.meta.env.BASE_URL + 'interlude/home/sky_sunset.webp', tex => {
+  const base = import.meta.env.BASE_URL + 'interlude/home/sky_sunset';
+  const apply = (tex: THREE.Texture) => {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.ClampToEdgeWrapping;
@@ -241,7 +281,10 @@ export function loadSkyTex(onReady?: (t: THREE.Texture) => void): THREE.Texture 
     tex.anisotropy = 4;
     tex.needsUpdate = true;
     onReady?.(tex);
-  }, undefined, () => { /* 保持程序化回退图 */ });
+  };
+  loader.load(base + '.webp', apply, undefined, () => {
+    loader.load(base + '.jpg', apply, undefined, () => { /* 保持程序化回退图 */ });
+  });
   return fallback;
 }
 
@@ -255,8 +298,8 @@ export function makeGamingChair() {
     const wing = mesh(rgeo(0.06, 0.11, 0.44, 0.025), pinkDark, s * 0.22, 0.485, 0);
     wing.rotation.z = -s * 0.18; g.add(wing);
   }
-  // 人体工学靠背（略微后倾且向 +z 多让出 4cm，减少豆沙坐姿发尾与裙摆穿模）
-  const back = new THREE.Group(); back.position.set(0, 0.50, 0.30); back.rotation.x = 0.16;   // 再往后让 7cm、多仰一点：豆沙的长发从靠背前面垂下，不再穿出来
+  // 人体工学靠背（略微后倾且向 +z 多让出 7cm，豆沙长发从靠背前面垂下不再穿模）
+  const back = new THREE.Group(); back.position.set(0, 0.50, 0.30); back.rotation.x = 0.16;
   back.add(mesh(rgeo(0.42, 0.66, 0.07, 0.03), pink, 0, 0.34, 0));
   back.add(mesh(rgeo(0.24, 0.54, 0.078, 0.025), cream, 0, 0.34, -0.004));
   for (const s of [-1, 1]) {
@@ -336,9 +379,7 @@ export function makePiano() {
   })), 0, 0.775, 0.38);
   g.add(keys);
   for (const x of [-0.62, 0.62]) g.add(box(0.08, 0.7, 0.08, wood, x, 0.35, 0.5));
-  // 琴凳
   g.add(box(0.7, 0.06, 0.34, wood, 0, 0.46, 0.95)); for (const x of [-0.3, 0.3]) for (const z of [0.82, 1.08]) g.add(box(0.04, 0.44, 0.04, wood, x, 0.22, z));
-  // 琴上摆着一张照片
   const f = box(0.18, 0.22, 0.02, 0xf4f1ea, 0.4, 1.26, -0.05); f.rotation.x = -0.15; g.add(f);
   return g;
 }
@@ -351,18 +392,14 @@ export function makeScissors() {
   }
   return g;
 }
-/** 厕所女王的直播间：马桶盖放下当桌子，笔记本摆在上面；人坐在对面的椅子上对着马桶直播。
- *  局部坐标：马桶在原点、朝 +z；椅子在 +z 方向 userData.chairZ 处，背对 +z。 */
+/** 厕所女王的直播间 */
 export function makeToiletStudio() {
   const g = new THREE.Group();
   const white = 0xf6f7fa, dark = 0x2a2a32;
-  // 马桶（盖子放下）
   const bowl = mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.38, 24), toon(white), 0, 0.19, 0.05); bowl.scale.z = 1.25; g.add(bowl);
   const lid = mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.035, 28), toon(0x6fa6ee), 0, 0.4, 0.06); lid.scale.z = 1.25; g.add(lid);
-  g.add(box(0.46, 0.42, 0.2, white, 0, 0.6, -0.3)); // 水箱
-  // 王冠（厕所女王）：平时放在水箱上，下播拿到星星以后戴到豆沙头上
+  g.add(box(0.46, 0.42, 0.2, white, 0, 0.6, -0.3));
   const crown = makeCrown(); crown.position.set(0.12, 0.84, -0.3); crown.rotation.z = 0.15; g.add(crown); g.userData.crown = crown;
-  // 笔记本（屏幕朝椅子）
   const lap = new THREE.Group();
   lap.add(box(0.34, 0.018, 0.24, 0xd8dce4, 0, 0.009, 0));
   const kb = mesh(new THREE.PlaneGeometry(0.3, 0.12), toon(0x3a3d48), 0, 0.019, 0.03); kb.rotation.x = -Math.PI / 2; lap.add(kb);
@@ -370,14 +407,13 @@ export function makeToiletStudio() {
   lidL.add(box(0.34, 0.23, 0.012, 0xd8dce4, 0, 0.115, 0));
   const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.31, 0.2), new THREE.MeshBasicMaterial({ toneMapped: false, map: canvasTex(256, 160, c => {
     const gr = c.createLinearGradient(0, 0, 256, 160); gr.addColorStop(0, '#2b3d7a'); gr.addColorStop(1, '#6fa6ee'); c.fillStyle = gr; c.fillRect(0, 0, 256, 160);
-    c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(14, 14, 150, 110);                        // 直播画面
-    c.fillStyle = 'rgba(255,255,255,0.85)'; for (let i = 0; i < 8; i++) c.fillRect(176, 18 + i * 16, 20 + rnd() * 54, 6); // 弹幕（只画成条）
+    c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(14, 14, 150, 110);
+    c.fillStyle = 'rgba(255,255,255,0.85)'; for (let i = 0; i < 8; i++) c.fillRect(176, 18 + i * 16, 20 + rnd() * 54, 6);
     c.fillStyle = '#ff5a6a'; c.beginPath(); c.arc(24, 24, 6, 0, 7); c.fill();
-    c.fillStyle = '#fff'; c.beginPath(); c.arc(89, 62, 22, 0, 7); c.fill(); c.fillStyle = '#1b1b22'; c.beginPath(); c.arc(74, 46, 9, 0, 7); c.arc(104, 46, 9, 0, 7); c.fill(); // 熊猫头像
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(89, 62, 22, 0, 7); c.fill(); c.fillStyle = '#1b1b22'; c.beginPath(); c.arc(74, 46, 9, 0, 7); c.arc(104, 46, 9, 0, 7); c.fill();
   }) }));
   scr.position.set(0, 0.115, 0.007); lidL.add(scr); lap.add(lidL);
   lap.position.set(0, 0.42, 0.1); g.add(lap);
-  // 桌面麦克风（小支架 + 防喷罩），摆在马桶盖左前方，对着椅子
   const mic = new THREE.Group();
   mic.add(mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.015, 20), toon(dark), 0, 0.008, 0));
   mic.add(mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.16, 8), toon(0x9aa0aa), 0, 0.09, 0));
@@ -386,20 +422,11 @@ export function makeToiletStudio() {
   const pop = new THREE.Mesh(new THREE.CircleGeometry(0.055, 24), new THREE.MeshBasicMaterial({ color: 0x222228, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
   pop.position.set(0, 0.21, 0.08); mic.add(pop);
   mic.position.set(-0.15, 0.42, 0.24); mic.rotation.y = 0.15; g.add(mic);
-  // 耳机：平时挂在水箱上，开播时戴到豆沙头上
   const phones = makeHeadphones(); phones.position.set(-0.12, 0.88, -0.3); phones.rotation.set(0, 0, 0.2); g.add(phones); g.userData.phones = phones;
-  // 椅子（小电竞椅，靠背朝外）
   const chairZ = 1.05;
-  const chair = new THREE.Group();
-  chair.add(box(0.46, 0.08, 0.44, 0xff8fb0, 0, 0.47, 0));
-  chair.add(box(0.44, 0.62, 0.07, 0xff8fb0, 0, 0.84, 0.21));
-  chair.add(box(0.2, 0.22, 0.075, 0xffffff, 0, 0.98, 0.215));
-  chair.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.34, 8), toon(dark), 0, 0.26, 0));
-  for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; const leg = box(0.26, 0.03, 0.04, dark, Math.cos(a) * 0.12, 0.06, Math.sin(a) * 0.12); leg.rotation.y = -a; chair.add(leg); }
+  const chair = makeGamingChair();
   chair.position.z = chairZ; g.add(chair); g.userData.chairZ = chairZ;
-  // 卷纸堆
   for (let i = 0; i < 3; i++) g.add(mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.1, 16), toon(0xffffff), 0.42, 0.05 + i * 0.1, -0.2));
-  // 环形补光灯（放在马桶后侧，照着椅子）
   g.add(mesh(new THREE.CylinderGeometry(0.01, 0.01, 1.4, 8), toon(0x30303a), -0.5, 0.7, -0.1));
   const ringL = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.022, 10, 40), new THREE.MeshBasicMaterial({ color: 0xfff6e8, toneMapped: false }));
   ringL.position.set(-0.5, 1.4, -0.05); ringL.rotation.y = -0.35; g.add(ringL);
@@ -412,7 +439,7 @@ export function makeHeadphones() {
   for (const s of [-1, 1]) {
     const cup = mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.035, 20), toon(0xffffff), s * 0.1, -0.01, 0); cup.rotation.z = Math.PI / 2; g.add(cup);
     const pad = mesh(new THREE.TorusGeometry(0.034, 0.012, 6, 18), toon(0xff8fb0), s * 0.083, -0.01, 0); pad.rotation.y = Math.PI / 2; g.add(pad);
-    const ear = mesh(new THREE.SphereGeometry(0.022, 10, 8), toon(0x1b1b22), s * 0.12, 0.03, 0); g.add(ear); // 熊猫耳朵小装饰
+    const ear = mesh(new THREE.SphereGeometry(0.022, 10, 8), toon(0x1b1b22), s * 0.12, 0.03, 0); g.add(ear);
   }
   return g;
 }

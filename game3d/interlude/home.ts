@@ -34,6 +34,7 @@ import { loadMeta, Meta } from './streamMeta';
 import { makeSunShafts, makeContactShadow } from './atmos';
 import { INTERLUDE_SHITSU_BARKS as SB, INTERLUDE_EXAMINE as EX } from '../../story/interlude_barks';
 import { loadHome, loadArea, HomeScene, AreaId, UP_ORIGIN, FLOOR as F } from './homeScene';
+import { STREET_INTERACT_SPOTS } from './streetProps';
 import { synthTone, synthNoise, sfx } from '../../core/audio';
 import { score } from '../../core/score';
 
@@ -53,9 +54,8 @@ interface Inc {
 type Carry = 'roll' | 'panda' | 'orange' | 'parcel';
 
 // 关键位置（世界坐标，一楼地板 y = F）
-/** 二楼房间里的入口（楼梯口），相对 UP_ORIGIN */
-/** 二楼公寓的入户门在尽头墙 z≈-8.2、x -0.1~0.7（模型里的门板）；上楼后站在门里、面朝屋内 */
-const UP_SPAWN = new THREE.Vector3(0.3, 0, -6.9);
+/** 二楼卧室入口（北墙门内侧，面朝南窗与房间主体） */
+const UP_SPAWN = new THREE.Vector3(0.3, 0, -7.35);
 const P = {
   spawn: V3(10.4, F, -2.9),
   // 前门在西墙 x≈6.06、z -7.66~-6.73（模型里的门板）；门里是低一级的玄关（y 0.97），门外是同高的门廊
@@ -158,12 +158,31 @@ export class Villa {
 
   // ======================================================== 世界：天、光
   private hemi!: THREE.HemisphereLight;
-  /** 每个区域的环境光：卧室是封闭的小房间，主要靠房间自己的灯，跟镜头的补光和天光压低，不然墙和角色会发白 */
+  /** 每个区域的环境光与雾效：
+   *  - 卧室（up）：封闭小房间主要靠室内暖灯，压低室外天光/太阳防发白；
+   *  - 街道（street）：适度收敛室外太阳/补光避免豆沙过曝惨白，并启用傍晚暖紫霞雾柔和融掉街区远边界；
+   *  - 一楼（house）：保持原 Cycles 烘焙人景分离光照。 */
   private applyAreaLights(id: AreaId) {
-    const up = id === 'up';
-    this.hemi.intensity = up ? 0.28 : 0.6;
-    this.fill.intensity = up ? 0.4 : 1.15;
-    this.sun.intensity = up ? 0 : 2.2;
+    if (id === 'up') {
+      this.hemi.intensity = 0.28;
+      this.fill.intensity = 0.38;
+      this.sun.intensity = 0;
+      this.scene.fog = new THREE.Fog(0xc8b8c8, 60, 180);
+    } else if (id === 'street') {
+      this.hemi.intensity = 0.50;
+      this.fill.intensity = 0.52;
+      this.sun.intensity = 1.35;
+      this.scene.fog = new THREE.Fog(0xd6a6aa, 18, 56);
+    } else {
+      this.hemi.intensity = 0.60;
+      this.fill.intensity = 1.15;
+      this.sun.intensity = 2.20;
+      this.scene.fog = new THREE.Fog(0xc8b8c8, 60, 180);
+    }
+    const inHouse = id === 'house';
+    if (this.thronHint) this.thronHint.visible = inHouse && !this.seated && !this.run && (this.phase === 'play' || this.phase === 'after');
+    if (this.sofaHint) this.sofaHint.visible = inHouse && this.phase === 'after';
+    for (const dot of this.glowDots) dot.visible = inHouse;
   }
   private buildWorld() {
     this.scene.background = new THREE.Color(0x8fa6d8);
@@ -203,7 +222,7 @@ export class Villa {
   private holderRoll!: THREE.Mesh; private panda!: THREE.Group; private pandaHome = V3(0, 0, 0);
   private winOpen = 0; private curtains: THREE.Mesh[] = [];
   private shafts!: ReturnType<typeof makeSunShafts>;
-  private bowl!: THREE.Object3D; private parcel!: THREE.Object3D; private parcelSpot = V3(3.4, 0, -6.2);
+  private bowl!: THREE.Object3D; private parcel!: THREE.Object3D; private parcelSpot = V3(4.55, 0.82, -6.25);
 
   // ======================================================== 家里的小东西（MV 物件 + 直播间）
   private furnish() {
@@ -603,31 +622,63 @@ export class Villa {
     this.examine('clock', V3(10.6, F, -6.9), 0.7, EX.clock);
     this.examine('boxes', V3(7.9, F, -3.0), 0.7, EX.boxes);
     this.examine('tv', V3(8.3, F, -4.1), 0.6, EX.tv);
-    // 上二楼：二楼是单独的场景，走到楼梯口才加载
+    // 上二楼：二楼是精装卧室，走到楼梯口按 E 切换
     this.inter(P.stairs, 0.85, 'hand', () => this.area === 'house' && !this.carry, () => this.goArea('up', UP_ORIGIN.clone().add(UP_SPAWN), 0));
-    this.inter(UP_ORIGIN.clone().add(V3(0.3, 0, -7.95)), 0.9, 'hand', () => this.area === 'up', () => this.goArea('house', P.stairs.clone().add(V3(0, 0, 0.4)), 0));
+    this.inter(UP_ORIGIN.clone().add(V3(0.3, 0, -8.35)), 0.85, 'hand', () => this.area === 'up', () => this.goArea('house', P.stairs.clone().add(V3(0, 0, 0.4)), 0));
     this.examine('bath', V3(14.4, F, -6.6), 0.7, EX.bath);
-    // 床——没有床，沙发上蹦一下
-    this.inter(V3(9.9, F, -4.2), 0.5, 'bed', () => !this.carry && this.phase === 'play' && this.shitsuSpot !== 0, () => this.bounce());
+    // 床——一楼沙发上蹦一下
+    this.inter(V3(9.9, F, -4.2), 0.5, 'bed', () => this.area === 'house' && !this.carry && this.phase === 'play' && this.shitsuSpot !== 0, () => this.bounce());
     // 冰箱（厨房最里面）：拿橘子
-    this.inter(V3(10.1, F, -6.7), 0.6, 'fridge', () => !this.carry, () => {
+    this.inter(V3(10.1, F, -6.7), 0.6, 'fridge', () => this.area === 'house' && !this.carry, () => {
       this.face(V3(10.1, F, -7.4)); this.oneShot('Chest_Open', 0.9, () => this.pickUp('orange', this.makeOrange()));
     });
     // 王座（厕所门口的椅子）
-    this.inter(V3(P.chair.x, F, P.chair.z + 0.55), 0.7, 'crown', () => !this.carry && !this.seated && !this.run && (this.phase === 'play' || this.phase === 'after'), () => this.sitThrone());
+    this.inter(V3(P.chair.x, F, P.chair.z + 0.55), 0.7, 'crown', () => this.area === 'house' && !this.carry && !this.seated && !this.run && (this.phase === 'play' || this.phase === 'after'), () => this.sitThrone());
     this.thronHint = iconSprite('crown', '#fffaf0', 0.36); this.thronHint.position.set(P.chair.x, F + 1.75, P.chair.z); this.scene.add(this.thronHint);
-    // 前门：进出（门口传送）
-    // 二楼的房间：能看的几样东西
+
+    // 二楼精装卧室 5 处真实坐标互动（x ∈ [-2.4, 2.4], z ∈ [-8.6, -3.8]）
     const up = (x: number, z: number) => UP_ORIGIN.clone().add(V3(x, 0, z));
-    this.examine('upTv', up(0.9, -2.6), 0.7, '二楼的电视。两个人打游戏的时候抢遥控器。');
-    this.examine('upSofa', up(-0.6, -2.9), 0.7, '小沙发上堆着小室的抱枕。');
-    this.examine('upWindow', up(0, -0.6), 0.8, '从二楼的窗户能看到对面楼的灯。');
-    this.examine('upKitchen', up(-0.9, -6.6), 0.7, '二楼的小厨房。泡面放在最上面那层。');
+    const exAny = EX as Record<string, string>;
+    this.inter(up(0.45, -5.2), 0.95, 'bed', () => this.area === 'up' && !this.carry, () => {
+      this.examined.add('upBed');
+      this.showCard(exAny.upBed ?? '软乎乎的双人床。床头靠着一只毛绒熊猫，怎么蹭都不塌。');
+      this.face(up(1.4, -5.2));
+      this.bounce();
+    });
+    this.examine('upDesk', up(-1.55, -6.1), 0.9, exAny.upDesk ?? '二楼的电脑桌。直播预览画面还开着，便签上歪歪扭扭画了颗蓝星星。');
+    this.examine('upWindow', up(-0.4, -4.15), 0.9, exAny.upWindow ?? '窗台上蹲着小企鹅和小黄鸭。这个点往外看，整条街都被夕阳染暖了。');
+    this.examine('upBooks', up(1.65, -8.05), 0.85, exAny.upBooks ?? '一排漫画和设定集。最上面那格留着给两人的合影。');
+    this.examine('upWardrobe', up(-1.6, -7.95), 0.85, exAny.upWardrobe ?? '挂满宝蓝色外套和奶油色毛衣，衣架都快挤不下了。');
+
+    // 门外街道 3 处轻互动（红邮筒 / 傍晚发光自动贩卖机 / 街角公交站牌）
+    this.inter(STREET_INTERACT_SPOTS.postbox, 1.0, 'eye', () => this.area === 'street' && !this.carry, () => {
+      this.examined.add('streetPostbox');
+      this.showCard(exAny.streetPostbox ?? '路口的老式圆筒红邮筒。上次寄给粉丝的明信片就是在这儿投的。');
+      this.face(STREET_INTERACT_SPOTS.postbox);
+      this.oneShot('Interact', 0.7);
+    });
+    this.inter(STREET_INTERACT_SPOTS.vending, 1.15, 'hand', () => this.area === 'street' && !this.carry, () => {
+      this.examined.add('streetVending');
+      this.showCard(exAny.streetVending ?? '傍晚亮着暖灯的自动贩卖机。最上排那罐蓝白包装的汽水，越看越眼熟。');
+      this.face(STREET_INTERACT_SPOTS.vending.clone().add(V3(0.6, 0, 0)));
+      this.oneShot('Interact', 0.7);
+      // 模拟投币 + 易拉罐咚铛落下的清脆反馈音效
+      synthTone(1320, 0.07, 'sine', 0.06);
+      synthTone(1760, 0.09, 'sine', 0.05, undefined, 0.08);
+      synthTone(240, 0.14, 'triangle', 0.08, 120, 0.34);
+    });
+    this.inter(STREET_INTERACT_SPOTS.busStop, 1.1, 'eye', () => this.area === 'street' && !this.carry, () => {
+      this.examined.add('streetBusStop');
+      this.showCard(exAny.streetBusStop ?? '街角公交站牌。末班车还早，吹会儿傍晚的风也不错。');
+      this.face(STREET_INTERACT_SPOTS.busStop);
+      this.oneShot('Interact', 0.7);
+    });
+
     // 出门：外面的街道是单独的场景，第一次出门时才加载
     this.inter(P.doorIn, 0.85, 'hand', () => this.area === 'house' && this.carry?.kind !== 'parcel', () => this.goArea('street', P.doorOut.clone().add(V3(-0.35, 0, 0)), -Math.PI / 2));
     this.inter(P.doorOut, 0.9, 'hand', () => this.area === 'street', () => this.goArea('house', P.doorIn.clone().add(V3(0.35, 0, 0)), Math.PI / 2).then(() => this.say(SB.returnHome)));
     // 餐桌：和小室打牌
-    this.inter(V3(11.6, F, -3.35), 0.7, 'cards', () => !this.carry && !this.seated && !this.cards && !this.cardTable && (this.phase === 'play' || this.phase === 'after'), () => {
+    this.inter(V3(11.6, F, -3.35), 0.7, 'cards', () => this.area === 'house' && !this.carry && !this.seated && !this.cards && !this.cardTable && (this.phase === 'play' || this.phase === 'after'), () => {
       if (this.shitsuSpot !== 1) { this.puff(this.shitsu.object.position.clone().add(V3(0, 0.8, 0))); this.placeShitsu(1); }
       this.face(P.table); this.goal = null; this.keys.clear();
       this.startCards();
@@ -741,8 +792,9 @@ export class Villa {
     const p = spawn.clone(); if (hit) p.y = spawn.y + 1.5 - hit.distance;
     this.dousha.object.position.copy(p); this.dousha.object.rotation.y = yaw;
     this.vel.set(0, 0, 0); this.dousha.settle();
-    this.camYaw = yaw + Math.PI;
-    this.camera.position.copy(p).add(V3(Math.sin(this.camYaw) * 3, 2, Math.cos(this.camYaw) * 3)); this.camLook.copy(p).add(V3(0, 1.2, 0));
+    // 避免出门/上楼瞬间相机卡进身后墙面：街道斜向面向前院与新台阶，二楼斜向俯瞰卧室全景
+    this.camYaw = id === 'street' ? -Math.PI * 0.35 : id === 'up' ? Math.PI * 0.88 : yaw + Math.PI;
+    this.camera.position.copy(p).add(V3(Math.sin(this.camYaw) * 2.8, 1.85, Math.cos(this.camYaw) * 2.8)); this.camLook.copy(p).add(V3(0, 1.2, 0));
     this.busy = 0;
     fade.style.opacity = '0';
     setTimeout(() => { fade.style.background = '#fff'; fade.style.display = 'none'; }, 500);
@@ -1051,8 +1103,12 @@ export class Villa {
       const top = this.surfaceY(ahead.x, ahead.z, got.y + 0.32);
       if (top > got.y + 0.03 && top < got.y + 0.31) got.y = top + 0.01;
     }
-    // 掉出世界就送回家里
-    if (got.y < -5) got.copy(P.spawn);
+    // 掉出世界就按当前区域安全送回对应出生点（不再一律传回一楼导致无限坠落）
+    if (got.y < -5) {
+      if (this.area === 'up') got.copy(UP_ORIGIN).add(UP_SPAWN);
+      else if (this.area === 'street') got.copy(P.doorOut).add(V3(-0.35, 0, 0));
+      else got.copy(P.spawn);
+    }
     cur.copy(got);
     if (dir.lengthSq() > 0) {
       const target = Math.atan2(dir.x, dir.z);

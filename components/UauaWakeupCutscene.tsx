@@ -273,10 +273,10 @@ const UauaWakeupCutscene: React.FC<Props> = ({ onEnd, allowSkip }) => {
       <div className="absolute inset-0 pointer-events-none" style={{ background: 'repeating-linear-gradient(0deg, rgba(36,107,201,.045) 0 1px, transparent 1px 3px)', animation: reduce ? undefined : 'wk-scan 1.2s linear infinite' }} />
       {!reduce && <div className="absolute inset-x-0 h-1/4 pointer-events-none" style={{ background: 'linear-gradient(transparent, rgba(110,160,240,.07), transparent)', animation: 'wk-roll 7s linear infinite' }} />}
 
-      {/* 喊声的波纹 */}
+      {/* 喊声的波纹（起始直径大于 LED 屏对角线，避免圆环切到方框四角） */}
       {ripples.map((k, i) => (
         <div key={i} className="absolute left-1/2 pointer-events-none rounded-full" style={{
-          top: `${pTop}%`, width: `${(14 + k * (26 + clarity * 30))}vmin`, aspectRatio: '1', transform: 'translate(-50%, -50%)',
+          top: `${pTop}%`, width: `${(26 + k * (24 + clarity * 28))}vmin`, aspectRatio: '1', transform: 'translate(-50%, -50%)',
           border: `${3 - i}px solid rgba(52,124,222,${(1 - k) * (0.28 + clarity * 0.4)})`,
           boxShadow: `0 0 18px rgba(120,180,255,${(1 - k) * 0.35})`,
         }} />

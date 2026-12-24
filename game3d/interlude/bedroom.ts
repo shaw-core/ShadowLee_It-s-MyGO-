@@ -1,14 +1,17 @@
 // ============================================================
-// 二楼：豆沙的卧室（程序化搭的小房间，替换原来空荡荡的公寓走廊模型 upstairs.glb）
+// 二楼：豆沙的卧室（精装升级版）
 //
-// 楼梯口按 E 直接切过来；门在北墙（z = -8.6，x ≈ 0.3），进门朝 +z 看：
-//   右手边靠东墙一张双人床 + 床头柜台灯，正前方南墙是落地窗（傍晚的天空 + 纱帘），
-//   左手边靠西墙书桌（显示器、台灯、手柄）+ 椅子，西北角衣柜，门右边书架，中间圆地毯，墙上挂画和串灯。
-// 坐标是房间自己的局部坐标（root 放在 UP_ORIGIN），地面 y = 0，层高 2.5。
-// 材质自带（userData.keepMat），不走 homeScene 的调色板替换；所有网格照样进碰撞。
+// 修复 v0.33.1 遗留缺陷并接入定制高清贴图与立体道具：
+//  1. 北墙门洞补齐三边木门框 + 门后暗色走廊背板 + 雕花门板与执手（彻底消灭门缝漏蓝色天空）；
+//  2. 书桌椅改复用 props.ts 的精致粉色熊猫电竞椅（makeGamingChair），告别简陋方块椅；
+//  3. 接入定制高清贴图：OBS 直播桌面显示器、3 幅二次元挂画（Kimo熊/晚霞街景/星空天台）、
+//     樱粉针织波浪边圆地毯、蓝白格棉被（缺失时自动回退程序化绘制）；
+//  4. 立体凹槽书架（真正 4 层书格 + 30 册高低错落的立体圆角书脊，告别 2D 平面贴纸）；
+//  5. 修正床头毛绒熊猫按 Box3 min.y 稳坐床面不穿模，并在窗台摆上工作区现成的企鹅玩偶（plush-penguin-toy）。
+// 坐标：房间局部坐标（root 挂在 UP_ORIGIN），地面 y = 0，层高 2.5，x ∈ [-2.4, 2.4]，z ∈ [-8.6, -3.8]。
 // ============================================================
 import * as THREE from 'three';
-import { toon, rgeo, canvasTex, woodFloor, loadProp, loadSkyTex, rnd } from './props';
+import { toon, gradient, rgeo, canvasTex, woodFloor, loadProp, loadSkyTex, loadInterludeTex, makeGamingChair, rnd } from './props';
 
 const W = { x0: -2.4, x1: 2.4, z0: -8.6, z1: -3.8, h: 2.5 };
 const T = 0.12;   // 墙厚
@@ -19,9 +22,8 @@ const mesh = (g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, c
 const rbox = (w: number, h: number, d: number, m: THREE.Material, x = 0, y = 0, z = 0, r?: number) => mesh(rgeo(w, h, d, r), m, x, y, z);
 const fbox = (w: number, h: number, d: number, m: THREE.Material, x = 0, y = 0, z = 0) => mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z);
 
-// ---------------- 贴图 ----------------
+// ---------------- 兜底贴图（高精贴图加载前瞬时显示，零黑帧） ----------------
 const wallTex = () => canvasTex(512, 512, c => {
-  // 奶油色墙纸：很淡的竖条 + 小熊猫爪印点
   c.fillStyle = '#f4e8dc'; c.fillRect(0, 0, 512, 512);
   for (let x = 0; x < 512; x += 64) { c.fillStyle = 'rgba(232,196,190,0.28)'; c.fillRect(x, 0, 22, 512); }
   c.fillStyle = 'rgba(190,150,140,0.22)';
@@ -31,48 +33,26 @@ const wallTex = () => canvasTex(512, 512, c => {
     for (const [dx, dy] of [[-8, -9], [0, -12], [8, -9]]) { c.beginPath(); c.arc(x + ox + dx, y + dy, 3, 0, 7); c.fill(); }
   }
 }, [4, 2]);
-const rugTex = () => canvasTex(512, 512, c => {
+const rugFallback = () => canvasTex(512, 512, c => {
   const g = c.createRadialGradient(256, 256, 20, 256, 256, 256);
   g.addColorStop(0, '#f7d9e3'); g.addColorStop(0.55, '#efc0d0'); g.addColorStop(0.56, '#fff6f0'); g.addColorStop(0.62, '#fff6f0'); g.addColorStop(0.63, '#e9b2c6'); g.addColorStop(1, '#e3a6bd');
   c.fillStyle = g; c.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 2600; i++) { c.fillStyle = `rgba(255,255,255,${rnd() * 0.08})`; c.fillRect(rnd() * 512, rnd() * 512, 2, 2); }
 });
-const duvetTex = () => canvasTex(512, 512, c => {
-  // 浅蓝格子被套（豆沙的宝蓝 + 白）
+const duvetFallback = () => canvasTex(512, 512, c => {
   c.fillStyle = '#dbe7f7'; c.fillRect(0, 0, 512, 512);
   for (let i = 0; i < 512; i += 64) { c.fillStyle = 'rgba(70,110,190,0.16)'; c.fillRect(i, 0, 18, 512); c.fillRect(0, i, 512, 18); }
   c.fillStyle = 'rgba(255,255,255,0.35)'; for (let i = 0; i < 512; i += 64) c.fillRect(i + 30, 0, 3, 512);
 }, [2, 2]);
-const bookTex = () => canvasTex(256, 256, c => {
-  c.fillStyle = '#6b4a33'; c.fillRect(0, 0, 256, 256);
-  const cols = ['#e46d6d', '#f2c14e', '#6fa6ee', '#7fc8a9', '#b48ce0', '#f19bb8', '#f4efe6', '#4a5a8a'];
-  for (let row = 0; row < 4; row++) {
-    let x = 6; const y = row * 64;
-    while (x < 248) { const w = 8 + rnd() * 12, h = 40 + rnd() * 18; c.fillStyle = cols[Math.floor(rnd() * cols.length)]; c.fillRect(x, y + 60 - h, w, h); c.fillStyle = 'rgba(0,0,0,0.15)'; c.fillRect(x + w - 2, y + 60 - h, 2, h); x += w + 1; if (rnd() < 0.08) x += 14; }
-    c.fillStyle = '#4e3423'; c.fillRect(0, y + 60, 256, 4);
-  }
+const monitorFallback = () => canvasTex(256, 144, c => {
+  const g = c.createLinearGradient(0, 0, 256, 144); g.addColorStop(0, '#7eb4f6'); g.addColorStop(1, '#f4b8d6');
+  c.fillStyle = g; c.fillRect(0, 0, 256, 144);
+  c.fillStyle = '#1c2238'; c.fillRect(36, 14, 184, 112);
+  c.fillStyle = '#dcebff'; c.fillRect(44, 24, 120, 74);
 });
-/** 墙上的小画：几笔简单的图（熊猫脸 / 星星 / 晚霞），不用字 */
-const artTex = (kind: 'panda' | 'star' | 'dusk') => canvasTex(256, 320, c => {
+const artFallback = (kind: 'panda' | 'star' | 'dusk') => canvasTex(256, 320, c => {
   c.fillStyle = '#fffaf2'; c.fillRect(0, 0, 256, 320);
-  if (kind === 'dusk') {
-    const g = c.createLinearGradient(0, 0, 0, 320); g.addColorStop(0, '#6a6fb8'); g.addColorStop(0.55, '#f2a7a0'); g.addColorStop(1, '#ffd59a');
-    c.fillStyle = g; c.fillRect(16, 16, 224, 288); c.fillStyle = '#fff3d6'; c.beginPath(); c.arc(128, 210, 34, 0, 7); c.fill();
-    c.fillStyle = '#4a4a78'; c.fillRect(16, 250, 224, 54);
-  } else if (kind === 'panda') {
-    c.fillStyle = '#e9f0ff'; c.fillRect(16, 16, 224, 288);
-    c.fillStyle = '#ffffff'; c.beginPath(); c.arc(128, 170, 78, 0, 7); c.fill();
-    c.fillStyle = '#2b2b33'; for (const x of [70, 186]) { c.beginPath(); c.arc(x, 108, 30, 0, 7); c.fill(); }
-    for (const x of [100, 156]) { c.beginPath(); c.ellipse(x, 166, 18, 24, x < 128 ? 0.4 : -0.4, 0, 7); c.fill(); }
-    c.fillStyle = '#fff'; for (const x of [102, 154]) { c.beginPath(); c.arc(x, 162, 6, 0, 7); c.fill(); }
-    c.fillStyle = '#2b2b33'; c.beginPath(); c.ellipse(128, 196, 10, 7, 0, 0, 7); c.fill();
-  } else {
-    c.fillStyle = '#2d3a6e'; c.fillRect(16, 16, 224, 288);
-    for (let i = 0; i < 40; i++) { c.fillStyle = `rgba(255,255,255,${0.3 + rnd() * 0.7})`; c.fillRect(16 + rnd() * 224, 16 + rnd() * 288, 2, 2); }
-    c.fillStyle = '#ffd25a'; c.beginPath();
-    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 26 : 62; c.lineTo(128 + Math.cos(a) * r, 160 + Math.sin(a) * r); }
-    c.fill();
-  }
+  const bg = kind === 'dusk' ? '#f2a7a0' : kind === 'panda' ? '#dceaff' : '#2d3a6e';
+  c.fillStyle = bg; c.fillRect(16, 16, 224, 288);
 });
 
 export interface Bedroom { root: THREE.Group; lights: THREE.Light[] }
@@ -89,15 +69,32 @@ export async function buildBedroom(): Promise<Bedroom> {
   add(fbox(sx, 0.06, sz, toon(0xfbf6ef), cx, W.h + 0.03, cz)).castShadow = false;
   const wallM = toon(0xffffff, wallTex());
   const skirting = toon(0xcfb89c);
+  const woodL = toon(0xd9b48a), woodD = toon(0x9e714c), woodFrame = toon(0xb0825a);
+
   // 北墙（门洞 x 0.3 ± 0.45，高 2.1）
   const doorX = 0.3, doorW = 0.9, doorH = 2.1;
   add(fbox(doorX - doorW / 2 - W.x0, W.h, T, wallM, (W.x0 + doorX - doorW / 2) / 2, W.h / 2, W.z0 - T / 2));
   add(fbox(W.x1 - (doorX + doorW / 2), W.h, T, wallM, (W.x1 + doorX + doorW / 2) / 2, W.h / 2, W.z0 - T / 2));
   add(fbox(doorW, W.h - doorH, T, wallM, doorX, (W.h + doorH) / 2, W.z0 - T / 2));
-  // 门：关着的木门（门后就是楼梯口，按 E 下楼）
-  const door = add(rbox(doorW - 0.06, doorH - 0.03, 0.05, toon(0xb98b62), doorX, (doorH - 0.03) / 2, W.z0 + 0.0, 0.01));
-  add(mesh(new THREE.SphereGeometry(0.035, 12, 8), toon(0xe8d6a8), doorX - doorW / 2 + 0.14, 1.0, W.z0 + 0.06));
+
+  // 完整三边木门框 + 门后暗色遮光背板（彻底堵死门缝透蓝天穿帮）
+  const trimT = 0.06, trimD = T + 0.04;
+  add(fbox(trimT, doorH + 0.04, trimD, woodFrame, doorX - doorW / 2 + 0.01, (doorH + 0.04) / 2, W.z0 - T / 2 + 0.01));
+  add(fbox(trimT, doorH + 0.04, trimD, woodFrame, doorX + doorW / 2 - 0.01, (doorH + 0.04) / 2, W.z0 - T / 2 + 0.01));
+  add(fbox(doorW + 0.1, trimT, trimD, woodFrame, doorX, doorH + 0.01, W.z0 - T / 2 + 0.01));
+  // 门外暗走廊背板：从门缝任何角度都绝对透不出天空底色
+  const backBlock = add(fbox(doorW + 0.36, doorH + 0.3, 0.04, toon(0x4a3d38), doorX, (doorH + 0.2) / 2, W.z0 - T - 0.03));
+  backBlock.castShadow = false;
+  // 实木门板 + 凹凸双饰框 + 金属执手
+  const door = add(rbox(doorW - 0.02, doorH - 0.01, 0.055, toon(0xc4976d), doorX, (doorH - 0.01) / 2, W.z0 - 0.015, 0.008));
   door.userData.door = true;
+  add(rbox(doorW - 0.24, 0.86, 0.018, toon(0xb5865d), doorX, 1.48, W.z0 + 0.016, 0.006)).castShadow = false;
+  add(rbox(doorW - 0.24, 0.64, 0.018, toon(0xb5865d), doorX, 0.56, W.z0 + 0.016, 0.006)).castShadow = false;
+  // 门把手底座 + 水平执手
+  const brass = toon(0xe6cf98);
+  add(mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.02, 16), brass, doorX - doorW / 2 + 0.13, 1.0, W.z0 + 0.025)).rotation.x = Math.PI / 2;
+  add(rbox(0.11, 0.022, 0.022, brass, doorX - doorW / 2 + 0.17, 1.0, W.z0 + 0.055, 0.006));
+
   // 东 / 西墙
   add(fbox(T, W.h, sz, wallM, W.x1 + T / 2, W.h / 2, cz));
   add(fbox(T, W.h, sz, wallM, W.x0 - T / 2, W.h / 2, cz));
@@ -107,100 +104,145 @@ export async function buildBedroom(): Promise<Bedroom> {
   add(fbox(W.x1 - wx1, W.h, T, wallM, (W.x1 + wx1) / 2, W.h / 2, W.z1 + T / 2));
   add(fbox(wx1 - wx0, wy0, T, wallM, (wx0 + wx1) / 2, wy0 / 2, W.z1 + T / 2));
   add(fbox(wx1 - wx0, W.h - wy1, T, wallM, (wx0 + wx1) / 2, (W.h + wy1) / 2, W.z1 + T / 2));
-  // 踢脚线
-  for (const [w, x, z, rotY] of [[sx, cx, W.z0 + 0.01, 0], [sx, cx, W.z1 - 0.01, 0], [sz, W.x0 + 0.01, cz, Math.PI / 2], [sz, W.x1 - 0.01, cz, Math.PI / 2]] as const) {
+  // 踢脚线（避开门洞）
+  for (const [w, x, z, rotY] of [
+    [doorX - doorW / 2 - W.x0, (W.x0 + doorX - doorW / 2) / 2, W.z0 + 0.01, 0],
+    [W.x1 - (doorX + doorW / 2), (W.x1 + doorX + doorW / 2) / 2, W.z0 + 0.01, 0],
+    [sx, cx, W.z1 - 0.01, 0],
+    [sz, W.x0 + 0.01, cz, Math.PI / 2],
+    [sz, W.x1 - 0.01, cz, Math.PI / 2],
+  ] as const) {
     const s = add(fbox(w, 0.08, 0.02, skirting, x, 0.04, z)); s.rotation.y = rotY; s.castShadow = false;
   }
+
   // 窗：窗外是傍晚的天空（不吃灯，自己发亮），木窗框 + 纱帘
   const skyMat = new THREE.MeshBasicMaterial({ toneMapped: false, fog: false });
   skyMat.map = loadSkyTex(t => { t.repeat.set(0.35, 0.7); t.offset.set(0.32, 0.12); skyMat.map = t; skyMat.needsUpdate = true; });
-  const skyQ = add(mesh(new THREE.PlaneGeometry(wx1 - wx0 + 0.6, wy1 - wy0 + 0.6), skyMat, (wx0 + wx1) / 2, (wy0 + wy1) / 2, W.z1 + 0.6, false));
+  const skyQ = add(mesh(new THREE.PlaneGeometry(wx1 - wx0 + 0.8, wy1 - wy0 + 0.8), skyMat, (wx0 + wx1) / 2, (wy0 + wy1) / 2, W.z1 + 0.6, false));
   skyQ.rotation.y = Math.PI; skyQ.receiveShadow = false; skyQ.userData.noCollide = true;
   const frameM = toon(0xf6efe4);
   add(fbox(wx1 - wx0 + 0.1, 0.07, 0.16, frameM, (wx0 + wx1) / 2, wy0, W.z1));
   add(fbox(wx1 - wx0 + 0.1, 0.07, 0.16, frameM, (wx0 + wx1) / 2, wy1, W.z1));
   for (const x of [wx0, (wx0 + wx1) / 2, wx1]) add(fbox(0.06, wy1 - wy0, 0.12, frameM, x, (wy0 + wy1) / 2, W.z1));
-  add(fbox(wx1 - wx0 + 0.3, 0.04, 0.24, frameM, (wx0 + wx1) / 2, wy0 - 0.02, W.z1 - 0.1));   // 窗台
+  add(fbox(wx1 - wx0 + 0.3, 0.04, 0.26, frameM, (wx0 + wx1) / 2, wy0 - 0.02, W.z1 - 0.11));   // 窗台
   const glass = new THREE.MeshBasicMaterial({ color: 0xfff0e0, transparent: true, opacity: 0.12, depthWrite: false });
   add(mesh(new THREE.PlaneGeometry(wx1 - wx0, wy1 - wy0), glass, (wx0 + wx1) / 2, (wy0 + wy1) / 2, W.z1 + 0.02, false)).rotation.y = Math.PI;
   // 纱帘（两片，带褶）+ 窗帘杆
-  const sheer = new THREE.MeshToonMaterial({ color: 0xfff6ee, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
-  for (const [x0, x1] of [[wx0 - 0.32, wx0 + 0.18], [wx1 - 0.18, wx1 + 0.32]]) {
+  const sheer = new THREE.MeshToonMaterial({ color: 0xfff6ee, transparent: true, opacity: 0.52, side: THREE.DoubleSide, depthWrite: false });
+  for (const [x0, x1] of [[wx0 - 0.32, wx0 + 0.16], [wx1 - 0.16, wx1 + 0.32]]) {
     const g = new THREE.PlaneGeometry(x1 - x0, wy1 - wy0 + 0.45, 24, 1); const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 40) * 0.03);
     g.computeVertexNormals();
-    const c = add(mesh(g, sheer, (x0 + x1) / 2, (wy0 + wy1) / 2 + 0.05, W.z1 - 0.16, false)); c.rotation.y = Math.PI;
+    const c = add(mesh(g, sheer, (x0 + x1) / 2, (wy0 + wy1) / 2 + 0.05, W.z1 - 0.16, false)); c.rotation.y = Math.PI; c.userData.noCollide = true;
   }
   add(mesh(new THREE.CylinderGeometry(0.015, 0.015, wx1 - wx0 + 0.9, 8), toon(0xc9a77a), (wx0 + wx1) / 2, wy1 + 0.25, W.z1 - 0.16)).rotation.z = Math.PI / 2;
 
-  // ---- 床（靠东墙，床头朝东）----
+  // ---- 双人床（靠东墙，床头朝东）----
   const bx0 = 0.55, bx1 = W.x1 - 0.02, bz0 = -5.95, bz1 = -4.45, bcx = (bx0 + bx1) / 2, bcz = (bz0 + bz1) / 2, bw = bx1 - bx0, bd = bz1 - bz0;
-  const woodL = toon(0xd9b48a), woodD = toon(0xa87a55);
-  add(rbox(bw, 0.26, bd, woodL, bcx, 0.17, bcz, 0.03));                                    // 床架
+  add(rbox(bw, 0.26, bd, woodL, bcx, 0.17, bcz, 0.03));
   for (const [x, z] of [[bx0 + 0.06, bz0 + 0.06], [bx0 + 0.06, bz1 - 0.06], [bx1 - 0.06, bz0 + 0.06], [bx1 - 0.06, bz1 - 0.06]]) add(rbox(0.07, 0.06, 0.07, woodD, x, 0.03, z));
   add(rbox(0.08, 1.0, bd + 0.04, woodL, bx1 - 0.04, 0.5, bcz, 0.03));                       // 床头板
-  add(rbox(0.06, 0.18, bd - 0.1, toon(0xf3d6c4), bx1 - 0.08, 0.86, bcz, 0.03));             // 床头软包
-  add(rbox(bw - 0.12, 0.2, bd - 0.06, toon(0xfbf8f3), bcx - 0.02, 0.4, bcz, 0.06));         // 床垫
-  // 被子：盖到床的 2/3，边缘往下垂
-  const duvet = add(rbox(bw * 0.68, 0.12, bd + 0.06, toon(0xffffff, duvetTex()), bx0 + bw * 0.34 - 0.03, 0.5, bcz, 0.06));
+  add(rbox(0.06, 0.22, bd - 0.12, toon(0xf5dcd0), bx1 - 0.08, 0.82, bcz, 0.04));            // 床头软包
+  add(rbox(bw - 0.12, 0.2, bd - 0.06, toon(0xfbf8f3), bcx - 0.02, 0.4, bcz, 0.06));         // 床垫（顶面 y = 0.50）
+  // 被子：接入高精蓝白格棉被贴图
+  const duvetMat = toon(0xffffff, duvetFallback());
+  duvetMat.map = loadInterludeTex('bedroom_duvet', duvetMat.map!, { repeat: [1.5, 1.5], onReady: t => { duvetMat.map = t; duvetMat.needsUpdate = true; } });
+  const duvet = add(rbox(bw * 0.68, 0.12, bd + 0.06, duvetMat, bx0 + bw * 0.34 - 0.03, 0.5, bcz, 0.06));
   duvet.rotation.z = 0.02;
-  add(rbox(0.32, 0.1, bd + 0.07, toon(0xfbf8f3), bx0 + bw * 0.68 - 0.04, 0.52, bcz, 0.05)); // 翻折的被头
-  // 枕头 ×2
-  for (const z of [bcz - 0.36, bcz + 0.36]) { const p = add(rbox(0.36, 0.13, 0.6, toon(0xffffff), bx1 - 0.3, 0.57, z, 0.06)); p.rotation.z = 0.25; }
-  // 床头柜 + 台灯（右手边那一侧，靠南）
+  add(rbox(0.32, 0.1, bd + 0.07, toon(0xfbf8f3), bx0 + bw * 0.68 - 0.04, 0.52, bcz, 0.05));
+  // 枕头 ×2 + 淡粉色小抱枕
+  for (const z of [bcz - 0.36, bcz + 0.36]) { const p = add(rbox(0.36, 0.13, 0.58, toon(0xffffff), bx1 - 0.3, 0.57, z, 0.06)); p.rotation.z = 0.24; }
+  const cushion = add(rbox(0.16, 0.26, 0.32, toon(0xf6bfd2), bx1 - 0.50, 0.61, bcz - 0.34, 0.06)); cushion.rotation.z = 0.32;
+  // 床头柜 + 暖光台灯
   add(rbox(0.42, 0.5, 0.4, woodL, bx1 - 0.24, 0.25, bz1 + 0.3, 0.02));
   add(fbox(0.3, 0.01, 0.02, woodD, bx1 - 0.24, 0.32, bz1 + 0.1 - 0.005)).castShadow = false;
   add(mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.22, 16), toon(0xf2e0c8), bx1 - 0.26, 0.61, bz1 + 0.3));
-  const shade = add(mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.16, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xe8c89a, side: THREE.DoubleSide }), bx1 - 0.26, 0.8, bz1 + 0.3, false));
+  const shade = add(mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.16, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xf4d4a2, side: THREE.DoubleSide }), bx1 - 0.26, 0.8, bz1 + 0.3, false));
   shade.userData.noCollide = true;
-  // 床尾长凳上的一摞衣服
-  add(rbox(0.38, 0.4, bd - 0.2, woodD, bx0 - 0.24, 0.2, bcz, 0.03));
-  add(rbox(0.3, 0.06, 0.34, toon(0x3f6fd0), bx0 - 0.24, 0.43, bcz - 0.2, 0.03));              // 宝蓝外套叠好
-  add(rbox(0.26, 0.05, 0.3, toon(0xf4efe6), bx0 - 0.24, 0.48, bcz - 0.2, 0.03));
+  // 床尾软包矮凳 + 叠好的宝蓝外套与白围巾（不再是硬邦邦的棕色大方块）
+  const benchX = bx0 - 0.23;
+  add(rbox(0.34, 0.10, bd - 0.32, toon(0xf6eadc), benchX, 0.33, bcz, 0.04));
+  add(rbox(0.30, 0.06, bd - 0.38, woodL, benchX, 0.25, bcz, 0.02));
+  for (const sx2 of [-0.11, 0.11]) for (const sz2 of [-(bd - 0.46) / 2, (bd - 0.46) / 2]) {
+    add(mesh(new THREE.CylinderGeometry(0.02, 0.016, 0.23, 10), woodD, benchX + sx2, 0.115, bcz + sz2));
+  }
+  add(rbox(0.28, 0.06, 0.32, toon(0x3f6fd0), benchX, 0.41, bcz - 0.18, 0.03));
+  add(rbox(0.24, 0.045, 0.28, toon(0xf8f4ee), benchX, 0.46, bcz - 0.18, 0.025));
 
-  // ---- 书桌（靠西墙）+ 椅子 ----
+  // ---- 书桌（靠西墙）+ 精致粉色熊猫电竞椅 ----
   const dx = W.x0 + 0.33, dz = -6.1;
-  add(rbox(0.62, 0.04, 1.3, woodL, dx, 0.74, dz, 0.015));
-  for (const z of [dz - 0.6, dz + 0.6]) add(rbox(0.56, 0.72, 0.04, woodL, dx, 0.36, z, 0.01));
-  add(rbox(0.5, 0.36, 0.4, woodD, dx, 0.52, dz + 0.38, 0.015));                             // 抽屉
-  // 显示器
-  add(rbox(0.05, 0.36, 0.62, toon(0x2a2a33), W.x0 + 0.12, 1.07, dz - 0.1, 0.015));
-  const scr = add(mesh(new THREE.PlaneGeometry(0.56, 0.31), new THREE.MeshBasicMaterial({ color: 0x9fc4ff, toneMapped: false }), W.x0 + 0.15, 1.07, dz - 0.1, false));
-  scr.rotation.y = Math.PI / 2;
+  add(rbox(0.62, 0.04, 1.34, woodL, dx, 0.74, dz, 0.015));
+  for (const z of [dz - 0.62, dz + 0.62]) add(rbox(0.56, 0.72, 0.04, woodL, dx, 0.36, z, 0.01));
+  add(rbox(0.5, 0.36, 0.4, woodD, dx, 0.52, dz + 0.4, 0.015));
+  // 显示器 + 真实豆沙 OBS 直播桌面高精贴图
+  add(rbox(0.045, 0.37, 0.64, toon(0x2a2a33), W.x0 + 0.12, 1.08, dz - 0.1, 0.015));
+  const scrMat = new THREE.MeshBasicMaterial({ map: monitorFallback(), toneMapped: false });
+  scrMat.map = loadInterludeTex('bedroom_monitor_screen', scrMat.map!, { clamp: true, onReady: t => { scrMat.map = t; scrMat.needsUpdate = true; } });
+  const scr = add(mesh(new THREE.PlaneGeometry(0.58, 0.325), scrMat, W.x0 + 0.145, 1.08, dz - 0.1, false));
+  scr.rotation.y = Math.PI / 2; scr.receiveShadow = false; scr.userData.noCollide = true;
   add(rbox(0.12, 0.18, 0.06, toon(0x2a2a33), W.x0 + 0.13, 0.84, dz - 0.1));
   add(rbox(0.16, 0.012, 0.42, toon(0xf4f4f6), dx + 0.08, 0.77, dz - 0.1, 0.004));            // 键盘
-  // 椅子（转椅，面朝西墙）
-  const cxh = dx + 0.6;
-  add(rbox(0.46, 0.08, 0.46, toon(0xf3b6c8), cxh, 0.48, dz - 0.05, 0.04));
-  add(rbox(0.06, 0.55, 0.42, toon(0xf3b6c8), cxh + 0.22, 0.8, dz - 0.05, 0.04));
-  add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.38, 10), toon(0x8a8a94), cxh, 0.25, dz - 0.05));
-  add(mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.04, 5), toon(0x5c5866), cxh, 0.05, dz - 0.05));
+  add(rbox(0.10, 0.016, 0.07, toon(0xf59ab4), dx + 0.08, 0.77, dz + 0.22, 0.008));           // 粉色鼠标
+  // 复用 props.ts 精致版粉色熊猫电竞椅（rotation.y = +π/2 让靠背朝东、面向西墙书桌）
+  const chair = makeGamingChair();
+  chair.position.set(dx + 0.58, 0, dz - 0.06);
+  chair.rotation.y = Math.PI / 2;
+  chair.traverse(c => { c.userData.keepMat = true; });
+  add(chair);
 
   // ---- 衣柜（西北角）----
-  add(rbox(0.6, 2.1, 1.1, toon(0xf1e6d6), W.x0 + 0.31, 1.05, W.z0 + 0.6, 0.02));
-  add(fbox(0.01, 2.0, 0.01, woodD, W.x0 + 0.615, 1.05, W.z0 + 0.6)).castShadow = false;
-  for (const z of [W.z0 + 0.53, W.z0 + 0.67]) add(rbox(0.03, 0.22, 0.025, toon(0xc9a77a), W.x0 + 0.62, 1.1, z));
+  add(rbox(0.6, 2.1, 1.1, toon(0xf3e9db), W.x0 + 0.31, 1.05, W.z0 + 0.6, 0.02));
+  add(fbox(0.012, 2.02, 0.012, woodD, W.x0 + 0.615, 1.05, W.z0 + 0.6)).castShadow = false;
+  for (const z of [W.z0 + 0.53, W.z0 + 0.67]) add(rbox(0.03, 0.24, 0.025, toon(0xc9a77a), W.x0 + 0.62, 1.1, z));
 
-  // ---- 书架（门右边，靠北墙）----
-  const shx = 1.65;
-  add(rbox(1.0, 1.7, 0.32, woodD, shx, 0.85, W.z0 + 0.17, 0.02));
-  const books = add(mesh(new THREE.PlaneGeometry(0.92, 1.56), toon(0xffffff, bookTex()), shx, 0.86, W.z0 + 0.335, false));
-  books.userData.noCollide = true;
+  // ---- 立体凹槽漫画书架（门右边，靠北墙；真正 4 层书格 + 立体彩色书脊）----
+  const shx = 1.68, shW = 1.02, shH = 1.68, shD = 0.32, shZ = W.z0 + shD / 2 + 0.01;
+  // 背板 + 左右侧板 + 顶底板 + 3 块内层隔板
+  add(fbox(shW, shH, 0.03, woodD, shx, shH / 2, W.z0 + 0.025));
+  for (const s of [-1, 1]) add(rbox(0.035, shH, shD, woodD, shx + s * (shW / 2 - 0.018), shH / 2, shZ, 0.008));
+  for (const y of [0.03, 0.44, 0.85, 1.26, shH - 0.02]) add(rbox(shW, 0.03, shD, woodD, shx, y, shZ, 0.008));
+  // 立体书脊（4 层 × 每层 7~9 本不同高矮厚度的圆角书）
+  const bookCols = [0xe46d6d, 0xf2c14e, 0x5c98e8, 0x7fc8a9, 0xb48ce0, 0xf19bb8, 0xf4efe6, 0x3b6fd8, 0xf29f6d];
+  for (let row = 0; row < 4; row++) {
+    const baseY = [0.045, 0.455, 0.865, 1.275][row];
+    let bx = shx - shW / 2 + 0.065;
+    const endX = shx + shW / 2 - 0.065;
+    let idx = 0;
+    while (bx < endX - 0.06) {
+      const bw2 = 0.032 + rnd() * 0.026;
+      const bh2 = 0.22 + rnd() * 0.11;
+      const bd2 = 0.20 + rnd() * 0.04;
+      if (bx + bw2 > endX) break;
+      const bk = add(rbox(bw2, bh2, bd2, toon(bookCols[(row * 5 + idx) % bookCols.length]), bx + bw2 / 2, baseY + bh2 / 2, shZ + 0.02, 0.005));
+      bk.castShadow = false; bk.userData.noCollide = true;
+      bx += bw2 + 0.006 + (rnd() < 0.14 ? 0.045 : 0);
+      idx++;
+    }
+  }
 
-  // ---- 地毯 ----
-  const rug = add(mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.012, 48), toon(0xffffff, rugTex()), -0.35, 0.006, -5.9, false));
-  rug.userData.noCollide = true;
+  // ---- 樱粉波浪边针织圆地毯（接入高精透明地毯贴图）----
+  const rugMat = new THREE.MeshToonMaterial({ map: rugFallback(), transparent: true, alphaTest: 0.15, gradientMap: gradient() });
+  rugMat.map = loadInterludeTex('bedroom_rug', rugMat.map!, { ext: 'png', clamp: true, onReady: t => { rugMat.map = t; rugMat.needsUpdate = true; } });
+  const rug = add(mesh(new THREE.PlaneGeometry(2.05, 2.05), rugMat, -0.35, 0.008, -5.9, false));
+  rug.rotation.x = -Math.PI / 2; rug.userData.noCollide = true;
 
-  // ---- 墙上的画 + 串灯 ----
+  // ---- 墙上的 3 幅定制高清二次元挂画 + 串灯 ----
   const frameD = toon(0x6b4a33);
-  for (const [kind, x, y, z, ry] of [['panda', W.x1 - 0.005, 1.65, bcz, -Math.PI / 2], ['star', W.x0 + 0.005, 1.55, dz - 0.1 + 0.95, Math.PI / 2], ['dusk', 0.3 + 0.75, 1.7, W.z0 + 0.005, 0]] as const) {
+  const artSpecs: readonly ['panda' | 'star' | 'dusk', string, number, number, number, number][] = [
+    ['panda', 'bedroom_art_panda', W.x1 - 0.005, 1.65, bcz, -Math.PI / 2],
+    ['star', 'bedroom_art_star', W.x0 + 0.005, 1.55, dz + 0.88, Math.PI / 2],
+    ['dusk', 'bedroom_art_dusk', 1.02, 1.72, W.z0 + 0.005, 0],
+  ];
+  for (const [kind, texName, x, y, z, ry] of artSpecs) {
     const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry;
-    const f = mesh(rgeo(0.46, 0.56, 0.03, 0.008), frameD, 0, 0, 0.015, false); g.add(f);
-    const pic = mesh(new THREE.PlaneGeometry(0.4, 0.5), toon(0xffffff, artTex(kind)), 0, 0, 0.032, false); g.add(pic);
+    const f = mesh(rgeo(0.50, 0.62, 0.03, 0.008), frameD, 0, 0, 0.015, false); g.add(f);
+    const pm = toon(0xffffff, artFallback(kind));
+    pm.map = loadInterludeTex(texName, pm.map!, { clamp: true, onReady: t => { pm.map = t; pm.needsUpdate = true; } });
+    const pic = mesh(new THREE.PlaneGeometry(0.44, 0.55), pm, 0, 0, 0.032, false); pic.userData.noCollide = true; g.add(pic);
     add(g);
   }
   // 串灯：沿南墙和东墙上沿的一串小暖灯泡（自发光，辉光会点亮）
-  const bulbM = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.15, 0.6), toneMapped: false });
+  const bulbM = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.1, 0.58), toneMapped: false });
   const wireM = toon(0x6b5a4a);
   const strand = (a: THREE.Vector3, b: THREE.Vector3, n: number, sag: number) => {
     const pts: THREE.Vector3[] = [];
@@ -212,29 +254,38 @@ export async function buildBedroom(): Promise<Bedroom> {
   strand(new THREE.Vector3(W.x0 + 0.05, 2.38, W.z1 - 0.05), new THREE.Vector3(W.x1 - 0.05, 2.38, W.z1 - 0.05), 16, 0.12);
   strand(new THREE.Vector3(W.x1 - 0.05, 2.38, W.z1 - 0.05), new THREE.Vector3(W.x1 - 0.05, 2.38, W.z0 + 0.05), 14, 0.1);
   // 吸顶灯（圆盘）
-  const ceil = add(mesh(new THREE.CylinderGeometry(0.28, 0.3, 0.06, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.15, 1.05, 0.92), toneMapped: false }), cx, W.h - 0.03, cz, false));
+  const ceil = add(mesh(new THREE.CylinderGeometry(0.28, 0.3, 0.06, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.12, 1.02, 0.90), toneMapped: false }), cx, W.h - 0.03, cz, false));
   ceil.userData.noCollide = true;
 
-  // ---- 外部道具（Poly Haven CC0）----
-  const place = async (name: string, size: number, x: number, y: number, z: number, ry = 0) => {
-    try { const o = await loadProp(name, size); o.position.set(x, y, z); o.rotation.y = ry; o.traverse(c => { c.userData.keepMat = true; }); add(o); } catch { /* 道具缺了不影响房间 */ }
+  // ---- 外部真实 3D 道具（严格按 Box3 min.y 贴底摆放，零穿模！）----
+  const placeGrounded = async (name: string, size: number, x: number, baseY: number, z: number, ry = 0, noCollide = false) => {
+    try {
+      const o = await loadProp(name, size);
+      o.rotation.y = ry;
+      o.updateMatrixWorld(true);
+      const b = new THREE.Box3().setFromObject(o);
+      o.position.set(x, baseY - b.min.y, z);
+      o.traverse(c => { c.userData.keepMat = true; if (noCollide) c.userData.noCollide = true; });
+      add(o);
+    } catch { /* 道具缺了不影响房间 */ }
   };
   await Promise.all([
-    place('plush-panda-toy', 0.42, bx1 - 0.42, 0.62, bcz + 0.05, -Math.PI / 2),   // 枕头边的熊猫
-    place('desk_lamp_arm_01', 0.45, dx - 0.05, 0.76, dz - 0.5, Math.PI / 2),
-    place('gamepad', 0.16, dx + 0.12, 0.77, dz + 0.32, 0.4),
-    place('potted_plant_02', 0.85, -2.05, 0, W.z1 - 0.3, 0),
-    place('rubber_duck_toy', 0.1, wx1 - 0.15, wy0 + 0.03, W.z1 - 0.12, Math.PI),
+    placeGrounded('plush-panda-toy', 0.38, bx1 - 0.44, 0.505, bcz + 0.08, -Math.PI / 2, true),    // 稳坐床面，不再半身陷进床垫！
+    placeGrounded('plush-penguin-toy', 0.28, wx0 + 0.32, wy0, W.z1 - 0.13, Math.PI, true),        // 窗台上的蓝色小企鹅玩偶！
+    placeGrounded('desk_lamp_arm_01', 0.45, dx - 0.06, 0.76, dz - 0.50, Math.PI / 2, true),
+    placeGrounded('gamepad', 0.16, dx + 0.12, 0.76, dz + 0.36, 0.4, true),
+    placeGrounded('potted_plant_02', 0.85, -2.02, 0, W.z1 - 0.32, 0, false),
+    placeGrounded('rubber_duck_toy', 0.10, wx1 - 0.18, wy0, W.z1 - 0.13, Math.PI, true),
   ]);
 
-  // ---- 灯：吸顶暖白主灯（投影）+ 床头台灯 + 窗外进来的傍晚暖光 + 串灯的一点点氛围 ----
+  // ---- 灯光：柔和暖白主灯 + 床头/书桌微光 + 傍晚窗外暖光 ----
   const lights: THREE.Light[] = [];
-  const main = new THREE.PointLight(0xfff0dc, 3.6, 9, 2); main.position.set(cx, W.h - 0.25, cz);
+  const main = new THREE.PointLight(0xfff0dc, 3.2, 9, 2); main.position.set(cx, W.h - 0.25, cz);
   main.castShadow = true; main.shadow.mapSize.set(1024, 1024); main.shadow.bias = -0.002; main.shadow.radius = 4; main.shadow.camera.near = 0.1;
   const bedLamp = new THREE.PointLight(0xffb870, 0.55, 2.6, 2); bedLamp.position.set(bx1 - 0.4, 0.8, bz1 + 0.3);
   const deskLamp = new THREE.PointLight(0xffd9a0, 0.35, 2.0, 2); deskLamp.position.set(dx + 0.2, 1.05, dz - 0.4);
-  const win = new THREE.SpotLight(0xffb48a, 9, 8, 0.75, 0.8, 1.5); win.position.set((wx0 + wx1) / 2, 2.0, W.z1 + 1.2); win.target.position.set(-0.2, 0, -6.4);
-  const strandGlow = new THREE.PointLight(0xffc27a, 0.7, 4, 2); strandGlow.position.set(1.6, 2.2, W.z1 - 0.5);
+  const win = new THREE.SpotLight(0xffb48a, 7.5, 8, 0.75, 0.8, 1.5); win.position.set((wx0 + wx1) / 2, 2.0, W.z1 + 1.2); win.target.position.set(-0.2, 0, -6.4);
+  const strandGlow = new THREE.PointLight(0xffc27a, 0.65, 4, 2); strandGlow.position.set(1.6, 2.2, W.z1 - 0.5);
   for (const l of [main, bedLamp, deskLamp, win, strandGlow]) { add(l); lights.push(l); }
   add(win.target);
   return { root, lights };
