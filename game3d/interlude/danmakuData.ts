@@ -212,5 +212,5 @@ export const DIFFS: Record<DiffId, { name: string; text: string; color: string; 
   easy: { name: '轻松', text: '弹幕慢、稀，血多两格。适合先熟悉玩法。', color: '#5ac88a', bullet: 0.75, fire: 0.7, hp: 0.75, spawn: 0.8, cap: -1, life: 2, score: 0.6 },
   normal: { name: '普通', text: '标准难度。', color: '#6fa6ee', bullet: 1, fire: 1, hp: 1, spawn: 1, cap: 0, life: 0, score: 1 },
   hard: { name: '困难', text: '弹更快更密，敌人更耐打。', color: '#ff9f1a', bullet: 1.15, fire: 1.25, hp: 1.3, spawn: 1.2, cap: 1, life: 0, score: 1.5 },
-  lunatic: { name: '地狱', text: '东方 Lunatic 那种。少一格血。', color: '#e83a5a', bullet: 1.3, fire: 1.5, hp: 1.6, spawn: 1.4, cap: 2, life: -1, score: 2.2 },
+  lunatic: { name: '豆沙船', text: '最难的一档：弹最快最密，少一格血。', color: '#e83a5a', bullet: 1.3, fire: 1.5, hp: 1.6, spawn: 1.4, cap: 2, life: -1, score: 2.2 },
 };

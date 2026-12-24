@@ -32,6 +32,7 @@ import { makeMangaPass, makeGradePass } from './mangaPass';
 import { DoushaShip } from './cockpit';
 import { loadMeta, Meta } from './streamMeta';
 import { makeSunShafts, makeContactShadow } from './atmos';
+import { INTERLUDE_SHITSU_BARKS as SB, INTERLUDE_EXAMINE as EX } from '../../story/interlude_barks';
 import { loadHome, loadArea, HomeScene, AreaId, UP_ORIGIN, FLOOR as F } from './homeScene';
 import { synthTone, synthNoise, sfx } from '../../core/audio';
 
@@ -111,7 +112,7 @@ export class Villa {
   private liveEl!: HTMLDivElement; private viewersEl!: HTMLSpanElement; private hypeBar!: HTMLDivElement; private clockHand!: HTMLDivElement;
   private incCol!: HTMLDivElement; private bubbleEl!: HTMLImageElement; private carryEl!: HTMLImageElement;
   private finder!: HTMLDivElement; private flashEl!: HTMLDivElement; private helpEl!: HTMLDivElement;
-  private cardTimer = 0; private bubbleTimer = 0;
+  private cardTimer = 0; private bubbleTimer = 0; private sayEl!: HTMLDivElement; private saying = false;
   private unbind = () => {};
 
   constructor(private host: HTMLElement, private hooks: VillaHooks) {
@@ -369,6 +370,7 @@ export class Villa {
     if (!free.length || this.incs.filter(i => i.active).length >= 3) return;
     const inc = free[Math.floor(rnd() * free.length)];
     inc.active = true; inc.t = 0; inc.start(); inc.sprite.visible = true;
+    const lines = (SB.incident as Record<string, readonly string[]>)[inc.id]; if (lines) this.say(lines, 3);
     inc.card = document.createElement('div');
     inc.card.style.cssText = 'display:flex;align-items:center;gap:6px;background:rgba(30,22,40,.6);border-radius:14px;padding:4px 10px 4px 4px;box-shadow:0 2px 8px rgba(0,0,0,.3)';
     inc.card.innerHTML = `<img src="${iconURL(inc.icon, '#ff6b6b')}" style="width:48px;height:48px;flex:none;animation:vshake .4s infinite"/>` + '<div style="width:44px;height:6px;border-radius:3px;background:rgba(255,255,255,.2);overflow:hidden"><div class="t" style="height:100%;width:0;background:#ffd25a"></div></div>';
@@ -425,6 +427,7 @@ export class Villa {
     this.busy = 1.1;
     this.tween(1.0, k => { d.position.y = y0 + Math.abs(Math.sin(k * Math.PI * 2)) * 0.35 * (1 - k * 0.4); }, () => { d.position.y = y0; });
     sfx('bounce'); this.after(0.5, () => sfx('bounce'));
+    if (Math.random() < 0.6) this.after(0.6, () => this.say(SB.sofaBounce));
   }
   private oneShot(clip: Parameters<Actor['play']>[0], dur: number, then?: () => void) {
     this.busy = dur; this.dousha.play(clip, { loop: false, fade: 0.15 });
@@ -471,6 +474,9 @@ export class Villa {
     this.cardEl = el('position:absolute;left:50%;bottom:64px;transform:translateX(-50%);max-width:min(80vw,520px);background:#fbf7ef;color:#4a3b33;padding:10px 18px;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.3);font:16px/1.6 "Klee One","KaiTi",serif;display:none');
     // 小室头上的图标
     this.bubbleEl = document.createElement('img'); this.bubbleEl.style.cssText = 'position:absolute;width:46px;height:46px;transform:translate(-50%,-100%);display:none;filter:drop-shadow(0 2px 4px rgba(0,0,0,.3))'; h.appendChild(this.bubbleEl);
+    this.sayEl = document.createElement('div');
+    this.sayEl.style.cssText = 'position:absolute;transform:translate(-50%,-100%);display:none;max-width:260px;padding:6px 12px;border-radius:14px;background:#fffaf2;color:#4a3b33;font:700 15px/1.45 "Klee One",system-ui;box-shadow:0 3px 10px rgba(0,0,0,.25);white-space:nowrap;pointer-events:none';
+    h.appendChild(this.sayEl);
     // 手上拿着的东西
     this.carryEl = document.createElement('img'); this.carryEl.style.cssText = 'position:absolute;left:50%;bottom:18px;width:44px;transform:translateX(-50%);display:none'; h.appendChild(this.carryEl);
     // 操作说明（键帽 + 小图）
@@ -486,7 +492,13 @@ export class Villa {
     this.lane = new RhythmLane(this.host, { hit: (p, c) => this.onHit(p, c), miss: () => this.onMiss() });
   }
   private showCard(text: string) { this.cardEl.textContent = text; this.cardEl.style.display = ''; this.cardTimer = 3.5; }
-  private bubble(kind: IconKind, sec: number) { this.bubbleEl.src = iconURL(kind); this.bubbleEl.style.display = ''; this.bubbleTimer = sec; }
+  private bubble(kind: IconKind, sec: number) { this.bubbleEl.src = iconURL(kind); this.bubbleEl.style.display = ''; this.sayEl.style.display = 'none'; this.saying = false; this.bubbleTimer = sec; }
+  /** 小室头顶的短句（story/interlude_barks.ts）；同一时间只显示一句，盖掉图标气泡 */
+  private say(lines: readonly string[], sec = 2.8) {
+    if (!lines.length) return;
+    this.sayEl.textContent = lines[Math.floor(Math.random() * lines.length)];
+    this.sayEl.style.display = ''; this.bubbleEl.style.display = 'none'; this.bubbleTimer = sec; this.saying = true;
+  }
   private bindInput() {
     const el = this.renderer.domElement;
     const kd = (e: KeyboardEvent) => {
@@ -570,13 +582,13 @@ export class Villa {
 
   private buildIncidents() {
     // ---- 查看（唯一出现文字的地方）----
-    this.examine('clock', V3(10.6, F, -6.9), 0.7, '熊猫闹钟。指针还死死停在七点——算了，懒得换电池了。');
-    this.examine('boxes', V3(7.9, F, -3.0), 0.7, '纸箱上按着个熊猫爪印。谁按的，反正不是我干的。');
-    this.examine('tv', V3(8.3, F, -4.1), 0.6, '电视还没插电。先这样吧，反正平时也没空看。');
+    this.examine('clock', V3(10.6, F, -6.9), 0.7, EX.clock);
+    this.examine('boxes', V3(7.9, F, -3.0), 0.7, EX.boxes);
+    this.examine('tv', V3(8.3, F, -4.1), 0.6, EX.tv);
     // 上二楼：二楼是单独的场景，走到楼梯口才加载
     this.inter(P.stairs, 0.8, 'hand', () => this.area === 'house' && !this.carry, () => this.goArea('up', UP_ORIGIN.clone().add(UP_SPAWN), 0));
     this.inter(UP_ORIGIN.clone().add(UP_SPAWN).add(V3(0, 0, -0.45)), 0.6, 'hand', () => this.area === 'up', () => this.goArea('house', P.stairs.clone().add(V3(0.5, 0, 0.6)), Math.PI / 2));
-    this.examine('bath', V3(14.4, F, -6.6), 0.7, '浴缸里蹲着一只小黄鸭。小室说放那儿看着顺眼。');
+    this.examine('bath', V3(14.4, F, -6.6), 0.7, EX.bath);
     // 床——没有床，沙发上蹦一下
     this.inter(V3(9.9, F, -4.2), 0.5, 'bed', () => !this.carry && this.phase === 'play' && this.shitsuSpot !== 0, () => this.bounce());
     // 冰箱（厨房最里面）：拿橘子
@@ -595,7 +607,7 @@ export class Villa {
     this.examine('upKitchen', up(-0.9, -6.6), 0.7, '二楼的小厨房。泡面放在最上面那层。');
     // 出门：外面的街道是单独的场景，第一次出门时才加载
     this.inter(P.doorIn, 0.6, 'hand', () => this.area === 'house' && this.carry?.kind !== 'parcel', () => this.goArea('street', P.doorOut.clone().add(V3(-0.4, 0, 0)), -Math.PI / 2));
-    this.inter(P.doorOut, 0.8, 'hand', () => this.area === 'street', () => this.goArea('house', P.doorIn.clone().add(V3(0.45, 0, 0)), Math.PI / 2));
+    this.inter(P.doorOut, 0.8, 'hand', () => this.area === 'street', () => this.goArea('house', P.doorIn.clone().add(V3(0.45, 0, 0)), Math.PI / 2).then(() => this.say(SB.returnHome)));
     // 餐桌：和小室打牌
     this.inter(V3(11.6, F, -3.35), 0.7, 'cards', () => !this.carry && !this.seated && !this.cards && !this.cardTable && (this.phase === 'play' || this.phase === 'after'), () => {
       if (this.shitsuSpot !== 1) { this.puff(this.shitsu.object.position.clone().add(V3(0, 0.8, 0))); this.placeShitsu(1); }
@@ -671,7 +683,7 @@ export class Villa {
       this.puff(this.shitsu.object.position.clone().add(V3(0, 0.8, 0)));
       this.placeShitsu([1, 2, 3][Math.floor(rnd() * 3)]);
       this.bubble('orange', 999);
-    }, () => { this.bubble('heart', 2); this.shitsu.play('Yes', { loop: false, done: () => this.shitsu.play(this.shitsuSpots[this.shitsuSpot].clip) }); });
+    }, () => { this.say(SB.gotOrange); this.shitsu.play('Yes', { loop: false, done: () => this.shitsu.play(this.shitsuSpots[this.shitsuSpot].clip) }); });
     this.inter(V3(0, 0, 0), 1.1, 'orange', () => want.active && this.carry?.kind === 'orange', () => {
       this.face(this.shitsu.object.position); this.oneShot('Interact', 0.8, () => { this.dropCarry(); this.resolve(want); });
     });
@@ -721,6 +733,7 @@ export class Villa {
   // ======================================================== 直播
   private sitThrone() {
     this.seated = true; this.goal = null; this.keys.clear();
+    this.say(SB.sitThrone);
     const d = this.dousha;
     d.object.position.copy(P.chair); d.object.rotation.y = Math.PI; d.settle();
     d.play('Sitting_Enter', { loop: false, fade: 0.15, done: () => d.play('Sitting_Idle_Loop') });
@@ -830,7 +843,7 @@ export class Villa {
       for (const [l, i] of lights) l.intensity = i;
       for (const o of hidden) o.visible = true;
       this.camera.fov = 55; this.camera.updateProjectionMatrix();
-      this.bubble(wonAny ? 'heart' : 'note', 2.5);
+      this.say(wonAny ? SB.cardLose : SB.cardWin);   // 豆沙赢 → 小室嘴硬不服；豆沙输 → 小室嘲讽
     };
     const w = () => this.host.clientWidth || innerWidth, h = () => this.host.clientHeight || innerHeight;
     // 先选玩什么（菜单 + 战绩），打完回到菜单
@@ -882,7 +895,7 @@ export class Villa {
     this.phonesOnHead.visible = false; this.studioPhones.visible = true;
     if (this.meta.wins > 0) { this.crownOnHead.visible = true; this.studioCrown.visible = false; }
     this.thronHint.visible = true;
-    this.bubble(r.won ? 'heart' : 'note', 2.5);
+    this.say(r.won ? SB.streamWin : SB.streamLose);
     if (this.phase === 'play') {
       // 第一场播完：小室在沙发上等你，沿路亮起小光点（MV 里门缝的金光）
       this.puff(this.shitsu.object.position.clone().add(V3(0, 0.8, 0)));
@@ -924,7 +937,7 @@ export class Villa {
     this.after(2.0, () => {
       this.puff(this.shitsu.object.position.clone().add(V3(0, 0.8, 0)));
       this.placeShitsu(0);
-      this.bubble('heart', 3);
+      this.say(SB.waitPhoto, 3.2);
       this.phase = 'after'; this.sofaHint.visible = true;
       for (let i = 0; i < 12; i++) {
         const t = i / 11, p = V3(P.chair.x + (10.0 - P.chair.x) * t, F + 0.02, P.chair.z + 0.6 + (-4.6 - P.chair.z - 0.6) * t + Math.sin(t * 6) * 0.15);
@@ -1082,8 +1095,10 @@ export class Villa {
       this.bubbleTimer -= dt;
       const hpos = this.shitsu.object.position.clone().add(V3(0, this.shitsu.current.startsWith('Sitting') ? 1.45 : 1.85, 0)).project(this.camera);
       const visible = this.bubbleTimer > 0 && hpos.z < 1 && !this.cards && !this.cardTable;
-      this.bubbleEl.style.display = visible ? '' : 'none';
-      this.bubbleEl.style.left = `${(hpos.x + 1) / 2 * 100}%`; this.bubbleEl.style.top = `${(1 - hpos.y) / 2 * 100}%`;
+      const el = this.saying ? this.sayEl : this.bubbleEl;
+      el.style.display = visible ? '' : 'none';
+      el.style.left = `${(hpos.x + 1) / 2 * 100}%`; el.style.top = `${(1 - hpos.y) / 2 * 100}%`;
+      if (this.bubbleTimer <= 0) { this.sayEl.style.display = 'none'; this.saying = false; }
     }
     this.streamTick(dt); this.manga.uniforms.time.value += dt;
     if (this.ship && this.renderPass.scene === this.ship.scene) {
