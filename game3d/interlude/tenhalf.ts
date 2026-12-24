@@ -3,7 +3,9 @@
 //
 //   · 一副 52 张：A = 1，2–10 按点数，J / Q / K 算半点
 //   · 先下注（1 / 2 / 3 个筹码），然后一张张「要牌」，凑得越接近 10.5 越好，超过 10.5 就爆了
-//   · 你停牌后小室开始要牌（不到 8 点就一直要，到 8 点就停）。点数大的赢，一样大算平手退回下注；你先爆了就直接输
+//   · 每手先抛硬币决定谁先，然后两人轮流，一次只能做一个动作：要一张，或者停牌；停牌以后就不能再要
+//   · 谁爆了这手直接输；两人都停牌后亮牌，点数大的赢，一样大算平手退回下注
+//   · 两人各有一张扣着的牌：你的你自己看得到，小室的到最后才翻；小室也看不到你那张
 //   · 特殊牌型（从大到小）：天王（5 张正好 10.5，×5）> 人五小（5 张全是 J/Q/K，×4）> 五小（5 张没爆，×3）> 十点半（×2）
 //   · 画面上一直显示「下一张爆牌的概率」（按还没见过的牌算）
 //   · 一场 8 手，各自 20 个筹码，最后谁筹码多谁赢（有人输光就提前结束）
@@ -113,40 +115,73 @@ export class TenHalfGame {
     this.buttons([[1, '下 1'], [2, '下 2'], [3, '下 3']].filter(([n]) => (n as number) <= this.chips[0]).map(([n, l]) => [l as string, () => { this.bet = n as number; this.deal(); }]));
     this.render();
   }
+  private hitMe() { const c = this.take(); this.seen.push(c); this.me.push({ c, obj: this.makeCard(c) }); synthTone(880, 0.04, 'square', 0.02); synthNoise(0.05, 0.03, 3000, 1); this.render(); }
+  /** 抛硬币决定谁先，之后两人轮流：每轮只能做一个动作（要一张，或者停牌）。停牌以后就不能再要了；谁爆了这手直接输 */
+  private stood = [false, false];
+  private turn: 0 | 1 = 0;
   private async deal() {
-    this.phase = 'play'; this.buttons([]);
+    this.phase = 'play'; this.buttons([]); this.stood = [false, false];
+    // 各发一张：你的那张你自己看得到；小室的那张扣着，到最后才翻
     this.hitMe(); await wait(300);
     const hc = this.take(); this.her.push({ c: hc, obj: this.makeCard(hc), down: true }); synthTone(880, 0.04, 'square', 0.02);
     this.render(); await wait(300);
-    this.playerTurn();
+    this.turn = Math.random() < 0.5 ? 0 : 1;
+    this.setHelp(`抛硬币……${this.turn === 0 ? '正面，你先' : '反面，小室先'}`);
+    synthTone(1320, 0.05, 'triangle', 0.04); synthTone(1660, 0.05, 'triangle', 0.04, undefined, 0.12);
+    await wait(1100);
+    this.nextTurn();
   }
-  private hitMe() { const c = this.take(); this.seen.push(c); this.me.push({ c, obj: this.makeCard(c) }); synthTone(880, 0.04, 'square', 0.02); synthNoise(0.05, 0.03, 3000, 1); this.render(); }
+  /** 拿满 5 张或正好十点半就自动停牌 */
+  private autoStand(h: Card[]) { const t = handType(h); return h.length >= 5 || t.rank >= 2; }
+  private nextTurn() {
+    if (this.ended) return;
+    const mh = this.me.map(x => x.c), hh = this.her.map(x => x.c);
+    if (handType(mh).bust || handType(hh).bust) { this.settle(); return; }
+    if (this.autoStand(mh)) this.stood[0] = true;
+    if (this.autoStand(hh)) this.stood[1] = true;
+    if (this.stood[0] && this.stood[1]) { setTimeout(() => this.settle(), 500); return; }
+    // 轮到的人已经停牌了，就跳过
+    if (this.stood[this.turn]) this.turn = (1 - this.turn) as 0 | 1;
+    if (this.turn === 0) this.playerTurn(); else this.dealerTurn();
+  }
   private playerTurn() {
-    const t = handType(this.me.map(x => x.c));
-    if (t.bust || this.me.length >= 5 || t.rank >= 2) this.buttons([]);
-    if (t.bust) { this.setHelp(`爆了！(${total(this.me.map(x => x.c))})`); this.mood?.(1, 'happy'); setTimeout(() => this.settle(), 900); return; }
-    if (this.me.length >= 5 || t.rank >= 2) { this.setHelp(`${t.name}！`); setTimeout(() => this.dealerTurn(), 700); return; }
-    this.setHelp(`你现在 ${total(this.me.map(x => x.c))} 点：要牌，还是停牌？`);
-    this.buttons([['要牌', () => { this.hitMe(); this.playerTurn(); }], ['停牌', () => this.dealerTurn()]]);
+    this.phase = 'play'; this.render();
+    const t = total(this.me.map(x => x.c));
+    const herNote = this.stood[1] ? '（小室已经停牌）' : '';
+    this.setHelp(`轮到你：现在 ${t} 点${herNote}，要一张还是停牌？`);
+    this.buttons([
+      ['要牌', () => { this.buttons([]); this.hitMe(); const h = this.me.map(x => x.c); const ty = handType(h);
+        if (ty.bust) { this.setHelp(`爆了！(${total(h)})`); this.mood?.(1, 'happy'); setTimeout(() => this.settle(), 900); return; }
+        if (this.autoStand(h)) { this.stood[0] = true; this.setHelp(`${ty.name}！自动停牌`); }
+        this.turn = 1; setTimeout(() => this.nextTurn(), 650); }],
+      ['停牌', () => { this.buttons([]); this.stood[0] = true; this.setHelp('你停牌了'); this.turn = 1; setTimeout(() => this.nextTurn(), 500); }],
+    ]);
   }
+  /** 小室只看得到你明着的牌（你的第一张她看不到），按这个决定要不要 */
   private async dealerTurn() {
-    this.phase = 'dealer'; this.buttons([]);
-    this.her[0].down = false; this.seen.push(this.her[0].c); this.render(); this.mood?.(1, 'think');
-    const mine = handType(this.me.map(x => x.c));
-    await wait(700);
-    if (!mine.bust) {
-      // 小室（庄家）按固定规则：不到 8 点就要，到 8 点就停——不看你的牌决定（以前她落后就一直要，等于偷看着打，庄家优势大得离谱）
-      while (true) {
-        const hh = this.her.map(x => x.c), t = total(hh), ht = handType(hh);
-        if (ht.bust || hh.length >= 5 || ht.rank >= 2) break;
-        if (t >= 8) break;
-        const c = this.take(); this.seen.push(c); this.her.push({ c, obj: this.makeCard(c), down: false }); synthTone(780, 0.04, 'square', 0.02);
-        this.render(); await wait(650);
-      }
+    this.phase = 'dealer'; this.buttons([]); this.render(); this.mood?.(1, 'think');
+    this.setHelp(`轮到小室……${this.stood[0] ? '（你已经停牌）' : ''}`);
+    await wait(750); if (this.ended) return;
+    const hh = this.her.map(x => x.c), t = total(hh);
+    const myShown = total(this.me.slice(1).map(x => x.c));
+    let hit = t < 8;
+    // 你停牌了、而且光你明着的牌就比她大：她只能硬着头皮再要
+    if (!hit && this.stood[0] && myShown > t && t < 10.5) hit = true;
+    // 你还没停，她也差得多：多半会冒险
+    if (!hit && !this.stood[0] && t < 8.5 && Math.random() < 0.35) hit = true;
+    if (hit) {
+      const c = this.take(); this.seen.push(c); this.her.push({ c, obj: this.makeCard(c), down: false }); synthTone(780, 0.04, 'square', 0.02);
+      this.render(); this.setHelp('小室要了一张');
+      const h2 = this.her.map(x => x.c);
+      if (handType(h2).bust) { await wait(600); this.settle(); return; }
+      if (this.autoStand(h2)) this.stood[1] = true;
+    } else {
+      this.stood[1] = true; this.setHelp('小室停牌了');
     }
-    this.settle();
+    await wait(700);
+    this.turn = 0; this.nextTurn();
   }
-  /** >0 豆沙赢，<0 小室赢，0 平手（退回下注）。豆沙先爆就算输，不管小室后面爆不爆 */
+  /** >0 豆沙赢，<0 小室赢，0 平手（退回下注）。谁爆了谁输（一爆这手就结束，不会两人都爆） */
   private compare(a: ReturnType<typeof handType>, b: ReturnType<typeof handType>, ah: Card[], bh: Card[]) {
     if (a.bust) return -1; if (b.bust) return 1;
     if (a.rank !== b.rank) return a.rank - b.rank;
@@ -158,7 +193,7 @@ export class TenHalfGame {
     if (this.her[0]?.down) { this.her[0].down = false; this.seen.push(this.her[0].c); }
     const a = handType(mh), b = handType(hh);
     const r = this.compare(a, b, mh, hh);
-    const mult = r > 0 ? a.mult : b.bust ? 1 : b.mult;
+    const mult = r > 0 ? (b.bust ? 1 : a.mult) : (a.bust ? 1 : b.mult);
     const amt = r === 0 ? 0 : Math.min(this.bet * mult, r > 0 ? this.chips[1] : this.chips[0]);
     if (r === 0) { this.mood?.(1, 'think'); synthTone(523, 0.15, 'triangle', 0.05); }
     else if (r > 0) { this.chips[0] += amt; this.chips[1] -= amt; this.mood?.(1, 'sad'); [659, 784, 988].forEach((f, i) => synthTone(f, 0.18, 'triangle', 0.06, undefined, i * 0.07)); }
@@ -193,7 +228,7 @@ export class TenHalfGame {
     const herShown = this.her.filter(h => !h.down).map(h => h.c);
     const col = o.bust >= 0.6 ? '#ff6b6b' : o.bust >= 0.3 ? '#ffd25a' : '#7fe0a0';
     this.odds.innerHTML = `<div style="opacity:.7;font-size:12px">你的点数</div><div style="font:900 26px system-ui">${this.me.length ? o.t : '—'}</div>`
-      + (this.phase === 'play' && this.me.length ? `<div style="margin-top:6px;opacity:.7;font-size:12px">下一张爆牌概率</div><div style="font:900 24px system-ui;color:${col}">${Math.round(o.bust * 100)}%</div><div style="font-size:12px;opacity:.85">正好十点半 ${Math.round(o.exact * 100)}%</div>` : '')
+      + (this.phase !== 'bet' && this.phase !== 'over' && !this.stood[0] && this.me.length ? `<div style="margin-top:6px;opacity:.7;font-size:12px">下一张爆牌概率</div><div style="font:900 24px system-ui;color:${col}">${Math.round(o.bust * 100)}%</div><div style="font-size:12px;opacity:.85">正好十点半 ${Math.round(o.exact * 100)}%</div>` : '')
       + `<div style="margin-top:6px;opacity:.7;font-size:12px">小室${this.her.some(h => h.down) ? '（一张暗牌）' : ''}</div><div style="font:800 16px system-ui">${herShown.length ? total(herShown) + ' 点' : '?'}</div>`;
   }
   private update(dt: number) {
@@ -205,7 +240,7 @@ export class TenHalfGame {
     const box = div(ov, 'background:#fbf7ef;color:#4a3b33;border-radius:18px;padding:18px 22px;max-width:min(92vw,520px);font:14px/1.7 "Klee One",system-ui;animation:cpop .3s');
     box.innerHTML = `<div style="font:900 22px 'Klee One',system-ui;text-align:center;margin-bottom:6px">黑白10点半</div>
       A 算 1，2–10 按点数，J / Q / K 算半点。先下注，再一张张要牌，越接近 10.5 越好，超过就爆。<br>
-      你停牌后小室要牌（不到 8 点一直要，到 8 点就停）。点数大的赢，一样大算平手退回下注；你先爆了就直接输。<br>
+      每手先<b>抛硬币</b>决定谁先，然后两人<b>轮流</b>，一次只能做一个动作：要一张，或者停牌。<b>停牌后就不能再要了</b>。谁爆了这手直接输；两人都停牌后亮牌，点数大的赢，一样大算平手退回下注。<br>两人的第一张都扣着：你的你自己看得到，小室看不到；小室的那张最后才翻。<br>
       特殊牌型：<b>天王</b>（5 张正好 10.5，×5）&gt; <b>人五小</b>（5 张全是 J/Q/K，×4）&gt; <b>五小</b>（5 张没爆，×3）&gt; <b>十点半</b>（×2）。<br>
       右边一直显示下一张爆牌的概率。一场 8 手，各 20 个筹码，最后筹码多的人赢。
       <div style="text-align:center;margin-top:10px"><span style="padding:6px 22px;border-radius:999px;background:#4a3b33;color:#fff;cursor:pointer" id="trb">知道了</span></div>`;
