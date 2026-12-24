@@ -1,7 +1,8 @@
 // ============================================================
-// 第一章渲染素材：主题、地形、背景、动态物件精灵
-// 现实层 = 高清手绘动画景深背景 + 精致像素前景；
-// 漫画层 = 实时生成的黑白墨线 + 45° 网点漫画背景 + 漫画前景
+// 第一章渲染素材：主题、地形、正交像素远景、动态物件精灵
+// 统一 640×360 原生像素网格（零 Mixels / 零透视冲突）：
+//   现实层 = 768×360 纯正交横版像素远景 + 精致像素前景 + 像素氛围光影
+//   漫画层 = 连续 Bayer 像素半调网点漫画远景 + 黑白墨线像素前景
 // ============================================================
 import { Pix, inkRemap, rng, shadeCol } from './pixel';
 import { PROPS } from './props';
@@ -9,7 +10,6 @@ import type { Level2D, ThemeId } from './levels';
 import { TILE } from './physics';
 
 export const VIEW_W = 640, VIEW_H = 360;
-export const BG_W = 1280, BG_H = 720;
 
 interface TileStyle {
   top: string; topHi: string; body: string; body2: string; edge: string;
@@ -70,7 +70,7 @@ const drawTileReal = (p: Pix, s: TileStyle, x: number, y: number, n: { up: boole
       break;
   }
   if (!n.up) {
-    // 顶部倒角高光 + 接触暗影，让平台在高清背景前更有实体体积感
+    // 顶部倒角高光 + 接触暗影，让平台在像素远景前层次分明
     p.rect(X, Y, TILE, 4, s.top);
     p.rect(X, Y, TILE, 1, s.topHi);
     if (s.pattern === 'grass') {
@@ -86,7 +86,6 @@ const drawTileReal = (p: Pix, s: TileStyle, x: number, y: number, n: { up: boole
   if (!n.rt) { p.rect(X + 15, Y, 1, TILE, s.edge); p.rect(X + 14, Y + (n.up ? 0 : 4), 1, n.up ? TILE : TILE - 4, shadeCol(s.body, 0.88)); }
   if (!n.dn) { p.rect(X, Y + 14, TILE, 1, shadeCol(s.body, 0.8)); p.rect(X, Y + 15, TILE, 1, s.edge); }
   if (special) {
-    // 只在这一层存在的方块：清透的蓝白虚线内框
     for (let i = 1; i < 15; i += 3) { p.px(X + i, Y + 1, '#d4eeff'); p.px(X + i, Y + 14, '#bfe3ff'); p.px(X + 1, Y + i, '#bfe3ff'); p.px(X + 14, Y + i, '#bfe3ff'); }
   }
 };
@@ -94,13 +93,13 @@ const drawTileReal = (p: Pix, s: TileStyle, x: number, y: number, n: { up: boole
 const INK = '#16182a';
 const drawTileInk = (p: Pix, x: number, y: number, n: { up: boolean; dn: boolean; lf: boolean; rt: boolean }, special: boolean) => {
   const X = x * TILE, Y = y * TILE;
-  p.rect(X, Y, TILE, TILE, '#fcfbf7');
-  // 精致漫画排线 + 下部网点：在漫画背景上轮廓依旧锐利分明
+  p.rect(X, Y, TILE, TILE, '#ffffff');
+  // 精致漫画排线 + 下部网点：在清透漫画背景上前景墨黑轮廓一眼跳出
   for (let j = 5; j < 15; j += 3) for (let i = (j % 2); i < 15; i += 3) p.px(X + i, Y + j, '#aaacb8');
   if (!n.up) p.rect(X, Y + 2, TILE, 2, '#ffffff');
   if (!n.dn) for (let i = 2; i < 14; i += 4) p.line(X + i, Y + 11, X + i + 2, Y + 14, '#6d7082');
   if (special) for (let k = -16; k < 16; k += 4) p.line(X + Math.max(0, k), Y + Math.max(0, -k), X + Math.min(15, 15 + k), Y + Math.min(15, 15 - k), '#7d8094');
-  if (!n.up) { p.rect(X, Y, TILE, 2, INK); }
+  if (!n.up) p.rect(X, Y, TILE, 2, INK);
   if (!n.lf) p.rect(X, Y, 2, TILE, INK);
   if (!n.rt) p.rect(X + 14, Y, 2, TILE, INK);
   if (!n.dn) p.rect(X, Y + 14, TILE, 2, INK);
@@ -111,8 +110,8 @@ const drawOneway = (p: Pix, x: number, y: number, s: TileStyle | null, special: 
   if (s) {
     p.rect(X, Y, TILE, 5, s.one);
     p.rect(X, Y, TILE, 1, s.oneHi);
-    p.rect(X, Y + 5, TILE, 1, shadeCol(s.one, 0.58));
-    p.rect(X, Y + 6, TILE, 1, '#16182a44');
+    p.rect(X, Y + 5, TILE, 1, shadeCol(s.one, 0.56));
+    p.rect(X, Y + 6, TILE, 1, '#16182a40');
     if (special) for (let i = 1; i < 16; i += 3) p.px(X + i, Y + 2, '#d4eeff');
   } else {
     p.rect(X, Y, TILE, 5, '#ffffff');
@@ -165,7 +164,6 @@ export const buildStatic = (lv: Level2D): StaticLayers => {
   const glows: StaticLayers['glows'] = [];
   const at = (x: number, y: number) => (y < 0 || y >= H || x < 0 || x >= W) ? '.' : lv.map[y][x];
 
-  // 背景道具
   const props = lv.ents.flatMap(e => (e.t === 'prop' || (e.t === 'sign' && e.k)) ? [e] : []);
   const placed = props.map(e => {
     const k = (e as any).k as string;
@@ -209,7 +207,6 @@ export const buildStatic = (lv: Level2D): StaticLayers => {
         drawSpike(p, x, y, layer === 'R' ? s : null);
       }
     }
-    // 虚影：另一层专属的东西
     const dashed = (p: Pix, col: string, fill?: string) => {
       const X = x * TILE, Y = y * TILE;
       if (fill) for (let j = 2; j < 14; j += 4) for (let i = 2; i < 14; i += 4) p.px(X + i, Y + j, fill);
@@ -230,125 +227,113 @@ export const buildStatic = (lv: Level2D): StaticLayers => {
   return { real: real.toCanvas(), manga: manga.toCanvas(), ghostReal: ghostR.toCanvas(), ghostManga: ghostM.toCanvas(), glows };
 };
 
-// ---------------- 高清手绘场景底图 + 实时漫画网点化（HD-2D 混合层） ----------------
-export interface ThemeBackdrop {
+// ---------------- 纯正交 1:1 原生像素远景图 + 连续 Bayer 像素漫画网点 ----------------
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+export interface PixelBackdrop {
   real: HTMLCanvasElement;
   manga: HTMLCanvasElement;
 }
 
-const THEME_TINT: Record<ThemeId, { veil: string; top: string; bot: string }> = {
-  room: { veil: 'rgba(255, 244, 234, 0.14)', top: 'rgba(28, 22, 44, 0.16)', bot: 'rgba(32, 24, 38, 0.28)' },
-  street: { veil: 'rgba(255, 220, 198, 0.12)', top: 'rgba(42, 28, 66, 0.18)', bot: 'rgba(26, 20, 40, 0.28)' },
-  apartment: { veil: 'rgba(18, 26, 58, 0.16)', top: 'rgba(8, 12, 32, 0.24)', bot: 'rgba(12, 16, 36, 0.34)' },
-  warehouse: { veil: 'rgba(24, 26, 38, 0.18)', top: 'rgba(16, 18, 30, 0.26)', bot: 'rgba(24, 18, 16, 0.34)' },
-  park: { veil: 'rgba(16, 28, 52, 0.15)', top: 'rgba(8, 14, 34, 0.24)', bot: 'rgba(10, 22, 30, 0.34)' },
-  danmaku: { veil: 'rgba(20, 14, 48, 0.16)', top: 'rgba(12, 8, 34, 0.26)', bot: 'rgba(28, 10, 42, 0.32)' },
-  rooftop: { veil: 'rgba(18, 20, 52, 0.14)', top: 'rgba(8, 10, 32, 0.24)', bot: 'rgba(24, 18, 44, 0.32)' },
+/** 轻微远景空气透视柔和罩（极轻，确保深描边像素前景人物与平台一眼跳出） */
+const DEPTH_VEIL: Record<ThemeId, string> = {
+  room: 'rgba(248, 246, 255, 0.05)',
+  street: 'rgba(255, 224, 198, 0.06)',
+  apartment: 'rgba(18, 26, 58, 0.06)',
+  warehouse: 'rgba(26, 30, 48, 0.06)',
+  park: 'rgba(18, 30, 56, 0.05)',
+  danmaku: 'rgba(22, 14, 52, 0.06)',
+  rooftop: 'rgba(20, 22, 54, 0.05)',
 };
 
-/** 将任意高清手绘彩色场景实时转为黑白日漫墨线 + 45° 网点画布 */
-function synthesizeMangaBackdrop(img: HTMLImageElement): HTMLCanvasElement {
-  const MW = 960, MH = 540;
-  const work = document.createElement('canvas');
-  work.width = MW; work.height = MH;
-  const wg = work.getContext('2d')!;
-  // cover 裁剪填满 16:9
-  const s = Math.max(MW / img.naturalWidth, MH / img.naturalHeight);
-  const dw = img.naturalWidth * s, dh = img.naturalHeight * s;
-  wg.drawImage(img, (MW - dw) / 2, (MH - dh) / 2, dw, dh);
+/** 将原生像素远景（768×360）实时转为清透、无黑块、无生硬断层的连续 Bayer 漫画网点画布 */
+function synthesizePixelManga(img: HTMLImageElement): HTMLCanvasElement {
+  const W = img.naturalWidth, H = img.naturalHeight;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d')!;
+  g.imageSmoothingEnabled = false;
+  g.drawImage(img, 0, 0, W, H);
 
-  const src = wg.getImageData(0, 0, MW, MH);
-  const d = src.data;
-  const lum = new Uint8Array(MW * MH);
+  const src = g.getImageData(0, 0, W, H);
+  const s = src.data;
+  const lum = new Uint8Array(W * H);
+  const hist = new Int32Array(256);
   for (let i = 0, p = 0; i < lum.length; i++, p += 4) {
-    lum[i] = (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8;
+    const l = (s[p] * 77 + s[p + 1] * 150 + s[p + 2] * 29) >> 8;
+    lum[i] = l;
+    hist[l]++;
   }
+  // 4% ~ 96% 分位自适应归一化（span 下限 76 防止浅色房间过曝成粗黑条）
+  const total = W * H;
+  let acc = 0, lo = 0, hi = 255;
+  for (let k = 0; k < 256; k++) { acc += hist[k]; if (acc >= total * 0.04) { lo = k; break; } }
+  acc = 0;
+  for (let k = 255; k >= 0; k--) { acc += hist[k]; if (acc >= total * 0.04) { hi = k; break; } }
+  const span = Math.max(76, hi - lo);
 
-  const out = wg.createImageData(MW, MH);
+  const out = g.createImageData(W, H);
   const o = out.data;
-  for (let y = 0; y < MH; y++) {
-    const ym = y > 0 ? y - 1 : 0, yp = y < MH - 1 ? y + 1 : MH - 1;
-    for (let x = 0; x < MW; x++) {
-      const idx = y * MW + x;
-      const xm = x > 0 ? x - 1 : 0, xp = x < MW - 1 ? x + 1 : MW - 1;
-      // 3×3 Sobel 边缘强度：提取漫画 G 笔线稿
-      const gx = -lum[ym * MW + xm] + lum[ym * MW + xp]
-                 - 2 * lum[y * MW + xm] + 2 * lum[y * MW + xp]
-                 - lum[yp * MW + xm] + lum[yp * MW + xp];
-      const gy = -lum[ym * MW + xm] - 2 * lum[ym * MW + x] - lum[ym * MW + xp]
-                 + lum[yp * MW + xm] + 2 * lum[yp * MW + x] + lum[yp * MW + xp];
-      const edge = Math.abs(gx) + Math.abs(gy);
-      const l = Math.max(0, Math.min(255, (lum[idx] - 22) * 1.18));
+  for (let y = 0; y < H; y++) {
+    const yp = y < H - 1 ? y + 1 : H - 1;
+    for (let x = 0; x < W; x++) {
+      const xp = x < W - 1 ? x + 1 : W - 1;
+      const idx = y * W + x;
+      const l = lum[idx];
+      const edge = Math.max(Math.abs(l - lum[y * W + xp]), Math.abs(l - lum[yp * W + x])) / span;
+      let norm = (l - lo) / span;
+      if (norm < 0) norm = 0; else if (norm > 1) norm = 1;
 
-      let r = 252, g = 251, b = 246; // 柔和漫画纸白 #fcfbf6
-      if (edge > 125) {
-        r = 44; g = 46; b = 68;      // 背景线稿比前景 #16182a 浅一档，保证前景主体一眼跳出
-      } else if (l < 52) {
-        // 暗部：深灰网点底，不抢前景墨黑轮廓
-        const stip = ((x + y) & 3) === 0;
-        r = stip ? 132 : 84; g = stip ? 134 : 88; b = stip ? 148 : 108;
-      } else if (l < 198) {
-        // 45° 旋转漫画网点筛网
-        const u = ((x + y) * 0.7071) % 5;
-        const v = (((y - x) * 0.7071) % 5 + 5) % 5;
-        const dx = (u < 0 ? u + 5 : u) - 2.5;
-        const dy = v - 2.5;
-        const distSq = dx * dx + dy * dy;
-        const rad = ((204 - l) / 162) * 2.15;
-        if (distSq < rad * rad) {
-          r = 162; g = 165; b = 178;
+      let r = 252, gr = 251, b = 247; // 暖白漫画纸底 #fcfbf7
+      if (edge > 0.27) {
+        // 远景墨线比前景 #16182a 浅两档，前景角色与平台绝对清晰
+        r = 142; gr = 146; b = 166;
+      } else {
+        // 连续平滑 4×4 Bayer 像素半调网点（绝不出现暗部死黑或天空阶梯断层）
+        const density = Math.max(0, (0.82 - norm) / 0.82); // 0（纯纸白）~ 1（最暗远景）
+        const dots = density * 8.5; // 最高约 53% 轻网点密度，始终通透
+        const bayer = BAYER[((y & 3) << 2) | (x & 3)];
+        if (bayer + 0.5 < dots) {
+          // 越暗的远景网点略深一点，但最深也保持浅灰蓝 #adb1c4
+          const tone = Math.round(212 - density * 38);
+          r = tone; gr = tone + 2; b = tone + 14;
         }
       }
       const p = idx * 4;
-      o[p] = r; o[p + 1] = g; o[p + 2] = b; o[p + 3] = 255;
+      o[p] = r; o[p + 1] = gr; o[p + 2] = b; o[p + 3] = 255;
     }
   }
-  wg.putImageData(out, 0, 0);
-
-  const finalC = document.createElement('canvas');
-  finalC.width = BG_W; finalC.height = BG_H;
-  const fg = finalC.getContext('2d')!;
-  fg.drawImage(work, 0, 0, BG_W, BG_H);
-  // 漫画纸面轻微暖白统一雾罩，让角色和地形绝对清晰
-  fg.fillStyle = 'rgba(252, 251, 246, 0.22)';
-  fg.fillRect(0, 0, BG_W, BG_H);
-  return finalC;
-}
-
-function buildRealHdBackdrop(img: HTMLImageElement, theme: ThemeId): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = BG_W; c.height = BG_H;
-  const g = c.getContext('2d')!;
-  const s = Math.max(BG_W / img.naturalWidth, BG_H / img.naturalHeight);
-  const dw = img.naturalWidth * s, dh = img.naturalHeight * s;
-  g.drawImage(img, (BG_W - dw) / 2, (BG_H - dh) / 2, dw, dh);
-  const tint = THEME_TINT[theme];
-  g.fillStyle = tint.veil;
-  g.fillRect(0, 0, BG_W, BG_H);
-  const grd = g.createLinearGradient(0, 0, 0, BG_H);
-  grd.addColorStop(0, tint.top);
-  grd.addColorStop(0.45, 'rgba(0,0,0,0)');
-  grd.addColorStop(1, tint.bot);
-  g.fillStyle = grd;
-  g.fillRect(0, 0, BG_W, BG_H);
+  g.putImageData(out, 0, 0);
   return c;
 }
 
-const themeBackdropCache = new Map<ThemeId, ThemeBackdrop | null>();
-const themeBackdropPending = new Map<ThemeId, Promise<ThemeBackdrop | null>>();
+function buildRealPixelBackdrop(img: HTMLImageElement, theme: ThemeId): HTMLCanvasElement {
+  const W = img.naturalWidth, H = img.naturalHeight;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d')!;
+  g.imageSmoothingEnabled = false;
+  g.drawImage(img, 0, 0, W, H);
+  g.fillStyle = DEPTH_VEIL[theme];
+  g.fillRect(0, 0, W, H);
+  return c;
+}
 
-/** 异步加载 public/bg/{theme}.webp|.jpg，同时构建现实层高清景深画布与漫画层网点画布 */
-export function loadThemeBackdrop(theme: ThemeId, onReady: (b: ThemeBackdrop) => void): ThemeBackdrop | null {
-  if (themeBackdropCache.has(theme)) {
-    const cached = themeBackdropCache.get(theme)!;
+const pixelBackdropCache = new Map<ThemeId, PixelBackdrop | null>();
+const pixelBackdropPending = new Map<ThemeId, Promise<PixelBackdrop | null>>();
+
+/** 异步加载第一章专属正交横版像素远景 public/bg_ch1/{theme}.webp|.png（与对话用的 public/bg/ 严格分离） */
+export function loadPixelBackdrop(theme: ThemeId, onReady: (b: PixelBackdrop) => void): PixelBackdrop | null {
+  if (pixelBackdropCache.has(theme)) {
+    const cached = pixelBackdropCache.get(theme)!;
     if (cached) onReady(cached);
     return cached;
   }
-  let p = themeBackdropPending.get(theme);
+  let p = pixelBackdropPending.get(theme);
   if (!p) {
-    const base = import.meta.env.BASE_URL + 'bg/';
+    const base = import.meta.env.BASE_URL + 'bg_ch1/';
     p = (async () => {
-      for (const ext of ['webp', 'jpg']) {
+      for (const ext of ['webp', 'png']) {
         const img = await new Promise<HTMLImageElement | null>(res => {
           const el = new Image();
           el.crossOrigin = 'anonymous';
@@ -357,25 +342,24 @@ export function loadThemeBackdrop(theme: ThemeId, onReady: (b: ThemeBackdrop) =>
           el.src = `${base}${theme}.${ext}`;
         });
         if (img) {
-          const result: ThemeBackdrop = {
-            real: buildRealHdBackdrop(img, theme),
-            manga: synthesizeMangaBackdrop(img),
+          const result: PixelBackdrop = {
+            real: buildRealPixelBackdrop(img, theme),
+            manga: synthesizePixelManga(img),
           };
-          themeBackdropCache.set(theme, result);
+          pixelBackdropCache.set(theme, result);
           return result;
         }
       }
-      themeBackdropCache.set(theme, null);
+      pixelBackdropCache.set(theme, null);
       return null;
     })();
-    themeBackdropPending.set(theme, p);
+    pixelBackdropPending.set(theme, p);
   }
   p.then(b => { if (b) onReady(b); });
   return null;
 }
 
-// ---------------- 程序化回退背景（已强化云层、光晕与层次） ----------------
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+// ---------------- 程序化像素视差回退背景（加载前瞬时兜底） ----------------
 const gradient = (w: number, h: number, stops: string[]) => {
   const p = new Pix(w, h);
   const cols = stops.map(c => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]);
@@ -450,62 +434,30 @@ const buildBgReal = (theme: ThemeId): Background => {
         wall.px(x, y, '#8b7a9e');
         if (x % 24 === 0) { wall.rect(x - 1, y + 1, 3, 4, ['#fde68a', '#fbcfe8', '#bfdbfe'][(x / 24) % 3]); wall.px(x, y + 1, '#ffffff'); }
       }
-      const doodles = [
-        (fx: number, fy: number) => {
-          wall.circle(fx + 20, fy + 16, 8, '#ffffff'); wall.circle(fx + 14, fy + 9, 3, '#2a2a3a'); wall.circle(fx + 26, fy + 9, 3, '#2a2a3a');
-          wall.ellipse(fx + 17, fy + 16, 2, 2.5, '#2a2a3a'); wall.ellipse(fx + 23, fy + 16, 2, 2.5, '#2a2a3a'); wall.px(fx + 20, fy + 20, '#2a2a3a');
-        },
-        (fx: number, fy: number) => {
-          wall.poly([[fx + 20, fy + 5], [fx + 23, fy + 13], [fx + 31, fy + 14], [fx + 25, fy + 19], [fx + 27, fy + 27], [fx + 20, fy + 22], [fx + 13, fy + 27], [fx + 15, fy + 19], [fx + 9, fy + 14], [fx + 17, fy + 13]], '#fbbf24');
-        },
-        (fx: number, fy: number) => {
-          wall.circle(fx + 14, fy + 12, 4, '#2563eb'); wall.rect(fx + 11, fy + 16, 6, 8, '#2563eb');
-          wall.circle(fx + 26, fy + 12, 4, '#ea580c'); wall.rect(fx + 23, fy + 16, 6, 8, '#ea580c');
-          wall.rect(fx + 17, fy + 19, 6, 1, '#475569');
-        },
-        (fx: number, fy: number) => {
-          wall.circle(fx + 16, fy + 12, 4, '#f472b6'); wall.circle(fx + 24, fy + 12, 4, '#f472b6');
-          wall.poly([[fx + 12, fy + 13], [fx + 28, fy + 13], [fx + 20, fy + 23]], '#f472b6'); wall.px(fx + 15, fy + 10, '#ffffff');
-        },
-      ];
       for (let i = 0; i < 6; i++) {
         const fx = Math.round(40 + i * 160 + r() * 40), fy = Math.round(60 + r() * 60);
         wall.rect(fx - 1, fy - 1, 42, 32, '#8a6a4a');
         wall.rect(fx, fy, 40, 30, '#c9a27a'); wall.rect(fx + 3, fy + 3, 34, 24, ['#fff1f7', '#eef5ff', '#effcf3'][i % 3]);
-        doodles[i % 4](fx, fy);
-        wall.line(fx + 20, fy - 10, fx + 4, fy, '#8b7a9e'); wall.line(fx + 20, fy - 10, fx + 36, fy, '#8b7a9e');
-        wall.rect(fx + 19, fy - 11, 3, 2, '#c9a27a');
       }
       wall.rect(0, VIEW_H - 66, STRIP, 2, '#e9dcc3');
       wall.rect(0, VIEW_H - 64, STRIP, 6, '#c9b08a');
-      return { sky: sky.toCanvas(), layers: [{ img: wall.toCanvas(), factor: 0.25, y: 0 }], ambient: 'dust' };
+      return { sky: sky.toCanvas(), layers: [{ img: wall.toCanvas(), factor: 0.22, y: 0 }], ambient: 'dust' };
     }
     case 'street': {
       const sky = gradient(VIEW_W, VIEW_H, ['#5b4b99', '#be79a6', '#f7a58e', '#ffd4a3', '#ffe9c6']);
-      // 傍晚太阳光晕 + 晚霞云带
-      sky.circle(470, 175, 42, '#ffe4b844');
-      sky.circle(470, 175, 22, '#fff0cc88');
-      sky.circle(470, 175, 11, '#fffaf0');
+      sky.circle(470, 175, 42, '#ffe4b844'); sky.circle(470, 175, 22, '#fff0cc88'); sky.circle(470, 175, 11, '#fffaf0');
       drawClouds(sky, 92, 9, '#d68ab2', '#ffd8c2', 19);
       const far = skyline(STRIP, VIEW_H, 238, 42, 124, '#8d72b0', '#ffe7a8', 11, 0.16);
       const mid = skyline(STRIP, VIEW_H, 290, 52, 140, '#62528a', '#ffd479', 23, 0.34);
-      // 远景电线杆剪影
-      for (let x = 90; x < STRIP; x += 240) {
-        mid.rect(x, 128, 3, 180, '#493c6e');
-        mid.rect(x - 10, 138, 23, 2, '#493c6e');
-        mid.rect(x - 8, 148, 19, 2, '#493c6e');
-      }
-      return { sky: sky.toCanvas(), layers: [{ img: far.toCanvas(), factor: 0.15, y: 0 }, { img: mid.toCanvas(), factor: 0.35, y: 0 }], ambient: 'dust' };
+      return { sky: sky.toCanvas(), layers: [{ img: far.toCanvas(), factor: 0.15, y: 0 }, { img: mid.toCanvas(), factor: 0.32, y: 0 }], ambient: 'dust' };
     }
     case 'apartment': {
       const sky = gradient(VIEW_W, VIEW_H, ['#0c122e', '#1a2450', '#2b3972', '#424980']);
-      sky.circle(520, 70, 34, '#fff4c822');
-      sky.circle(520, 70, 24, '#fff4c844');
-      sky.circle(520, 70, 16, '#fff4c8'); sky.circle(515, 65, 4, '#f3e3a8');
+      sky.circle(520, 70, 34, '#fff4c822'); sky.circle(520, 70, 16, '#fff4c8');
       drawClouds(sky, 110, 6, '#232e62', '#394682', 41);
       const far = skyline(STRIP, VIEW_H, 230, 62, 150, '#1c2552', '#ffd56b', 31, 0.14);
       const mid = skyline(STRIP, VIEW_H, 282, 92, 200, '#273164', '#ffe08a', 47, 0.25);
-      return { sky: sky.toCanvas(), layers: [{ img: far.toCanvas(), factor: 0.12, y: 0 }, { img: mid.toCanvas(), factor: 0.3, y: 0 }], ambient: 'stars' };
+      return { sky: sky.toCanvas(), layers: [{ img: far.toCanvas(), factor: 0.12, y: 0 }, { img: mid.toCanvas(), factor: 0.28, y: 0 }], ambient: 'stars' };
     }
     case 'warehouse': {
       const sky = gradient(VIEW_W, VIEW_H, ['#222638', '#313750', '#444b66']);
@@ -513,58 +465,32 @@ const buildBgReal = (theme: ThemeId): Background => {
       for (let x = 0; x < STRIP; x += 120) {
         far.rect(x, 0, 8, VIEW_H, '#1e2230');
         for (let y = 40; y < VIEW_H; y += 70) far.rect(x, y, 120, 4, '#2a2f42');
-        // 顶灯暖色柔光锥
         far.poly([[x + 56, 18], [x + 64, 18], [x + 104, 240], [x + 16, 240]], '#ffd69918');
         far.rect(x + 52, 14, 16, 4, '#ffe8b8');
       }
-      for (let x = 0; x < STRIP; x += 40) far.line(x, 0, x + 40, 36, '#363c54');
-      const mid = new Pix(STRIP, VIEW_H);
-      const r = rng(8);
-      for (let x = 0; x < STRIP; x += 96) for (let y = 120; y < 300; y += 60) if (r() > 0.3) {
-        mid.rect(x + 10, y, 60, 4, '#3e4560');
-        for (let bx = x + 12; bx < x + 64; bx += 18) {
-          mid.rect(bx, y - 14, 14, 14, '#5a4e52');
-          mid.rect(bx + 5, y - 14, 4, 14, '#6d5e5c');
-        }
-      }
-      return { sky: sky.toCanvas(), layers: [{ img: far.toCanvas(), factor: 0.15, y: 0 }, { img: mid.toCanvas(), factor: 0.35, y: 0 }], ambient: 'dust' };
+      return { sky: sky.toCanvas(), layers: [{ img: far.toCanvas(), factor: 0.16, y: 0 }], ambient: 'dust' };
     }
     case 'park': {
       const sky = gradient(VIEW_W, VIEW_H, ['#0d1638', '#1d2d62', '#32487e', '#455a88']);
-      sky.circle(120, 64, 34, '#fff4c822');
-      sky.circle(120, 64, 22, '#fff4c844');
-      sky.circle(120, 64, 15, '#fff4c8');
+      sky.circle(120, 64, 34, '#fff4c822'); sky.circle(120, 64, 15, '#fff4c8');
       drawClouds(sky, 98, 5, '#25396e', '#3c548c', 55);
       const far = hills(STRIP, VIEW_H, 248, 72, '#1b315a', 4);
       const mid = hills(STRIP, VIEW_H, 288, 52, '#214065', 9);
-      const r = rng(77);
-      for (let i = 0; i < 20; i++) {
-        const tx = r() * STRIP, ty = 228 + r() * 42;
-        mid.circle(tx, ty, 11 + r() * 11, '#193552'); mid.rect(tx - 1, ty, 3, 42, '#152c44');
-      }
-      return { sky: sky.toCanvas(), layers: [{ img: far.toCanvas(), factor: 0.12, y: 0 }, { img: mid.toCanvas(), factor: 0.3, y: 0 }], ambient: 'fireflies' };
+      return { sky: sky.toCanvas(), layers: [{ img: far.toCanvas(), factor: 0.12, y: 0 }, { img: mid.toCanvas(), factor: 0.28, y: 0 }], ambient: 'fireflies' };
     }
     case 'danmaku': {
       const sky = gradient(VIEW_W, VIEW_H, ['#100a28', '#1e1548', '#331d66', '#4a2576']);
       const grid = new Pix(STRIP, VIEW_H);
       for (let x = 0; x < STRIP; x += 32) grid.rect(x, 0, 1, VIEW_H, '#362c78');
       for (let y = 0; y < VIEW_H; y += 32) grid.rect(0, y, STRIP, 1, '#362c78');
-      const ui = new Pix(STRIP, VIEW_H);
-      for (let x = 30; x < STRIP; x += 300) {
-        ui.rect(x, 48, 240, 144, '#473994');
-        ui.rect(x + 4, 52, 232, 136, '#231a52');
-        ui.rect(x + 10, 172, 130, 6, '#f472b6');
-        ui.rect(x + 10, 160, 86, 4, '#60a5fa');
-        ui.circle(x + 204, 92, 16, '#473994');
-      }
-      return { sky: sky.toCanvas(), layers: [{ img: grid.toCanvas(), factor: 0.1, y: 0 }, { img: ui.toCanvas(), factor: 0.3, y: 0 }], ambient: 'hearts' };
+      return { sky: sky.toCanvas(), layers: [{ img: grid.toCanvas(), factor: 0.12, y: 0 }], ambient: 'hearts' };
     }
     case 'rooftop': {
       const sky = gradient(VIEW_W, VIEW_H, ['#080d26', '#161e54', '#343678', '#684c8a', '#9c6c99']);
       drawClouds(sky, 168, 7, '#4c3f7e', '#866398', 81);
       const far = skyline(STRIP, VIEW_H, 298, 24, 94, '#181d46', '#ffe08a', 91, 0.38);
       const mid = skyline(STRIP, VIEW_H, 330, 32, 74, '#21285a', '#ffd56b', 12, 0.44);
-      return { sky: sky.toCanvas(), layers: [{ img: far.toCanvas(), factor: 0.08, y: 0 }, { img: mid.toCanvas(), factor: 0.2, y: 0 }], ambient: 'stars' };
+      return { sky: sky.toCanvas(), layers: [{ img: far.toCanvas(), factor: 0.08, y: 0 }, { img: mid.toCanvas(), factor: 0.18, y: 0 }], ambient: 'stars' };
     }
   }
 };
@@ -588,7 +514,7 @@ const buildBgInk = (real: Background, theme: ThemeId): Background => {
       const v = p.get(x, y);
       if (!v) continue;
       const edge = !p.get(x, y - 1) || !p.get(x - 1, y) || !p.get(x + 1, y);
-      if (edge) out.px(x, y, theme === 'danmaku' ? '#9294a6' : '#52546a');
+      if (edge) out.px(x, y, theme === 'danmaku' ? '#9294a6' : '#70748a');
       else if ((x + y) % 4 === 0 && (x % 4 === 0)) out.px(x, y, '#cfd0da');
     }
     return { img: out.toCanvas(), factor: l.factor, y: l.y };
