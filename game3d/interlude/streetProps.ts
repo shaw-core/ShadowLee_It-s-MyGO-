@@ -34,7 +34,7 @@ const mkBox = (w: number, h: number, d: number, mat: THREE.Material, x: number, 
 };
 
 /** 昭和复古圆筒红邮筒（丸型ポスト） */
-function makeRedPostbox(): THREE.Group {
+export function makeRedPostbox(): THREE.Group {
   const g = new THREE.Group();
   const red = toon(0xd43832);
   const redDark = toon(0xa62520);
@@ -72,7 +72,7 @@ function makeRedPostbox(): THREE.Group {
 }
 
 /** 傍晚发光自动贩卖机 + 旁边的空罐回收桶 */
-function makeVendingMachine(): THREE.Group {
+export function makeVendingMachine(): THREE.Group {
   const g = new THREE.Group();
   const sideMat = toon(0xf0ece6);
   const topMat = toon(0x6fa6ee);
@@ -126,7 +126,7 @@ function makeVendingMachine(): THREE.Group {
 }
 
 /** 日系傍晚弯臂路灯 */
-function makeStreetLamp(): THREE.Group {
+export function makeStreetLamp(): THREE.Group {
   const g = new THREE.Group();
   const poleM = toon(0x3a3e4c);
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.36, 12), poleM);
@@ -149,7 +149,7 @@ function makeStreetLamp(): THREE.Group {
 }
 
 /** 多层簇状卡通日系行道树 + 砖砌小树池 */
-function makeStreetTree(scale = 1, hueShift = 0): THREE.Group {
+export function makeStreetTree(scale = 1, hueShift = 0): THREE.Group {
   const g = new THREE.Group();
   const curb = toon(0xb4aea4);
   const soil = toon(0x634b3c);
@@ -187,7 +187,7 @@ function makeStreetTree(scale = 1, hueShift = 0): THREE.Group {
 }
 
 /** 日式街角公交站牌 + 候车木凳 */
-function makeBusStop(): THREE.Group {
+export function makeBusStop(): THREE.Group {
   const g = new THREE.Group();
   const metal = toon(0x5a6274);
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.16, 16), toon(0xb8b2a8));

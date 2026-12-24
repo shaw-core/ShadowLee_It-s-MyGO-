@@ -15,6 +15,10 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshBVH } from 'three-mesh-bvh';
 import { buildBedroom } from './bedroom';
+import type { Place } from './outdoor/kit';
+import { buildKonbini, buildPark, buildRiver, buildShrine, buildRoof, buildBeach } from './outdoor/placesNear';
+import { buildSubway, buildShotengai, buildArcade, buildBackstage, buildTerminus } from './outdoor/placesFar';
+import { buildStreetExtras, StreetExtras } from './outdoor/streetExtras';
 import { buildStreetProps } from './streetProps';
 import { gradient, woodFloor, grass, canvasTex, loadInterludeTex } from './props';
 
@@ -35,10 +39,21 @@ const PALETTE: Record<string, number> = {
 };
 const GLASS = /glass|window|Window/;
 
-export interface HomeScene { root: THREE.Group; bvh: MeshBVH; collider: THREE.Mesh; }
+export interface HomeScene { root: THREE.Group; bvh: MeshBVH; collider: THREE.Mesh; place?: Place; extras?: StreetExtras; }
 /** 场景分区：家里（只有房子）、外面（街道 + 房子外观）、二楼（精装卧室）——用到哪个才加载哪个 */
-export type AreaId = 'house' | 'street' | 'up';
-const AREA_FILES: Record<AreaId, string[]> = { house: ['house.glb'], street: ['town.glb', 'house.glb'], up: [] };
+export type PlaceId = 'konbini' | 'park' | 'river' | 'shrine' | 'roof' | 'subway' | 'shotengai' | 'beach' | 'arcade' | 'backstage' | 'terminus';
+export type AreaId = 'house' | 'street' | 'up' | PlaceId;
+/** 程序化搭的室外 / 新场景：各自放在离家很远的地方（同一时间只有一个场景在画面里） */
+export const PLACE_ORIGIN: Record<PlaceId, THREE.Vector3> = {
+  subway: new THREE.Vector3(140, 0, 0), shotengai: new THREE.Vector3(220, 0, 0), beach: new THREE.Vector3(300, 0, 0), arcade: new THREE.Vector3(380, 0, 0),
+  backstage: new THREE.Vector3(460, 0, 0), terminus: new THREE.Vector3(540, 0, 0), konbini: new THREE.Vector3(620, 0, 0), park: new THREE.Vector3(700, 0, 0),
+  river: new THREE.Vector3(780, 0, 0), shrine: new THREE.Vector3(860, 0, 0), roof: new THREE.Vector3(940, 0, 0),
+};
+const PLACE_BUILD: Record<PlaceId, (o: THREE.Vector3) => Place> = {
+  konbini: buildKonbini, park: buildPark, river: buildRiver, shrine: buildShrine, roof: buildRoof, beach: buildBeach,
+  subway: buildSubway, shotengai: buildShotengai, arcade: buildArcade, backstage: buildBackstage, terminus: buildTerminus,
+};
+const AREA_FILES: Record<'house' | 'street' | 'up', string[]> = { house: ['house.glb'], street: ['town.glb', 'house.glb'], up: [] };
 /** 二楼房间在世界里的位置（离一楼很远，互不干扰） */
 export const UP_ORIGIN = new THREE.Vector3(60, 0, 0);
 
@@ -161,16 +176,20 @@ function lightmap() {
 }
 export async function loadArea(id: AreaId): Promise<HomeScene> {
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
-  const parts = await Promise.all(AREA_FILES[id].map(f => loader.loadAsync(BASE + f)));
-  const lm = AREA_FILES[id].includes('house.glb') ? await lightmap() : null;
+  const files = id in AREA_FILES ? AREA_FILES[id as keyof typeof AREA_FILES] : [];
+  const parts = await Promise.all(files.map(f => loader.loadAsync(BASE + f)));
+  const lm = files.includes('house.glb') ? await lightmap() : null;
+  let place: Place | undefined, extras: StreetExtras | undefined;
   const root = new THREE.Group();
-  parts.forEach((g, i) => { if (AREA_FILES[id][i] === 'house.glb') g.scene.userData.house = true; root.add(g.scene); });
+  parts.forEach((g, i) => { if (files[i] === 'house.glb') g.scene.userData.house = true; root.add(g.scene); });
   if (id === 'up') {
     root.position.copy(UP_ORIGIN);
     root.add((await buildBedroom()).root);
   }
+  if (id in PLACE_BUILD) { place = PLACE_BUILD[id as PlaceId](PLACE_ORIGIN[id as PlaceId]); root.add(place.root); }
+  if (id === 'street') { extras = buildStreetExtras(); root.add(extras.root); }
   root.updateMatrixWorld(true);
-  parts.forEach((g, i) => { if (AREA_FILES[id][i] === 'house.glb') openHallDoor(g.scene); });
+  parts.forEach((g, i) => { if (files[i] === 'house.glb') openHallDoor(g.scene); });
   root.updateMatrixWorld(true);
 
   const mats = new Map<string, THREE.Material>();
@@ -343,5 +362,5 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
   const bvh = new MeshBVH(merged);
   merged.boundsTree = bvh as any;
   const collider = new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ visible: false }));
-  return { root, bvh, collider };
+  return { root, bvh, collider, place, extras };
 }

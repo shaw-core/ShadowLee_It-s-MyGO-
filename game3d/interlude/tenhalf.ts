@@ -8,6 +8,7 @@
 //   · 画面上一直显示「下一张爆牌的概率」（按还没见过的牌算）
 //   · 一场 8 手，各自 20 个筹码，最后谁筹码多谁赢（有人输光就提前结束）
 // ============================================================
+import { outdoor, saveOutdoor } from './outdoor/state';
 import * as THREE from 'three';
 import { synthTone, synthNoise } from '../../core/audio';
 import { ensureStyles } from './stream';
@@ -46,6 +47,8 @@ export class TenHalfGame {
   private ended = false;
 
   constructor(private host: HTMLElement, private table: CardTable, private onEnd: (won: boolean, me: number, her: number) => void, private mood?: (who: 0 | 1, m: 'idle' | 'happy' | 'sad' | 'think') => void) {
+    // 神社抽到大吉：这一局多 1 个筹码
+    { const o = outdoor(); if (o.omikujiBonus) { this.chips[0] += 1; o.omikujiBonus = false; saveOutdoor(); } }
     ensureStyles();
     table.letterProps(false);
     table.root.add(this.g);
@@ -209,6 +212,8 @@ export class TenHalfGame {
     box.querySelector('#trb')!.addEventListener('click', () => ov.remove());
   }
   private finish() {
+    // 赢来的筹码进熊猫币钱包（室外坐地铁、抓娃娃用）
+    if (!this.ended) { const won = Math.max(0, this.chips[0] - 20); if (won > 0) { const o = outdoor(); o.wallet += won; saveOutdoor(); } }
     if (this.ended) return;
     this.ended = true; this.buttons([]);
     const won = this.chips[0] > this.chips[1];

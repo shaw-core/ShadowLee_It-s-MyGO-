@@ -1,0 +1,301 @@
+// ============================================================
+// 坐车去的场景：家门口的地铁站（站厅 + 站台 + 列车）、商店街、电玩城、Livehouse 后台、终点站（隐藏）
+// ============================================================
+import * as THREE from 'three';
+import {
+  Place, M, B, F, C, S, decal, panel, glow, point, tagAll, toon, rnd, paint,
+  tileTex, plankTex, concreteTex, stripeTex, signTex, bench, figure, lanternString, stall, shell,
+} from './kit';
+import { skyline } from './placesNear';
+
+const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const wall = (root: THREE.Object3D, w: number, d: number, x: number, z: number, y = 2.5) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 5, d), new THREE.MeshBasicMaterial({ visible: false })); b.position.set(x, y, z); b.userData.keepMat = true; root.add(b); };
+const glowT = (t: THREE.Texture, k = 1.1) => new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(k, k, k), toneMapped: false });
+
+/** 一节车厢（侧面朝 +z）：白车身 + 色带 + 亮着的车窗 + 两扇能滑开的门 */
+function car(len = 9, band = 0x2f9e6e) {
+  const g = new THREE.Group();
+  g.add(B(len, 2.6, 2.8, toon(0xeef0f2), 0, 1.6, 0, 0.12, false));
+  g.add(F(len + 0.02, 0.22, 2.82, toon(band), 0, 1.05, 0, false));
+  for (let i = 0; i < 4; i++) g.add(panel(1.3, 0.75, glow(0xfff2dc, 1.25), -len / 2 + 1.2 + i * 2.2, 2.1, 1.405, 0));
+  const doors: THREE.Mesh[] = [];
+  for (const x of [-len / 4, len / 4]) for (const s of [-1, 1]) { const d = B(0.62, 2.0, 0.06, toon(0xd9dde2), x + s * 0.31, 1.3, 1.42, 0.01, false); d.userData.x0 = x + s * 0.31; d.userData.s = s; g.add(d); doors.push(d); g.add(panel(0.36, 0.7, glow(0xfff2dc, 1.15), x + s * 0.31, 1.75, 1.452, 0)); }
+  g.add(F(len, 0.4, 2.4, toon(0x3a3e48), 0, 0.2, 0, false));
+  g.userData.doors = doors; return g;
+}
+
+/** 列车停稳时（车头在 x = 0）各车门的 x：3 节车厢 × 每节 2 扇 */
+export const DOORS = [-11.35, -6.85, -2.25, 2.25, 6.85, 11.35];
+
+// ============================================================ 家门口的地铁站
+export function buildSubway(O: THREE.Vector3): Place {
+  const root = new THREE.Group(); root.position.copy(O);
+  // 站厅（y = 0）在北边，楼梯下到站台（y = -2.0）
+  const tileW = toon(0xffffff, tileTex('#eef0f2', '#c3c8ce', 8, [4, 2], 6));
+  const floorT = toon(0xffffff, tileTex('#d9d6d0', '#b2aca2', 4, [6, 4], 10));
+  root.add(F(16, 0.1, 8, floorT, 0, -0.05, -10));
+  root.add(F(16, 0.1, 8, toon(0xf2f2f0), 0, 3.85, -10));
+  root.add(F(16, 3.9, 0.2, tileW, 0, 1.95, -14.1)); root.add(F(0.2, 3.9, 8, tileW, -8.1, 1.95, -10)); root.add(F(0.2, 3.9, 8, tileW, 8.1, 1.95, -10));
+  // 地面出口楼梯（往北上去回街道）
+  for (let i = 0; i < 6; i++) root.add(F(2.6, (i + 1) * 0.2, 0.45, toon(0xffffff, concreteTex('#c8c2b8')), -6, (i + 1) * 0.1, -11.2 - i * 0.45));
+  for (const sx of [-1, 1]) root.add(F(0.12, 1.4, 2.8, tileW, -6 + sx * 1.36, 0.7, -12.3));
+  root.add(panel(2.4, 1.6, glow(0xfff6e6, 1.25), -6, 2.6, -13.98, 0));
+  // 闸机一排 + 售票机 + 线路图（色块）
+  for (let i = 0; i < 5; i++) { const x = -1.6 + i * 1.0; root.add(B(0.25, 1.0, 1.3, toon(0xcdd3da), x, 0.5, -8, 0.04)); root.add(panel(0.12, 0.1, glow(i === 2 ? 0xff7a6a : 0x6aff9a, 1.6), x, 1.02, -7.34, 0)); }
+  wall(root, 5.5, 1.3, -5.35, -8); wall(root, 4.6, 1.3, 5.8, -8);
+  const tvm = new THREE.Group(); tvm.position.set(5.5, 0, -13.6); root.add(tvm);
+  for (let i = 0; i < 3; i++) { tvm.add(B(0.9, 1.8, 0.6, toon(0xd9dde2), i * 1.0 - 1, 0.9, 0, 0.04)); tvm.add(panel(0.6, 0.45, glow(0x8fd0ff, 1.15), i * 1.0 - 1, 1.15, 0.31, 0)); }
+  root.add(panel(4.5, 1.0, toon(0xffffff, paint(512, 128, c => { c.fillStyle = '#fafafa'; c.fillRect(0, 0, 512, 128); const cols = ['#2f9e6e', '#e85d4a', '#3a78d6', '#ffb000']; cols.forEach((col, i) => { c.strokeStyle = col; c.lineWidth = 10; c.beginPath(); c.moveTo(30, 24 + i * 26); c.bezierCurveTo(160, 24 + i * 26 + (i - 1.5) * 20, 340, 24 + i * 26 - (i - 1.5) * 20, 482, 24 + i * 26); c.stroke(); for (let k = 0; k < 6; k++) { c.fillStyle = '#fff'; c.beginPath(); c.arc(30 + k * 90, 24 + i * 26, 7, 0, 7); c.fill(); c.strokeStyle = '#333'; c.lineWidth = 2; c.stroke(); } }); })), 5.5, 2.4, -13.98, 0));
+  for (const x of [-4, 0, 4]) root.add(B(2.4, 0.05, 0.25, glow(0xf4f8ff, 1.4), x, 3.78, -10, 0.01, false));
+  // 往南下到站台的宽楼梯
+  for (let i = 0; i < 10; i++) root.add(F(4, 2.0 - i * 0.2, 0.42, toon(0xffffff, concreteTex('#cfc9be')), 0, (2.0 - i * 0.2) / 2 - 2.0, -5.6 + i * 0.42));
+  for (const sx of [-1, 1]) { root.add(F(0.2, 2.0, 4.2, tileW, sx * 2.1, -1.0, -3.8)); }   // 楼梯两边的矮墙
+  wall(root, 0.3, 4.2, -2.1, -3.8, -1); wall(root, 0.3, 4.2, 2.1, -3.8, -1);
+  // 站台（y = -2.0）：长 40，宽 5，南边是轨道
+  root.add(F(40, 0.2, 6, floorT, 0, -2.1, -2.6));
+  root.add(decal(40, 0.3, toon(0xffd23c, paint(64, 64, c => { c.fillStyle = '#ffd23c'; c.fillRect(0, 0, 64, 64); c.fillStyle = '#e0b020'; for (let y = 8; y < 64; y += 16) for (let x = 8; x < 64; x += 16) { c.beginPath(); c.arc(x, y, 4, 0, 7); c.fill(); } })), 0, -1.99, 0.0));
+  for (const sx of [-1, 1]) root.add(F(18, 3.6, 0.2, tileW, sx * 11, -0.2, -5.7));
+  root.add(F(40, 0.2, 10, toon(0xf0f0ee), 0, 1.7, -1));
+  for (let x = -18; x <= 18; x += 6) { root.add(B(0.6, 3.6, 0.6, toon(0xffffff, tileTex('#2f9e6e', '#1f7a52', 4, [1, 4], 8)), x, -0.2, -3.2, 0.03)); }
+  for (let x = -16; x <= 16; x += 4) root.add(B(2.6, 0.05, 0.22, glow(0xf4f8ff, 1.35), x, 1.58, -2.5, 0.01, false));
+  // 屏蔽门（半高）：每节车厢两扇，平时关着，列车停稳后打开
+  const psd: THREE.Mesh[] = [];
+  for (let x = -18; x <= 18; x += 1.6) {
+    const gap = DOORS.some(d => Math.abs(x - d) < 1.0);
+    if (gap) continue;
+    root.add(B(1.5, 1.4, 0.08, new THREE.MeshToonMaterial({ color: 0xcfe6f2, transparent: true, opacity: 0.5 }), x, -1.3, 0.3, 0.02));
+  }
+  for (const d of DOORS) for (const s of [-1, 1]) { const door = B(0.8, 1.4, 0.06, new THREE.MeshToonMaterial({ color: 0xdff0ff, transparent: true, opacity: 0.6 }), d + s * 0.4, -1.3, 0.3, 0.01); door.userData.x0 = d + s * 0.4; door.userData.s = s; root.add(door); psd.push(door); root.add(panel(0.5, 0.1, glow(0xff9a5a, 1.2), d + s * 0.4, -0.55, 0.34, 0)); }
+  // 时刻屏（没有字，只有亮点阵）
+  const board = paint(256, 64, c => { c.fillStyle = '#111'; c.fillRect(0, 0, 256, 64); for (let y = 6; y < 60; y += 6) for (let x = 6; x < 250; x += 6) if (rnd() < 0.3) { c.fillStyle = rnd() < 0.5 ? '#ff9a3a' : '#7fe08a'; c.fillRect(x, y, 4, 4); } });
+  for (const x of [-8, 8]) { root.add(B(2.6, 0.7, 0.2, toon(0x2a2a30), x, 0.9, -3.0, 0.03, false)); root.add(panel(2.4, 0.56, glowT(board, 1.0), x, 0.9, -2.89, 0)); }
+  for (const x of [-12, -2, 10]) { const b = bench(1.6, 0xe8a24a); b.position.set(x, -2.0, -4.8); tagAll(b); root.add(b); }
+  // 轨道（站台南边，低 1.2）+ 隧道口（两头黑）
+  root.add(F(60, 0.2, 4, toon(0x4a4a50), 0, -3.3, 2.6, false));
+  for (const z of [1.9, 3.3]) root.add(F(60, 0.12, 0.12, toon(0x9aa0a8), 0, -3.1, z, false));
+  for (let x = -30; x < 30; x += 0.8) root.add(F(0.2, 0.08, 2.0, toon(0x6a5a4a), x, -3.17, 2.6, false));
+  root.add(F(60, 5, 0.3, tileW, 0, -1.0, 5.0, false));
+  for (const x of [-20.5, 20.5]) root.add(F(0.4, 5, 5, toon(0x18181c), x, -1.0, 2.6, false));
+  wall(root, 40, 0.3, 0, 0.45, -1); wall(root, 0.3, 6, -19.8, -2.6, -1); wall(root, 0.3, 6, 19.8, -2.6, -1);
+  // 列车：3 节车厢，从西边隧道开进来停在站台，开门，再开走
+  const train = new THREE.Group(); train.position.set(-60, -2.4, 2.6); root.add(train);
+  for (let i = 0; i < 3; i++) { const c = car(9); c.position.x = (i - 1) * 9.1; c.rotation.y = Math.PI; train.add(c); }
+  const head = point(train, 0xfff2dc, 0, 14, 14, 1.5, 0);
+  root.add(shell(70, 14, 30, 0x16161c, 0, 0, -4));
+  // 站台上的几个乘客剪影
+  for (const [x, col] of [[-15, 0x6a6e86], [7, 0x8a6a5a], [12, 0x5a7a6a]] as const) { const f = figure(col); f.position.set(x, -2.0, -3.9); f.rotation.y = Math.PI; tagAll(f, false); root.add(f); }
+  point(root, 0xf2f6ff, 4.0, 18, 0, 1.2, -2.5, true); point(root, 0xf2f6ff, 2.5, 14, -12, 1.2, -2.5); point(root, 0xf2f6ff, 2.5, 14, 12, 1.2, -2.5);
+  point(root, 0xf2f6ff, 3.0, 14, 0, 3.4, -10, false);
+  const w = (x: number, y: number, z: number) => V(O.x + x, O.y + y, O.z + z);
+  return {
+    root, spawn: w(-6, 0, -10.0), yaw: 0, profile: 'indoor', fog: [0x1a1a22, 30, 80],
+    spots: { exit: w(-6, 1.2, -13.3), ticket: w(5.5, 0, -12.8), gate: w(0.4, 0, -8), board: w(-8, -2, -3.6), arrive: w(2.25, -2, -1.0), ...Object.fromEntries(DOORS.map((d, i) => ['door' + i, w(d, -2, -0.2)])) },
+    objs: { train, head, ...Object.fromEntries(psd.map((d, i) => ['psd' + i, d])) },
+  };
+}
+
+// ============================================================ 商店街（带拱顶的步行街）
+export function buildShotengai(O: THREE.Vector3): Place {
+  const root = new THREE.Group(); root.position.copy(O);
+  const L = 44, Wd = 7;
+  root.add(F(Wd, 0.1, L, toon(0xffffff, tileTex('#d8cbb6', '#b9ab95', 3, [2, 12], 16)), 0, -0.05, 0));
+  root.add(decal(1.2, L, toon(0xffffff, tileTex('#c98a6a', '#a8694c', 2, [1, 20], 10)), 0, 0.004, 0));
+  // 拱顶：半透明的拱形采光顶 + 钢拱
+  for (let z = -L / 2; z <= L / 2; z += 4) { const a = M(new THREE.TorusGeometry(Wd / 2 + 0.2, 0.06, 6, 24, Math.PI), toon(0x7a8490), 0, 5.0, z, false); root.add(a); }
+  const roofGeo = new THREE.CylinderGeometry(Wd / 2 + 0.2, Wd / 2 + 0.2, L, 24, 1, true, -Math.PI / 2, Math.PI);
+  const roof = M(roofGeo, new THREE.MeshBasicMaterial({ color: 0xffe6cc, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }), 0, 5.0, 0, false, false); roof.rotation.x = Math.PI / 2; roof.rotation.z = Math.PI / 2; root.add(roof);
+  // 两边的店（每家 4 米宽）：门面颜色、布篷、店招（图形）、亮着的橱窗
+  const shops: { kind: Parameters<typeof signTex>[2]; bg: string; side: 1 | -1; z: number }[] = [
+    { kind: 'claw', bg: '#ff6b8a', side: -1, z: -14 }, { kind: 'fish', bg: '#e85d4a', side: 1, z: -14 },
+    { kind: 'disc', bg: '#3a3a5a', side: -1, z: -6 }, { kind: 'capsule', bg: '#ffd25a', side: 1, z: -6 },
+    { kind: 'cup', bg: '#8a5a3a', side: -1, z: 2 }, { kind: 'panda', bg: '#2f9e6e', side: 1, z: 2 },
+    { kind: 'note', bg: '#6a4ab0', side: -1, z: 10 }, { kind: 'star', bg: '#3a78d6', side: 1, z: 10 },
+  ];
+  const facadeCols = [0xf2e6d6, 0xe6efe9, 0xf4e2e2, 0xe2e8f4];
+  for (const [i, s] of shops.entries()) {
+    const x = s.side * (Wd / 2 + 0.1), ry = s.side < 0 ? Math.PI / 2 : -Math.PI / 2;
+    const g = new THREE.Group(); g.position.set(x, 0, s.z); g.rotation.y = ry; root.add(g);
+    g.add(F(7.6, 7, 0.3, toon(facadeCols[i % 4]), 0, 3.5, -0.2));
+    g.add(panel(3.4, 2.2, glow(0xffe2b8, 0.95), 0, 1.5, -0.04, 0));
+    g.add(F(3.6, 0.1, 0.1, toon(0x5a4a3a), 0, 2.65, 0));
+    const aw = M(new THREE.PlaneGeometry(3.8, 1.0), toon(0xffffff, stripeTex(s.bg, '#ffffff', 10, [1, 1]), { side: THREE.DoubleSide }), 0, 2.9, 0.45, false); aw.rotation.x = -0.9; g.add(aw);
+    g.add(panel(3.0, 0.75, glowT(signTex(s.bg, '#ffffff', s.kind), 1.05), 0, 3.85, 0.0, 0));
+  }
+  // 中间吊着的灯笼和彩旗
+  for (let z = -18; z <= 18; z += 6) root.add(lanternString(V(-Wd / 2, 4.2, z), V(Wd / 2, 4.2, z), 6));
+  // 抓娃娃机（两台）、扭蛋机墙、鲷鱼烧摊、唱片箱
+  const claw = (x: number, z: number, col: number) => {
+    const g = new THREE.Group(); g.position.set(x, 0, z); root.add(g);
+    g.add(B(1.1, 0.9, 1.1, toon(col), 0, 0.45, 0, 0.05)); g.add(M(new THREE.BoxGeometry(1.0, 1.1, 1.0), new THREE.MeshBasicMaterial({ color: 0xdff4ff, transparent: true, opacity: 0.18, depthWrite: false }), 0, 1.45, 0, true, false));
+    g.add(B(1.1, 0.3, 1.1, toon(col), 0, 2.15, 0, 0.05)); g.add(panel(0.9, 0.22, glow(0xffffff, 1.3), 0, 2.15, 0.56, 0));
+    for (let i = 0; i < 8; i++) g.add(S(0.12, toon([0xffffff, 0x222222, 0xffc0cb, 0x9ad0ff][i % 4]), (rnd() - 0.5) * 0.7, 1.0 + rnd() * 0.15, (rnd() - 0.5) * 0.7));
+    const crane = new THREE.Group(); crane.position.set(0, 1.85, 0); g.add(crane); crane.add(C(0.01, 0.01, 0.3, toon(0x9aa0a8), 0, 0.12, 0, 6, false)); for (let k = 0; k < 3; k++) { const f = B(0.02, 0.16, 0.02, toon(0xd0d4da), Math.cos(k * 2.1) * 0.06, -0.06, Math.sin(k * 2.1) * 0.06, 0.005, false); f.rotation.z = 0.4; crane.add(f); }
+    point(g, 0xffd0e0, 0.6, 3, 0, 1.6, 0.6); return { g, crane };
+  };
+  const c1 = claw(-2.6, -15.5, 0xff6b8a), c2 = claw(-2.6, -12.5, 0x6fb7ff);
+  const gacha = new THREE.Group(); gacha.position.set(2.8, 0, -6); gacha.rotation.y = -Math.PI / 2; root.add(gacha);
+  for (let i = 0; i < 6; i++) for (let lv = 0; lv < 2; lv++) { const x = -1.5 + i * 0.6, y = 0.55 + lv * 0.95; gacha.add(B(0.55, 0.9, 0.5, toon([0xff6b8a, 0xffd25a, 0x6fb7ff, 0x7fd08a][(i + lv) % 4]), x, y, 0, 0.04)); gacha.add(M(new THREE.SphereGeometry(0.2, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 }), x, y + 0.12, 0.2, false, false)); }
+  const taiyaki = stall('#e85d4a', '#fff4e8', 2.6); taiyaki.position.set(2.4, 0, -14); taiyaki.rotation.y = -Math.PI / 2; tagAll(taiyaki); root.add(taiyaki);
+  for (let i = 0; i < 6; i++) { const f = M(new THREE.SphereGeometry(0.08, 10, 8), toon(0xc98a3a), 2.1 + (i % 3) * 0.12, 0.96, -14.3 + Math.floor(i / 3) * 0.3, false); f.scale.set(1.6, 0.5, 1); taiyaki.parent!.add(f); }
+  const steam: THREE.Mesh[] = []; for (let i = 0; i < 4; i++) { const s = S(0.1, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.2, depthWrite: false }), 2.2, 1.1, -14); root.add(s); steam.push(s); }
+  const crates = new THREE.Group(); crates.position.set(-2.8, 0, -6); root.add(crates);
+  for (let i = 0; i < 3; i++) { crates.add(B(0.6, 0.5, 0.6, toon(0xb98b5e, plankTex('#b98b5e')), 0, 0.25, -1 + i * 0.7, 0.02)); for (let k = 0; k < 6; k++) crates.add(panel(0.5, 0.5, toon([0x222, 0xe85d4a, 0x3a78d6, 0xffd25a][(i + k) % 4]), 0.0, 0.45, -1.2 + i * 0.7 + k * 0.06, Math.PI / 2)); }
+  // 行人剪影 + 两头：一头是地铁站入口（回家），一头是拐角（墙）
+  for (const [x, z, col] of [[-1.5, 6, 0x6a6e86], [1.8, -2, 0x8a6a5a], [0.6, 14, 0x5a7a6a], [-2.1, -9, 0xa06a8a]] as const) { const f = figure(col); f.position.set(x, 0, z); f.rotation.y = rnd() * 6; tagAll(f, false); root.add(f); }
+  const st = new THREE.Group(); st.position.set(0, 0, L / 2 - 0.6); root.add(st);
+  st.add(F(Wd, 6, 0.3, toon(0xe8e4dc), 0, 3, 0.4)); st.add(panel(2.4, 2.6, toon(0x1a1a22), 0, 1.3, 0.24, Math.PI)); st.add(panel(2.6, 0.6, glowT(signTex('#2f9e6e', '#fff', 'train'), 1.05), 0, 3.0, 0.24, Math.PI));
+  root.add(F(Wd, 6, 0.3, toon(0xe8e4dc), 0, 3, -L / 2 - 0.2));
+  wall(root, Wd, 0.3, 0, L / 2 - 0.3); wall(root, Wd, 0.3, 0, -L / 2); wall(root, 0.3, L, -Wd / 2 + 0.2, 0); wall(root, 0.3, L, Wd / 2 - 0.2, 0);
+  for (let z = -18; z <= 18; z += 9) point(root, 0xffd9a8, 2.2, 10, 0, 3.8, z, z === 0);
+  root.add(skyline(46, 26, 0.9, 0x8a8478));
+  for (const sx of [-1, 1]) root.add(F(14, 9, L + 4, toon(0xd9cfc2), sx * (Wd / 2 + 7.4), 4.5, 0, false));   // 两侧店铺后面的楼体
+  const w = (x: number, y: number, z: number) => V(O.x + x, O.y + y, O.z + z);
+  return {
+    root, spawn: w(0, 0, L / 2 - 2.2), yaw: Math.PI, profile: 'outdoor', fog: [0xd8b8a8, 20, 60],
+    spots: { exit: w(0, 0, L / 2 - 1.4), claw1: w(-1.85, 0, -15.5), claw2: w(-1.85, 0, -12.5), taiyaki: w(1.5, 0, -14), gacha: w(1.9, 0, -6), records: w(-2.0, 0, -6), cafe: w(-2.6, 0, 2), panda: w(2.6, 0, 2) },
+    objs: { crane1: c1.crane, crane2: c2.crane },
+    anim: (_dt, t) => steam.forEach((s, i) => { const k = (t * 0.35 + i / 4) % 1; s.position.y = 1.1 + k * 0.7; (s.material as THREE.MeshBasicMaterial).opacity = 0.22 * (1 - k); s.scale.setScalar(0.5 + k); }),
+  };
+}
+
+// ============================================================ 电玩城
+export function buildArcade(O: THREE.Vector3): Place {
+  const root = new THREE.Group(); root.position.copy(O);
+  const W = 14, D = 10, H = 3.4;
+  const carpet = paint(512, 512, c => { c.fillStyle = '#1e1640'; c.fillRect(0, 0, 512, 512); for (let i = 0; i < 160; i++) { c.fillStyle = ['#ff3d8b', '#3df2ff', '#ffe03d', '#7a5cff'][i % 4]; c.save(); c.translate(rnd() * 512, rnd() * 512); c.rotate(rnd() * 6); if (i % 3 === 0) c.fillRect(-10, -3, 20, 6); else if (i % 3 === 1) { c.beginPath(); c.arc(0, 0, 7, 0, 7); c.fill(); } else { c.beginPath(); c.moveTo(0, -9); c.lineTo(8, 6); c.lineTo(-8, 6); c.fill(); } c.restore(); } });
+  carpet.wrapS = carpet.wrapT = THREE.RepeatWrapping; carpet.repeat.set(4, 3);
+  root.add(F(W, 0.1, D, toon(0xffffff, carpet), 0, -0.05, 0));
+  root.add(F(W, 0.1, D, toon(0x15121e), 0, H + 0.05, 0));
+  const wallM = toon(0x4a3c70);
+  root.add(F(W, H, 0.2, wallM, 0, H / 2, -D / 2 - 0.1)); root.add(F(W, H, 0.2, wallM, 0, H / 2, D / 2 + 0.1)); root.add(F(0.2, H, D, wallM, -W / 2 - 0.1, H / 2, 0)); root.add(F(0.2, H, D, wallM, W / 2 + 0.1, H / 2, 0));
+  // 墙上的霓虹灯管
+  const neon = (pts: [number, number][], col: number, z: number, x0 = 0) => { const p = pts.map(([x, y]) => V(x0 + x, y, z)); root.add(M(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p), 64, 0.03, 6), glow(col, 2.2), 0, 0, 0, false, false)); };
+  neon(Array.from({ length: 30 }, (_, i) => [-6 + i * 0.4, 2.8 + Math.sin(i * 0.8) * 0.12] as [number, number]), 0xff3d8b, -D / 2 + 0.02);
+  neon(Array.from({ length: 30 }, (_, i) => [-6 + i * 0.4, 2.5 + Math.sin(i * 0.8 + 1) * 0.12] as [number, number]), 0x3df2ff, -D / 2 + 0.02);
+  neon(Array.from({ length: 13 }, (_, i) => { const a = i / 12 * Math.PI * 2; return [Math.cos(a) * 0.6, 1.9 + Math.sin(a) * 0.6] as [number, number]; }), 0xffe03d, D / 2 - 0.02, 4);
+  // 太鼓机：两面鼓 + 大屏幕
+  const taiko = new THREE.Group(); taiko.position.set(-4.5, 0, -3.6); root.add(taiko);
+  taiko.add(B(1.8, 2.4, 1.0, toon(0xe85d4a), 0, 1.2, -0.5, 0.06)); taiko.add(panel(1.5, 0.9, glow(0xffd8a0, 1.2), 0, 1.75, 0.01, 0));
+  for (const x of [-0.45, 0.45]) { taiko.add(C(0.32, 0.32, 0.4, toon(0x8a3a2a), x, 0.95, 0.35, 20)); const top = C(0.3, 0.3, 0.02, toon(0xf4ead8), x, 1.16, 0.35, 20, false); taiko.add(top); }
+  // 音游机（圆形屏幕 + 按键）
+  const rhythm = new THREE.Group(); rhythm.position.set(-1.6, 0, -3.8); root.add(rhythm);
+  rhythm.add(B(1.3, 2.2, 1.0, toon(0xf4f4f8), 0, 1.1, -0.4, 0.08)); rhythm.add(M(new THREE.CircleGeometry(0.5, 32), glow(0x9a7aff, 1.2), 0, 1.5, 0.11, false, false));
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; rhythm.add(S(0.06, glow([0xff3d8b, 0x3df2ff][i % 2], 1.6), Math.cos(a) * 0.58, 1.5 + Math.sin(a) * 0.58, 0.12)); }
+  // 推币机（中间一台大的）
+  const pusher = new THREE.Group(); pusher.position.set(2.2, 0, -2.8); root.add(pusher);
+  pusher.add(B(2.4, 1.0, 1.6, toon(0xffd25a), 0, 0.5, 0, 0.06)); pusher.add(M(new THREE.BoxGeometry(2.2, 0.8, 1.4), new THREE.MeshBasicMaterial({ color: 0xe0f6ff, transparent: true, opacity: 0.15, depthWrite: false }), 0, 1.4, 0, true, false)); pusher.add(B(2.4, 0.5, 1.6, toon(0xffd25a), 0, 2.05, 0, 0.06));
+  const coinsI = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.045, 0.045, 0.012, 12), new THREE.MeshToonMaterial({ color: 0xf2c94c }), 120); const mt = new THREE.Matrix4();
+  for (let i = 0; i < 120; i++) { mt.makeRotationFromEuler(new THREE.Euler(rnd() * 0.3, 0, rnd() * 0.3)); mt.setPosition(-0.9 + rnd() * 1.8, 1.02 + rnd() * 0.04, -0.5 + rnd() * 1.0); coinsI.setMatrixAt(i, mt); }
+  coinsI.userData.keepMat = true; coinsI.userData.noCollide = true; pusher.add(coinsI);
+  const plate = B(2.0, 0.08, 0.5, toon(0xc0c6ce), 0, 1.1, -0.5, 0.01, false); pusher.add(plate);
+  point(pusher, 0xfff0b0, 0.8, 3, 0, 1.6, 0.6);
+  // 两排娃娃机 + 大头贴机
+  for (let i = 0; i < 4; i++) { const g = new THREE.Group(); g.position.set(-5 + i * 1.4, 0, 3.8); g.rotation.y = Math.PI; root.add(g); g.add(B(1.2, 2.2, 1.1, toon([0xff6b8a, 0x6fb7ff, 0x7fd08a, 0xb388eb][i]), 0, 1.1, 0, 0.06)); g.add(panel(1.0, 1.0, glow(0xfff0f6, 0.9), 0, 1.4, 0.56, 0)); }
+  const puri = new THREE.Group(); puri.position.set(5, 0, 3.2); root.add(puri); puri.add(B(2.0, 2.4, 1.8, toon(0xff9ac8), 0, 1.2, 0, 0.08)); const curtain = M(new THREE.PlaneGeometry(1.2, 1.8, 8, 1), toon(0xfff0f6, null, { side: THREE.DoubleSide }), 0, 1.1, -0.92, false); puri.add(curtain);
+  // 门（回车站）+ 点光
+  root.add(B(1.6, 2.4, 0.1, toon(0x3a3550), 6.0, 1.2, -D / 2 + 0.05, 0.02)); root.add(panel(1.4, 0.4, glowT(signTex('#2f9e6e', '#fff', 'train'), 1.05), 6.0, 2.65, -D / 2 + 0.12, 0));
+  point(root, 0xff6ab0, 4.0, 10, -4, 2.8, -2); point(root, 0x6ae8ff, 4.0, 10, 3, 2.8, -2); point(root, 0xfff0d8, 4.5, 12, 0, 3.0, 1.5, true);
+  root.add(shell(30, 12, 26, 0x120e1c, 0, 2, 0));
+  for (const x of [-4.5, 0, 4.5]) for (const z of [-2.5, 2.5]) root.add(B(1.6, 0.05, 0.3, glow(0xf6eaff, 1.3), x, H - 0.03, z, 0.01, false));
+  const w = (x: number, y: number, z: number) => V(O.x + x, O.y + y, O.z + z);
+  return {
+    root, spawn: w(6, 0, -3.6), yaw: Math.PI, profile: 'indoor', fog: [0x1a1428, 18, 40],
+    spots: { exit: w(6, 0, -4.4), taiko: w(-4.5, 0, -2.6), rhythm: w(-1.6, 0, -2.9), pusher: w(2.2, 0, -1.6), claw: w(-3, 0, 2.6), puri: w(5, 0, 2.0) },
+    objs: { plate, coinsI },
+  };
+}
+
+// ============================================================ Livehouse 后台
+export function buildBackstage(O: THREE.Vector3): Place {
+  const root = new THREE.Group(); root.position.copy(O);
+  // 窄走廊（x -1..1，z 0..12）→ 休息室（东侧）→ 舞台侧门（北端）→ 舞台（z -4..-12）
+  const conc = toon(0xffffff, concreteTex('#4a4650', [3, 3]));
+  root.add(F(2.4, 0.1, 14, conc, 0, -0.05, 6)); root.add(F(2.4, 0.1, 14, toon(0x22202a), 0, 2.85, 6));
+  const posterCols = ['#ff3d8b', '#3df2ff', '#ffe03d', '#7a5cff', '#ff8a3d', '#ffffff'];
+  root.add(F(0.2, 2.9, 14, toon(0x3a3640), -1.3, 1.45, 6));
+  root.add(F(0.2, 2.9, 6, toon(0x3a3640), 1.3, 1.45, 10)); root.add(F(0.2, 2.9, 3, toon(0x3a3640), 1.3, 1.45, 1.5));
+  for (let i = 0; i < 14; i++) {
+    const tex = paint(128, 180, c => { c.fillStyle = posterCols[i % 6]; c.fillRect(0, 0, 128, 180); c.fillStyle = 'rgba(0,0,0,0.75)'; c.beginPath(); c.arc(64, 70, 36, 0, 7); c.fill(); for (let k = 0; k < 5; k++) { c.fillStyle = posterCols[(i + k + 1) % 6]; c.fillRect(16, 120 + k * 10, 40 + rnd() * 60, 5); } });
+    const p = panel(0.5, 0.7, toon(0xffffff, tex), -1.19, 1.4 + (rnd() - 0.5) * 0.4, 0.8 + i * 0.85, Math.PI / 2); p.rotation.z = (rnd() - 0.5) * 0.15; root.add(p);
+  }
+  for (let z = 2; z <= 12; z += 3) root.add(B(0.6, 0.05, 0.2, glow(0xffe0b8, 1.2), 0, 2.78, z, 0.01, false));
+  // 休息室：化妆镜（一圈灯泡）、沙发、衣架、调音台
+  root.add(F(5, 0.1, 4.6, toon(0xffffff, plankTex('#6a4a3a', [2, 2])), 3.8, -0.05, 6)); root.add(F(5, 0.1, 4.6, toon(0x22202a), 3.8, 2.85, 6));
+  root.add(F(5, 2.9, 0.2, toon(0x4a3f4a), 3.8, 1.45, 3.6)); root.add(F(5, 2.9, 0.2, toon(0x4a3f4a), 3.8, 1.45, 8.4)); root.add(F(0.2, 2.9, 4.6, toon(0x4a3f4a), 6.4, 1.45, 6));
+  const mirror = new THREE.Group(); mirror.position.set(6.25, 0, 6); mirror.rotation.y = -Math.PI / 2; root.add(mirror);
+  mirror.add(B(2.4, 0.8, 0.5, toon(0xf4ece0), 0, 0.4, 0.2, 0.03)); mirror.add(panel(1.8, 1.0, new THREE.MeshBasicMaterial({ color: 0xbfd4e6 }), 0, 1.5, 0.02, 0));
+  for (let i = 0; i < 14; i++) { const t = i / 13; const x = i < 5 ? -0.95 : i < 9 ? -0.95 + (i - 4) * 0.475 : 0.95; const y = i < 5 ? 1.0 + t * 2.6 : i < 9 ? 2.05 : 2.05 - (i - 9) * 0.26; mirror.add(S(0.04, glow(0xfff0c8, 2.0), x, y, 0.06)); }
+  const sofa = new THREE.Group(); sofa.position.set(3.4, 0, 8.0); root.add(sofa);
+  sofa.add(B(2.2, 0.45, 0.8, toon(0x8a3a5a), 0, 0.22, 0, 0.08)); sofa.add(B(2.2, 0.6, 0.2, toon(0x8a3a5a), 0, 0.6, 0.32, 0.08));
+  const rack = new THREE.Group(); rack.position.set(2.0, 0, 4.0); root.add(rack); rack.add(C(0.02, 0.02, 1.6, toon(0x9aa0a8), 0, 1.6, 0, 6, false)); rack.children[0].rotation.z = Math.PI / 2;
+  for (const x of [-0.8, 0.8]) rack.add(C(0.02, 0.02, 1.6, toon(0x9aa0a8), x, 0.8, 0, 6)); for (let i = 0; i < 4; i++) rack.add(B(0.4, 0.8, 0.08, toon([0x3f6fd0, 0xf4ead8, 0x2a2a30, 0xff9ac8][i]), -0.5 + i * 0.34, 1.15, 0, 0.03, false));
+  const desk = new THREE.Group(); desk.position.set(4.6, 0, 4.2); root.add(desk);
+  desk.add(B(1.6, 0.8, 0.7, toon(0x2a2a30), 0, 0.4, 0, 0.03)); const top = B(1.5, 0.06, 0.6, toon(0x3a3a44), 0, 0.85, 0, 0.01); top.rotation.x = -0.2; desk.add(top);
+  for (let i = 0; i < 12; i++) desk.add(S(0.015, glow([0x6aff9a, 0xffd25a, 0xff6a6a][i % 3], 2.0), -0.6 + i * 0.11, 0.9, -0.05));
+  // 舞台：北端的侧门 → 黑色舞台 + 灯架 + 观众荧光棒（发光点）
+  root.add(B(1.6, 2.3, 0.1, toon(0x1a1a20), 0, 1.15, -0.95, 0.02));
+  const stage = new THREE.Group(); stage.position.set(0, 0, -8); root.add(stage);
+  stage.add(F(12, 0.8, 8, toon(0x18161c), 0, -0.4, 0)); stage.add(F(12, 0.1, 8, toon(0x101014), 0, 6, 0));
+  for (const x of [-5.5, 5.5]) stage.add(F(0.4, 6, 8, toon(0x101014), x, 3, 0));
+  const truss = F(11, 0.25, 0.25, toon(0x6a6e78), 0, 4.4, -0.5, false); stage.add(truss);
+  const spots: THREE.Mesh[] = [];
+  const beamFade = paint(4, 128, c => { const g = c.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, '#fff'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(0, 0, 4, 128); });
+  for (let i = 0; i < 6; i++) { const c = C(0.12, 0.16, 0.3, toon(0x2a2a30), -4 + i * 1.6, 4.2, -0.5, 10, false); c.rotation.x = 0.6; stage.add(c); const beam = M(new THREE.ConeGeometry(0.45, 4.4, 20, 1, true), new THREE.MeshBasicMaterial({ map: beamFade, color: new THREE.Color([0xff3d8b, 0x3df2ff, 0xffe03d][i % 3]), transparent: true, opacity: 0, depthWrite: false, side: THREE.FrontSide, blending: THREE.AdditiveBlending }), -4 + i * 1.6, 2.1, 0.2, false, false); stage.add(beam); spots.push(beam); }
+  const crowd = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(Array.from({ length: 300 * 3 }, (_, i) => i % 3 === 0 ? -5 + rnd() * 10 : i % 3 === 1 ? 0.5 + rnd() * 0.5 : -5.5 - rnd() * 6), 3)),
+    new THREE.PointsMaterial({ color: new THREE.Color(1.8, 0.9, 1.6), size: 0.08, toneMapped: false, transparent: true, opacity: 0.0, depthWrite: false }));
+  crowd.userData.keepMat = true; crowd.userData.noCollide = true; stage.add(crowd);
+  stage.add(F(12, 0.2, 9, toon(0x141218), 0, -1.0, -8.5));                         // 观众区地面（比舞台低）
+  for (let i = 0; i < 14; i++) { const f = figure(0x2a2834, 1.55); f.position.set(-5 + rnd() * 10, -0.9, -5.2 - rnd() * 5.5); f.rotation.y = rnd() * 0.6 - 0.3; tagAll(f, false); stage.add(f); }
+  for (const [x, col] of [[-3, 0xff6ab0], [0, 0xfff0d8], [3, 0x6ae8ff]] as const) { const sp = new THREE.SpotLight(col, 0, 12, 0.5, 0.6, 1.2); sp.position.set(x, 4.3, -0.5); sp.target.position.set(x * 0.3, 0, 1.5); stage.add(sp, sp.target); sp.name = 'stageSpot'; }
+  stage.add(C(0.04, 0.06, 1.4, toon(0x2a2a30), 0, 0.7, 2, 8)); stage.add(S(0.06, toon(0x3a3a44), 0, 1.45, 2));
+  wall(root, 12, 0.3, 0, -12); wall(root, 0.3, 8, -5.5, -8); wall(root, 0.3, 8, 5.5, -8);
+  wall(root, 2.4, 0.3, 0, 13); wall(root, 5, 0.3, 3.8, 3.5);
+  root.add(F(2.8, 2.9, 0.2, toon(0x3a3640), 0, 1.45, 13.1)); root.add(B(1.0, 2.1, 0.08, toon(0x6a6a74), 0, 1.05, 12.98, 0.02));
+  root.add(shell(30, 14, 40, 0x0c0a10, 0, 2, 0));
+  point(root, 0xffd9b0, 1.8, 8, 0, 2.4, 6, true); point(root, 0xfff0c8, 1.4, 6, 4.6, 2.2, 6); const stageLight = point(stage, 0xffb0e0, 0.4, 14, 0, 4, 1);
+  const w = (x: number, y: number, z: number) => V(O.x + x, O.y + y, O.z + z);
+  return {
+    root, spawn: w(0, 0, 11.8), yaw: Math.PI, profile: 'indoor', fog: [0x18141e, 14, 36],
+    spots: { exit: w(0, 0, 12.6), mirror: w(5.4, 0, 6), sofa: w(3.4, 0, 7.2), desk: w(4.6, 0, 4.9), rack: w(2.0, 0, 4.6), stageDoor: w(0, 0, -0.4), stage: w(0, 0, -6) },
+    objs: { crowd, stageLight, ...Object.fromEntries(spots.map((s, i) => ['beam' + i, s])) },
+  };
+}
+
+// ============================================================ 终点站（坐过站才会到）
+export function buildTerminus(O: THREE.Vector3): Place {
+  const root = new THREE.Group(); root.position.copy(O);
+  const floorT = toon(0xffffff, tileTex('#a9b0b8', '#7f8790', 4, [10, 2], 8));
+  root.add(F(50, 0.2, 6, floorT, 0, -0.1, -2.6));
+  root.add(decal(50, 0.3, toon(0xc9b040), 0, 0.01, 0));
+  root.add(F(50, 4, 0.2, toon(0xffffff, tileTex('#b8c4cc', '#8a96a0', 8, [12, 2], 4)), 0, 2, -5.7));
+  root.add(F(50, 0.2, 10, toon(0x8a929a), 0, 3.6, -1));
+  for (let x = -22; x <= 22; x += 8) root.add(B(0.6, 3.6, 0.6, toon(0x9aa4ae), x, 1.8, -3.2, 0.03));
+  const lights: THREE.Mesh[] = [];
+  for (let x = -22; x <= 22; x += 4) { const l = B(2.6, 0.05, 0.2, glow(0xd8f0ff, 1.25), x, 3.48, -2.5, 0.01, false); root.add(l); lights.push(l); }
+  // 时刻屏：只有乱码一样的色块，偶尔整屏闪一下
+  const boardTex = paint(256, 64, c => { c.fillStyle = '#05060a'; c.fillRect(0, 0, 256, 64); for (let i = 0; i < 80; i++) { c.fillStyle = rnd() < 0.5 ? '#6af0ff' : '#ff6a9a'; c.fillRect(rnd() * 250, rnd() * 58, 3 + rnd() * 10, 3); } });
+  const board = panel(2.4, 0.56, new THREE.MeshBasicMaterial({ map: boardTex, color: new THREE.Color(1.1, 1.1, 1.1), toneMapped: false }), 0, 2.4, -2.89, 0);
+  root.add(B(2.6, 0.7, 0.2, toon(0x2a2a30), 0, 2.4, -3.0, 0.03, false)); root.add(board);
+  root.add(F(60, 0.2, 4, toon(0x3a3a40), 0, -1.3, 2.6, false));
+  for (const z of [1.9, 3.3]) root.add(F(60, 0.12, 0.12, toon(0x8a9098), 0, -1.1, z, false));
+  root.add(F(60, 5, 0.3, toon(0x6a7480), 0, 1, 5.0, false));
+  // 停着的列车（回去用）
+  const train = new THREE.Group(); train.position.set(-6, -0.4, 2.6); root.add(train);
+  for (let i = 0; i < 2; i++) { const c = car(9, 0x6a7aa8); c.position.x = (i - 0.5) * 9.1; c.rotation.y = Math.PI; train.add(c); }
+  // 站台另一头的「电视头」剪影：走近就不见了
+  const tv = new THREE.Group(); tv.position.set(20, 0, -3.4); root.add(tv);
+  tv.add(M(new THREE.CapsuleGeometry(0.2, 0.8, 4, 10), toon(0x2a2a34), 0, 0.75, 0, false));
+  tv.add(B(0.62, 0.48, 0.42, toon(0x3a3a44), 0, 1.62, 0, 0.04, false)); tv.add(panel(0.5, 0.36, glow(0x9ad8ff, 1.4), 0, 1.62, 0.215, 0));
+  for (const s of [-1, 1]) { const ant = C(0.008, 0.008, 0.3, toon(0x2a2a34), s * 0.12, 2.0, 0, 4, false); ant.rotation.z = -s * 0.5; tv.add(ant); }
+  tv.rotation.y = -Math.PI / 2;
+  wall(root, 50, 0.3, 0, 0.45); wall(root, 0.3, 6, -24.8, -2.6); wall(root, 0.3, 6, 24.8, -2.6);
+  point(root, 0xcfe8ff, 2.0, 16, -8, 3.0, -2.5, true); point(root, 0xcfe8ff, 1.4, 14, 10, 3.0, -2.5);
+  const tvLight = point(tv, 0x9ad8ff, 0.8, 3, 0, 1.6, 0.6);
+  root.add(shell(70, 14, 30, 0x2a3240, 0, 0, -2));
+  const w = (x: number, y: number, z: number) => V(O.x + x, O.y + y, O.z + z);
+  return {
+    root, spawn: w(-6, 0, -1.4), yaw: Math.PI, profile: 'indoor', fog: [0x8ea0b8, 6, 34],
+    spots: { door: w(-6 - 4.55 + 2.25, 0, -0.2), door2: w(-6 + 4.55 - 2.25, 0, -0.2), board: w(0, 0, -3.6), tv: w(20, 0, -3.4) },
+    objs: { tv, tvLight, board, ...Object.fromEntries(lights.map((l, i) => ['light' + i, l])) },
+  };
+}

@@ -278,6 +278,21 @@ export async function buildBedroom(): Promise<Bedroom> {
     placeGrounded('rubber_duck_toy', 0.10, wx1 - 0.18, wy0, W.z1 - 0.13, Math.PI, true),
   ]);
 
+  // ---- 西墙上的挂历（按 E 换外面的天色：傍晚 / 夜晚 / 雨天 / 夏日祭）----
+  {
+    const calTex = canvasTex(256, 320, c => {
+      c.fillStyle = '#fffaf2'; c.fillRect(0, 0, 256, 320);
+      c.fillStyle = '#e85d4a'; c.fillRect(0, 0, 256, 70);
+      c.fillStyle = '#fff'; for (const x of [40, 216]) { c.beginPath(); c.arc(x, 14, 8, 0, 7); c.fill(); }
+      c.strokeStyle = '#d8cfc2'; c.lineWidth = 2;
+      for (let y = 0; y < 5; y++) for (let x = 0; x < 7; x++) c.strokeRect(14 + x * 33, 86 + y * 44, 30, 40);
+      c.strokeStyle = '#e85d4a'; c.lineWidth = 5; c.beginPath(); c.arc(14 + 5 * 33 + 15, 86 + 3 * 44 + 20, 17, 0, 7); c.stroke();
+      c.fillStyle = '#ffb347'; c.beginPath(); c.arc(128, 36, 18, 0, 7); c.fill();
+    });
+    const cal = mesh(new THREE.PlaneGeometry(0.34, 0.42), toon(0xffffff, calTex), W.x0 + 0.006, 1.5, -7.1, false);
+    cal.rotation.y = Math.PI / 2; cal.userData.noCollide = true; root.add(cal);
+  }
+
   // ---- 灯光：柔和暖白主灯 + 床头/书桌微光 + 傍晚窗外暖光 ----
   const lights: THREE.Light[] = [];
   const main = new THREE.PointLight(0xfff0dc, 3.2, 9, 2); main.position.set(cx, W.h - 0.25, cz);

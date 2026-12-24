@@ -35,6 +35,9 @@ import { makeSunShafts, makeContactShadow } from './atmos';
 import { INTERLUDE_SHITSU_BARKS as SB, INTERLUDE_EXAMINE as EX } from '../../story/interlude_barks';
 import { loadHome, loadArea, HomeScene, AreaId, UP_ORIGIN, FLOOR as F } from './homeScene';
 import { STREET_INTERACT_SPOTS } from './streetProps';
+import { OutdoorGame } from './outdoor/game';
+import { outdoor } from './outdoor/state';
+import { makeCat } from './outdoor/placesNear';
 import { synthTone, synthNoise, sfx } from '../../core/audio';
 import { score } from '../../core/score';
 
@@ -158,6 +161,10 @@ export class Villa {
 
   // ======================================================== 世界：天、光
   private hemi!: THREE.HemisphereLight;
+  skyMat!: THREE.MeshBasicMaterial; private skyMesh!: THREE.Mesh;
+  /** 室外玩法（入口、地铁、彩蛋、小游戏、天色） */
+  outdoor!: OutdoorGame;
+  private homeCat: THREE.Group | null = null;
   /** 每个区域的环境光与雾效：
    *  - 卧室（up）：封闭小房间主要靠室内暖灯，压低室外天光/太阳防发白；
    *  - 街道（street）：适度收敛室外太阳/补光避免豆沙过曝惨白，并启用傍晚暖紫霞雾柔和融掉街区远边界；
@@ -183,6 +190,11 @@ export class Villa {
     if (this.thronHint) this.thronHint.visible = inHouse && !this.seated && !this.run && (this.phase === 'play' || this.phase === 'after');
     if (this.sofaHint) this.sofaHint.visible = inHouse && this.phase === 'after';
     for (const dot of this.glowDots) dot.visible = inHouse;
+    this.outdoor?.applyArea(id);
+    // 跟回家的流浪猫睡在沙发上
+    if (inHouse && outdoor().catHome && !this.homeCat) { this.homeCat = makeCat(0x9a9aa2); this.homeCat.position.set(9.55, F + 0.43, -4.35); this.homeCat.rotation.y = 0.6; this.homeCat.scale.setScalar(0.95); this.scene.add(this.homeCat); }
+    if (this.homeCat) this.homeCat.visible = inHouse;
+    if (inHouse) { const line = this.outdoor?.canBark(); if (line) setTimeout(() => this.say([line]), 1200); }
   }
   private buildWorld() {
     this.scene.background = new THREE.Color(0x8fa6d8);
@@ -190,7 +202,7 @@ export class Villa {
     const skyMat = new THREE.MeshBasicMaterial({ side: THREE.BackSide, toneMapped: false, fog: false });
     skyMat.map = loadSkyTex(t => { skyMat.map = t; skyMat.needsUpdate = true; });
     const sky = new THREE.Mesh(new THREE.CylinderGeometry(150, 150, 110, 48, 1, true), skyMat);
-    sky.position.y = 32; this.scene.add(sky);
+    sky.position.y = 32; this.scene.add(sky); this.skyMat = skyMat; this.skyMesh = sky;
     // 人景分离：一楼的墙和家具是烘焙好的光影（不吃这里的灯），这些灯主要照角色和道具
     //  - 太阳：傍晚低角度的暖光，方向和烘焙一致（SUN_OFS），投软阴影——站到窗边的光斑里会被照亮
     //  - 天光：很低的冷暖半球光，只托住暗部
@@ -580,6 +592,7 @@ export class Villa {
     };
   }
   private press() {
+    if (this.outdoor?.onPress()) return;
     if (this.phase === 'photo') { this.shutter(); return; }
     if (this.seated) { this.lane.hit(); return; }
     if (this.busy > 0 || this.phase === 'sit' || this.phase === 'done') return;
@@ -618,6 +631,7 @@ export class Villa {
   fastForward(sec: number) { this.noRender = true; for (let t = 0; t < sec; t += 1 / 30) this.step(1 / 30); this.noRender = false; }
 
   private buildIncidents() {
+    this.outdoor = new OutdoorGame(this); this.outdoor.setup();
     // ---- 查看（唯一出现文字的地方）----
     this.examine('clock', V3(10.6, F, -6.9), 0.7, EX.clock);
     this.examine('boxes', V3(7.9, F, -3.0), 0.7, EX.boxes);
@@ -646,18 +660,21 @@ export class Villa {
       this.bounce();
     });
     this.examine('upDesk', up(-1.55, -6.1), 0.9, exAny.upDesk ?? '二楼的电脑桌。直播预览画面还开着，便签上歪歪扭扭画了颗蓝星星。');
-    this.examine('upWindow', up(-0.4, -4.15), 0.9, exAny.upWindow ?? '窗台上蹲着小企鹅和小黄鸭。这个点往外看，整条街都被夕阳染暖了。');
     this.examine('upBooks', up(1.65, -8.05), 0.85, exAny.upBooks ?? '一排漫画和设定集。最上面那格留着给两人的合影。');
     this.examine('upWardrobe', up(-1.6, -7.95), 0.85, exAny.upWardrobe ?? '挂满宝蓝色外套和奶油色毛衣，衣架都快挤不下了。');
 
     // 门外街道 3 处轻互动（红邮筒 / 傍晚发光自动贩卖机 / 街角公交站牌）
     this.inter(STREET_INTERACT_SPOTS.postbox, 1.0, 'eye', () => this.area === 'street' && !this.carry, () => {
+      if (this.outdoor?.postbox()) { this.face(STREET_INTERACT_SPOTS.postbox); return; }   // 晚上：翻到粉丝来信
       this.examined.add('streetPostbox');
       this.showCard(exAny.streetPostbox ?? '路口的老式圆筒红邮筒。上次寄给粉丝的明信片就是在这儿投的。');
       this.face(STREET_INTERACT_SPOTS.postbox);
       this.oneShot('Interact', 0.7);
     });
     this.inter(STREET_INTERACT_SPOTS.vending, 1.15, 'hand', () => this.area === 'street' && !this.carry, () => {
+      // 第一次是查看；之后每按一次投 1 枚熊猫币扭一罐
+      if (this.examined.has('streetVending')) { this.face(STREET_INTERACT_SPOTS.vending.clone().add(V3(0.6, 0, 0))); this.outdoor.gacha(); return; }
+      setTimeout(() => this.outdoor?.hint('再按 E 投币扭一罐（1 枚熊猫币）'), 2400);
       this.examined.add('streetVending');
       this.showCard(exAny.streetVending ?? '傍晚亮着暖灯的自动贩卖机。最上排那罐蓝白包装的汽水，越看越眼熟。');
       this.face(STREET_INTERACT_SPOTS.vending.clone().add(V3(0.6, 0, 0)));
@@ -667,7 +684,7 @@ export class Villa {
       synthTone(1760, 0.09, 'sine', 0.05, undefined, 0.08);
       synthTone(240, 0.14, 'triangle', 0.08, 120, 0.34);
     });
-    this.inter(STREET_INTERACT_SPOTS.busStop, 1.1, 'eye', () => this.area === 'street' && !this.carry, () => {
+    this.inter(STREET_INTERACT_SPOTS.busStop, 1.1, 'eye', () => this.area === 'street' && !this.carry && !this.outdoor?.busWaiting, () => {
       this.examined.add('streetBusStop');
       this.showCard(exAny.streetBusStop ?? '街角公交站牌。末班车还早，吹会儿傍晚的风也不错。');
       this.face(STREET_INTERACT_SPOTS.busStop);
@@ -948,6 +965,8 @@ export class Villa {
     if (run) id = run.boss && !run.boss.def.elite ? 'stream_boss' : 'stream_battle';
     else if (this.ship && this.renderPass.scene === this.ship.scene) id = 'stream_title';
     else if (this.cards && this.cardId) id = 'card_' + this.cardId;
+    else if (this.outdoor?.musicHold) return;
+    else { const o = this.outdoor?.bgmFor(this.area); if (o) id = o; }
     if (id !== this.bgm) { this.bgm = id; score.scene(id); }
   }
   /** 开播：厕所一闪，变成豆沙船 */
@@ -1070,7 +1089,7 @@ export class Villa {
   }
   private movePlayer(dt: number) {
     const d = this.dousha;
-    if (this.seated || this.phase === 'sit' || this.phase === 'photo' || this.phase === 'done' || this.cards || this.cardTable || this.run) { this.vel.set(0, 0, 0); return; }
+    if (this.seated || this.phase === 'sit' || this.phase === 'photo' || this.phase === 'done' || this.cards || this.cardTable || this.run || this.outdoor?.lock) { this.vel.set(0, 0, 0); return; }
     let ix = 0, iz = 0;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) iz -= 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) iz += 1;
@@ -1155,6 +1174,8 @@ export class Villa {
     this.updateStream(dt);
     this.shafts.group.visible = this.area === 'house'; this.shafts.update(dt);
     for (const f of this.extraTick) f(dt);
+    this.outdoor?.tick(dt);
+    if (this.skyMesh) { this.skyMesh.position.x = this.camera.position.x; this.skyMesh.position.z = this.camera.position.z; }
     this.musicTick();
     if (this.run && this.ship) this.run.fpHit = this.ship.fp;   // 第一视角：判定放在马桶上
     this.dousha.update(dt); this.shitsu.update(dt);

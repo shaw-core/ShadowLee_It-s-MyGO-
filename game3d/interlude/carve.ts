@@ -10,6 +10,7 @@
 //       分叉（打左右两条路）、领头（左右邻居攻击 +1）、多命（被献祭不会死）、剧毒（打中就消灭）
 // 开局前三选一一张稀有牌带上。全程鼠标操作，右键取消。
 // ============================================================
+import { outdoor } from './outdoor/state';
 import * as THREE from 'three';
 import { emoteUrl } from '../../core/fanAssets';
 import { synthTone, synthNoise } from '../../core/audio';
@@ -47,6 +48,13 @@ const RARE: Def[] = [
   D('magic', '魔法熊猫', 2, 2, { blood: 2 }, ['fly', 'fork'], { emote: 'e113', bg: '#d6ccff' }),
   D('kimo', 'Kimo熊', 2, 6, { bamboo: 5 }, ['lives', 'leap'], { emote: 'e147', bg: '#ffffff' }),
   D('crowned', '厕所女王', 4, 2, { blood: 2 }, ['lead'], { emote: 'e069', bg: '#ffe0f0' }),
+];
+// 邮筒里粉丝来信解锁的牌（室外玩法：晚上翻邮筒，一封信解锁一张）
+export const LETTER_CARDS: Def[] = [
+  D('glowstick', '应援棒', 1, 1, { bamboo: 1 }, ['fly'], { icon: 'star', bg: '#ffe0f4' }),
+  D('postcard', '明信片', 0, 3, { bamboo: 2 }, ['leap'], { icon: 'paper', bg: '#fff6e0' }),
+  D('badge', '熊猫徽章', 2, 1, { blood: 1 }, ['quill'], { icon: 'panda', bg: '#eef2ff' }),
+  D('fanletter', '手写长信', 2, 3, { blood: 2 }, ['lives'], { icon: 'heart', bg: '#ffe6e6' }),
 ];
 // 小室的牌（猫和橘子）
 const HERS: Def[] = [
@@ -216,7 +224,7 @@ export class CarveGame {
 
   // ---------------- 流程 ----------------
   private async start() {
-    this.deck = shuffle([...MINE]);
+    this.deck = shuffle([...MINE, ...LETTER_CARDS.filter(c => outdoor().carveUnlocks.includes(c.id))]);
     this.phase = 'pick';
     this.setHelp('开局前挑一张稀有牌带上');
     const rare = await this.pickRare();

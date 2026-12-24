@@ -555,6 +555,62 @@ const T: TrackDef[] = [
     bass: { inst: 'softbass', style: 'rootFifth', vol: 0.28 },
     drums: { kick2: 'x.......x.......', rim: '....x.......x...', hat: 'x..xx..xx..xx..x', vol: 0.25 },
   },
+  // ================= 室外各处的配乐 =================
+  // ---------------- 街道 / 公园 / 河堤 / 海边（傍晚）：散步 ----------------
+  {
+    id: 'outdoor', title: '傍晚散步', bpm: 96, swing: 0.12, space: 0.55,
+    chords: ['Fmaj7', 'Em7', 'Dm7', 'G7sus4 G7', 'Fmaj7', 'Em7 Am7', 'Dm7', 'G7sus4 G7'],
+    lead: { inst: 'flute', vol: 0.22, bars: [
+      '. c5 e5 g5 - a5 g5 e5', 'g5 - - . e5 - d5 -', 'c5 - d5 f5 - a5 g5 f5', 'g5 - - - . . d5 .',
+      '. c5 e5 g5 - c6 b5 g5', 'b5 - a5 g5 - e5 - .', 'f5 - e5 d5 - c5 - a4', 'b4 - - - c5 - . .'] },
+    arp: { inst: 'pluck', style: 'broken8', vol: 0.14, oct: -1 },
+    bass: { inst: 'softbass', style: 'rootFifth', vol: 0.3 },
+    drums: { kick2: 'x.......x.......', rim: '....x.......x...', shaker: 'x.x.x.x.x.x.x.x.', vol: 0.28 },
+  },
+  // ---------------- 夜晚 / 雨天：安静的夜路 ----------------
+  {
+    id: 'night_walk', title: '夜路', bpm: 74, space: 0.85,
+    chords: ['Am9', 'Fmaj7', 'Cmaj7', 'G6', 'Am9', 'Fmaj7', 'Dm9', 'E7sus4 E7'],
+    lead: { inst: 'epiano', vol: 0.3, bars: [
+      'e5 - - . c5 - b4 -', 'a4 - - - . . c5 .', 'g4 - b4 - e5 - d5 -', 'd5 - - - . . . .',
+      'e5 - g5 - a5 - g5 -', 'e5 - - - c5 - . .', 'f5 - e5 - d5 - c5 -', 'b4 - - - g#4 - . .'] },
+    pad: { inst: 'pad', vol: 0.18 },
+    bass: { inst: 'sub', style: 'long', vol: 0.3 },
+    drums: { kick2: 'x...............', crackle: 'x...x...x...x...', vol: 0.26 },
+  },
+  // ---------------- 夏日祭：笛子 + 太鼓 ----------------
+  {
+    id: 'festival', title: '夏日祭', bpm: 112, space: 0.5,
+    chords: ['Dm', 'Dm', 'C', 'Dm', 'Bb', 'C', 'Dm', 'A'],
+    lead: { inst: 'flute', vol: 0.3, bars: [
+      'd5 - f5 g5 a5 - g5 f5', 'a5 - d6 - c6 a5 g5 -', 'g5 - e5 - c5 - e5 g5', 'f5 - d5 - - - . .',
+      'f5 - g5 a5 - c6 a5 g5', 'e5 - g5 - c6 - a5 g5', 'f5 - a5 - d6 - c6 a5', 'a5 - - - e5 - . .'] },
+    arp: { inst: 'pluck', style: 'up8', vol: 0.14, oct: 0 },
+    bass: { inst: 'softbass', style: 'root8', vol: 0.32 },
+    drums: { kick: 'x..x..x.x..x..x.', rim: '..x...x...x...xx', clap: '....x.......x...', vol: 0.4 },
+  },
+  // ---------------- 电玩城：明亮的 8bit ----------------
+  {
+    id: 'arcade', title: '投币口', bpm: 140, space: 0.3,
+    chords: ['C', 'Am', 'F', 'G', 'C', 'Am', 'F', 'G7'],
+    lead: { inst: 'square', vol: 0.18, bars: [
+      'c6 g5 e5 g5 c6 - e6 -', 'a5 e5 c5 e5 a5 - c6 -', 'f5 a5 c6 - a5 f5 c6 a5', 'g5 b5 d6 - b5 g5 d6 b5',
+      'e6 - d6 c6 - g5 - c6', 'c6 - a5 - e5 - a5 -', 'f5 g5 a5 c6 - a5 c6 f6', 'g6 - f6 - d6 - b5 -'] },
+    arp: { inst: 'chipArp', style: 'up16', vol: 0.16, oct: 0 },
+    bass: { inst: 'tri', style: 'octave', vol: 0.4 },
+    drums: { kick: 'x...x...x...x...', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', vol: 0.38 },
+  },
+  // ---------------- 终点站：空荡的低鸣 ----------------
+  {
+    id: 'terminus', title: '终点站', bpm: 60, space: 1.0,
+    chords: ['Cm', 'Cm', 'Ab', 'Ab', 'Fm', 'Fm', 'G', 'G'],
+    lead: { inst: 'musicbox', vol: 0.35, bars: [
+      'g5 - - - - - - .', '. . . . eb5 - - .', 'c5 - - - - - - .', '. . . . . . . .',
+      'ab5 - - - - - - .', '. . . . f5 - - .', 'd5 - - - - - - .', 'b4 - - - - - - .'] },
+    pad: { inst: 'pad', vol: 0.32 },
+    bass: { inst: 'sub', style: 'long', vol: 0.32 },
+    drums: { crackle: 'x.......x.......', vol: 0.22 },
+  },
 ];
 
 export const TRACKS: Record<string, TrackDef> = Object.fromEntries(T.map(t => [t.id, t]));
