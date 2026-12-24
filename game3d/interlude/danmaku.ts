@@ -53,11 +53,10 @@ const EVENT_ICON: Record<EventId, IconKind> = { wifi: 'wifi', pot: 'pot', alarm:
 export const BAR_COLORS = ['#ff4f86', '#ff9f1a', '#3d8bff', '#22b573', '#a35cff'];
 const VOICES = ['other_06.mp3', 'jiejie_02.mp3', 'other_09.mp3', 'baobao_02.mp3', 'mama_01.mp3', 'other_00.mp3'];
 /** 三把主武器的伤害系数（乘在基准 DPS 上）。越容易打中系数越低；用自动躲弹机器人打实战关卡对齐（见 docs/qa） */
-const STAR_K = 1.0, STAR_ASSIST = 0.55, LASER_K = 1.6, WAVE_K = 0.95;
+/** 主武器都不带自动追踪（追踪只来自藏品「追星手环」）；越难打中系数越高 */
+const STAR_K = 2.0, STAR_ASSIST = 0, LASER_K = 1.6, WAVE_K = 0.85;
 /** 敌人血量倍率（普通难度下仍然要认真打）：杂兵 ×1.7，精英 ×2.6，Boss ×2.8；符卡限时相应 ×1.5 */
 const MOB_HP = 1.7, ELITE_HP = 2.6, BOSS_HP = 2.8, CARD_TIME = 1.5;
-/** 音波自动锁定只找正前方 ±30° 以内的敌人，找不到就直直往前推 */
-const WAVE_LOCK = 0.52;
 const FOE_HP: Record<FoeType, number> = { basic: 6, triple: 8, ring: 9, flood: 10, dash: 5, sniper: 7, gift: 14 };
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
@@ -662,7 +661,7 @@ export class StreamRun {
   }
   /** 主武器的基准单体 DPS 曲线（伤害倍率 1、攻速 1 时每秒伤害）：1 级 9 → 5 级 22，双声道每层 +25%。
    *  平衡原则：越容易打中，理论伤害越低——音波自动锁定 ×0.8，激光瞬间命中 ×1.0，星星要靠走位 ×1.15（另有轻微吸附）。
-   *  各自的特点只体现在「怎么打」：星星有散射副弹，激光穿透一条线，音波锁定正前方、按 E 切成音墙挡小弹 */
+   *  各自的特点只体现在「怎么打」：星星有散射副弹，激光穿透一条线，音波正前方扇形、按 E 切成音墙挡小弹 */
   private weaponDps() { return (9 + 3.25 * (this.wlv - 1)) * (1 + 0.25 * this.multi); }
   private fireMain(dt: number) {
     const focus = this.focus, rate = this.fireRate(), m = this.dmgMul('main'), dps = this.weaponDps();
@@ -672,7 +671,7 @@ export class StreamRun {
       if (this.fireT > 0) return;
       this.fireT += 0.11;
       // 正面几列平分这一轮的伤害（列数多 = 更好打中，不是更痛）；3 级起两侧多一对散射副弹（打杂兵用）
-      const cols = 1 + Math.floor((this.wlv - 1) / 2) + this.multi, gap = focus ? 7 : 12, per = dps * STAR_K * 0.11 / cols;
+      const cols = 1 + Math.floor((this.wlv - 1) / 2) + this.multi, gap = focus ? 7 : 16, per = dps * STAR_K * 0.11 / cols;
       for (let i = 0; i < cols; i++) this.myShots.push({ x: this.px + (i - (cols - 1) / 2) * gap, y: this.py - 16, vx: 0, vy: -700, dmg: m * per, homing: this.has('chaser'), pierce: 0, split: this.evolved, assist: STAR_ASSIST });
       const side = this.wlv >= 5 ? 2 : this.wlv >= 3 ? 1 : 0;
       for (let i = 1; i <= side; i++) for (const s of [-1, 1]) { const a = FWD + s * (focus ? 0.08 : 0.2) * i; this.myShots.push({ x: this.px, y: this.py, vx: Math.cos(a) * 660, vy: Math.sin(a) * 660, dmg: m * per * 0.7, homing: this.has('chaser'), pierce: 0, split: this.evolved, assist: STAR_ASSIST }); }
@@ -687,18 +686,14 @@ export class StreamRun {
         if (tickNow) this.laserHit(this.px, this.py - 10, a, w, m * dps * 0.08 * LASER_K, this.wlv >= 4);
       }
     } else {
-      // 音波：自动锁定正前方的敌人推过去，射程全屏
+      // 音波：往正前方推的扇形，射程全屏
       // 按 E 切换成音墙形态：不出音波，船头前方变成一面音墙（见 updateWaves），挡小弹、没有输出；再按 E 切回来
       this.waveT = Math.max(this.waveT - dt * rate, -0.32);
       if (!this.waveWall && this.waveT <= 0) {
         this.waveT += 0.32;
-        // 只锁正前方 ±30° 以内最近的敌人；旁边的敌人要自己挪过去
-        let tg: { x: number; y: number } | null = null, best = 1e9;
-        const cands: { x: number; y: number }[] = [...this.foes]; if (this.boss && !this.boss.entering) cands.push(this.boss);
-        for (const f of cands) { const dx = f.x - this.px, dy = f.y - (this.py - 10); let da = Math.atan2(dy, dx) - FWD; da = Math.atan2(Math.sin(da), Math.cos(da)); const d = Math.hypot(dx, dy); if (Math.abs(da) < WAVE_LOCK && d < best) { best = d; tg = f; } }
-        const a = tg ? Math.atan2(tg.y - (this.py - 10), tg.x - this.px) : FWD;
-        const dist = tg ? Math.hypot(tg.x - this.px, tg.y - (this.py - 10)) : 500;
-        this.waves.push({ x: this.px, y: this.py - 10, r: 20, t: 0, life: Math.min(1.4, dist / 760 + 0.2), arc: 0.5 + this.multi * 0.15, full: false, hit: new Set(), a });
+        // 不锁定：一道往正前方推的扇形音波（宽 ±26°），射程全屏
+        const a = FWD;
+        this.waves.push({ x: this.px, y: this.py - 10, r: 20, t: 0, life: 1.15, arc: 0.7 + this.multi * 0.2, full: false, hit: new Set(), a });
         synthTone(240 + this.wlv * 20, 0.06, 'sine', 0.02);
       }
       if (this.evolved) { this.fullWaveT -= dt; if (this.fullWaveT <= 0) { this.fullWaveT = 3; this.waves.push({ x: this.px, y: this.py, r: 20, t: 0, life: 1.0, arc: Math.PI * 2, full: true, hit: new Set(), a: FWD }); synthNoise(0.3, 0.05, 600, 0.6); } }
@@ -728,7 +723,7 @@ export class StreamRun {
       w.t += dt; w.r += (w.full ? 900 : 760) * dt;
       const inArc = (x: number, y: number, pad: number) => { const dx = x - w.x, dy = y - w.y, d = Math.hypot(dx, dy); if (Math.abs(d - w.r) > 22 + pad) return false; if (w.full) return true; let da = Math.atan2(dy, dx) - w.a; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) < w.arc / 2 + pad / Math.max(40, d); };
       for (const f of this.foes) if (!w.hit.has(f) && inArc(f.x, f.y, f.r)) { w.hit.add(f); f.hp -= m * hitDmg * (w.full ? 0.6 : 1); f.hitT = 0.12; }
-      const b = this.boss; if (b && !b.entering && !w.hit.has(b) && inArc(b.x, b.y, this.bossR())) { w.hit.add(b); this.damageBoss(m * hitDmg * (w.full ? 0.6 : 1.5)); }   // 打精英/Boss ×1.5：锁定只看正前方，Boss 一挪就容易打空
+      const b = this.boss; if (b && !b.entering && !w.hit.has(b) && inArc(b.x, b.y, this.bossR())) { w.hit.add(b); this.damageBoss(m * hitDmg * (w.full ? 0.6 : 1.45)); }   // 打精英/Boss ×1.45（扇形打单体很多波打空）
       // 进化后的全屏音波（全场开麦，每 3 秒一次）震碎所有弹幕
       if (w.full) this.bullets = this.bullets.filter(x => !(x.ghost <= 0 && inArc(x.x, x.y, 6)));
     }
@@ -790,7 +785,7 @@ export class StreamRun {
     this.foes = this.foes.filter(f => { if (f.hp <= 0) { this.killFoe(f); return false; } return f.y < H + 80 && f.y > -260 && f.x > -140 && f.x < W + 140; });
     // 星星
     for (const s of this.myShots) {
-      // 追踪：藏品给的追踪（3 rad/s）；星星本身只有很弱的吸附（0.55 rad/s，只拐向正前方 ±35° 以内的敌人）
+      // 追踪：只有藏品「追星手环」给（3 rad/s）；主武器本身不追踪
       const turn = s.homing ? 3.0 : s.assist ?? 0;
       if (turn) { const tg = this.nearestFoe(s.x, s.y); if (tg) { const a = Math.atan2(tg.y - s.y, tg.x - s.x), sp2 = Math.hypot(s.vx, s.vy), cur = Math.atan2(s.vy, s.vx); let da = a - cur; da = Math.atan2(Math.sin(da), Math.cos(da)); if (s.homing || Math.abs(da) < 0.6) { const na = cur + clamp(da, -turn * dt, turn * dt); s.vx = Math.cos(na) * sp2; s.vy = Math.sin(na) * sp2; } } }
       s.x += s.vx * dt; s.y += s.vy * dt;
@@ -799,7 +794,7 @@ export class StreamRun {
     this.myShots = this.myShots.filter(s => {
       if (s.y < -40 || s.y > H + 40 || s.x < -40 || s.x > W + 40) return false;
       const onHit = () => { if (s.split) { s.split = false; for (const o of [-0.6, 0, 0.6]) { const a = Math.atan2(s.vy, s.vx) + o; spawned.push({ x: s.x, y: s.y, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, dmg: s.dmg * 0.5, homing: true, pierce: 0 }); } } };
-      for (const f of this.foes) if (Math.hypot(s.x - f.x, s.y - f.y) < f.r + 5) { f.hp -= s.dmg; f.hitT = 0.1; this.addViewers(0.5); onHit(); if (s.pierce-- > 0) { s.y -= 30; continue; } return false; }
+      for (const f of this.foes) if (Math.hypot(s.x - f.x, s.y - f.y) < f.r + 6) { f.hp -= s.dmg; f.hitT = 0.1; this.addViewers(0.5); onHit(); if (s.pierce-- > 0) { s.y -= 30; continue; } return false; }
       if (this.boss && !this.boss.entering && Math.hypot(s.x - this.boss.x, s.y - this.boss.y) < bR) { this.damageBoss(s.dmg); onHit(); return false; }
       return true;
     });
