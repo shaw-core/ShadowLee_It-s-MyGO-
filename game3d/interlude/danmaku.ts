@@ -1097,11 +1097,13 @@ export function openTitle(host: HTMLElement, meta: Meta, hk: TitleHooks) {
   return cleanup;
 }
 
+/** Kimo熊 的头像：馒头脸、靠上的大斜眼圈、短眼睛、ω 嘴、脸边蓝星星 */
 export function kimoSvg(mood: 'idle' | 'happy' | 'sad' | 'angry' = 'idle') {
-  const mouth = mood === 'sad' ? '<path d="M42 78q8-6 16 0" stroke="#1b1b22" stroke-width="3" fill="none" stroke-linecap="round"/>' : mood === 'angry' ? '<path d="M42 76h16" stroke="#1b1b22" stroke-width="3" stroke-linecap="round"/>' : '<path d="M42 72q8 8 16 0" stroke="#1b1b22" stroke-width="3" fill="none" stroke-linecap="round"/>';
-  const brows = mood === 'angry' ? '<path d="M24 36l16 8M76 36l-16 8" stroke="#1b1b22" stroke-width="4" stroke-linecap="round"/>' : '';
-  return `<svg viewBox="0 0 100 100"><circle cx="20" cy="20" r="16" fill="#1b1b22"/><circle cx="80" cy="20" r="16" fill="#1b1b22"/><ellipse cx="50" cy="54" rx="44" ry="40" fill="#fafafa" stroke="#1b1b22" stroke-width="4"/>
-    <ellipse cx="33" cy="52" rx="10" ry="13" fill="#1b1b22" transform="rotate(-25 33 52)"/><ellipse cx="67" cy="52" rx="10" ry="13" fill="#1b1b22" transform="rotate(25 67 52)"/>
-    <circle cx="34" cy="50" r="3.5" fill="#fff"/><circle cx="66" cy="50" r="3.5" fill="#fff"/><ellipse cx="50" cy="66" rx="4.5" ry="3" fill="#1b1b22"/>${brows}${mouth}
-    <path d="M74 66l2 4.2 4.6.6-3.4 3.1.9 4.5-4.1-2.3-4.1 2.3.9-4.5-3.4-3.1 4.6-.6z" fill="#4a8bff"/></svg>`;
+  const I = '#17141d', D = '#4b4854', ln = (d: string, w = 3.4) => `<path d="${d}" stroke="${I}" stroke-width="${w}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const eyes = mood === 'happy' ? ln('M27 46q4.5-5 9 0', 3.8) + ln('M64 46q4.5-5 9 0', 3.8) : mood === 'sad' ? ln('M27 47l9-3', 3.8) + ln('M73 47l-9-3', 3.8) : ln('M27 45h9', 4.4) + ln('M64 45h9', 4.4);
+  const mouth = mood === 'sad' ? ln('M43 58q7-6 14 0') : ln('M41 53.5q1 5 5 4.5q4-.6 4-4.5q0 3.9 4 4.5q4 .5 5-4.5');
+  const brows = mood === 'angry' ? ln('M27 31l10 5', 4) + ln('M73 31l-10 5', 4) : '';
+  return `<svg viewBox="0 0 100 100"><circle cx="17" cy="33" r="14" fill="${D}"/><circle cx="83" cy="33" r="14" fill="${D}"/><path d="M50 14C74 14 95 38 95 62C95 80 78 88 50 88C22 88 5 80 5 62C5 38 26 14 50 14Z" fill="#fdfbf6"/>
+    <ellipse cx="31" cy="44" rx="14" ry="10.5" fill="${D}" transform="rotate(-20 31 44)"/><ellipse cx="69" cy="44" rx="14" ry="10.5" fill="${D}" transform="rotate(20 69 44)"/>${eyes}${brows}${mouth}
+    <ellipse cx="27" cy="61" rx="5.5" ry="3" fill="#ffb2bf"/><ellipse cx="71" cy="62" rx="5" ry="3" fill="#ffb2bf"/><path d="M83 52l2.3 4.7 5.200.7-3.8 3.6.9 5.100-4.600-2.400-4.600 2.400.9-5.100-3.8-3.6 5.200-.7z" fill="#54b4f4" stroke="#54b4f4" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
 }

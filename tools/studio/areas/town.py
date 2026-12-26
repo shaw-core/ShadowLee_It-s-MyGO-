@@ -191,7 +191,7 @@ def touhou(a, Y):
     [a.add(mushroom(r_, c), None, at=(-28.4 + dx, Y, -22.4 + dz)) for dx, dz, r_, c in ((.85, .5, .09, 0xe0483a), (1.02, .34, .06, 0xf0a030), (.74, .72, .05, 0xe0483a), (-.6, .8, .07, 0x9a5fe0))]
     a.add(ice_nine(), None, at=(-29.6, Y, -18.4), ry=62); a.light(-29.1, Y + .5, -18.1, 0xa0e0ff, 8, .1)
     a.dyn('gap', gap(), (-14.1, Y + 1.25, -29.2), -32)
-def komainu(): g = G(); g.b(.7, .75, .8, 'rock', 0xc8c4b8, 0, 0, 0, r=.03); q = plush_panda(1.6, 0xe03a34, 0xd8d4c8, 0x8a8880); [p.update(mat='rock' if p['mat'] == 'plush' else p['mat']) for p in q.parts]; g.add(q, None, at=(0, .75, 0)); return g
+def komainu(): g = G(); g.b(.7, .75, .8, 'rock', 0xc8c4b8, 0, 0, 0, r=.03); q = stone_panda(1.6, 0xe03a34, 0xd8d4c8, 0x8a8880); [p.update(mat='rock' if p['mat'] == 'plush' else p['mat']) for p in q.parts]; g.add(q, None, at=(0, .75, 0)); return g
 def tree_big():
     g = tree(7.5, 2.7, 0x5a9a46, 0x7a5a44, n=420, size=.75); g.add(cyl(.62, 1.6, 14, .4), 'bark', 0x7a5a44, col=True); g.add(torus(.55, .07, 26, 8), 'fabric', 0xf0dc9a, (0, 1.2, 0), col=False); [g.add(prism([(-.05, 0), (.05, 0), (.05, -.12), (.09, -.12), (.09, -.26), (0, -.26), (0, -.14), (-.05, -.14)], .004, col=False), 'paper', 0xffffff, (math.cos(t) * .6, 1.14, math.sin(t) * .6), ry=90 - t / D2R, col=False) for t in np.arange(0, 6.2, 1.05)]; g.add(sphere(.13, 14, 9, 1.3), 'plain', 0x2a1c14, (.36, 1.75, .3), sc=(1, 1, .4), ry=50, col=False); return g
 

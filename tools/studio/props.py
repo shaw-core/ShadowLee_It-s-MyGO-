@@ -43,8 +43,41 @@ def bed(w=1.5, d=2.05, c=0x86b8e8, c2=0xfdf6ea, fr=WOOD):
     def duv(u, v): x = (u - .5) * (w + .16); e = np.clip((np.abs(x) - w / 2 + .06) / .14, 0, 1); z = -d / 2 + .62 + v * (d - .6); e2 = np.clip((z - d / 2 + .1) / .14, 0, 1); return (x, .565 - .2 * e ** 2 - .16 * e2 ** 2 + .022 * np.sin(x * 9 + z * 5) + .018 * np.sin(z * 11 - x * 4), z)
     g.add(grid(duv, 26, 26, w, d, two=True), 'fabric', c, dens=.8); g.b(w + .1, .05, .3, 'fabric', c2, 0, .55, -d / 2 + .72, r=.022, s=2, col=False)
     [g.add(box(w * .43, .13, .42, .055, 3, .05, col=False), 'fabric', c2, (s * w * .24, .58, -d / 2 + .3), rx=-14) for s in (-1, 1)]; return g
-def plush_panda(s=1.0, scarf=0xe03a34, body=0xfaf7f0, dark=0x2a2830):
-    """Kimo 熊的小玩偶：右脸蓝星星、红围巾"""
+# ---------- Kimo 熊 ----------
+_KP = np.array([(0, 0), (.4, 0), (.68, .03), (.875, .17), (.985, .42), (1, .7), (.945, .95), (.81, 1.17), (.56, 1.4), (.28, 1.54), (0, 1.58)], float)
+def _kcurve(n=4):
+    Q = np.vstack([_KP[:1] * [-1, 1], _KP, _KP[-1:]]); o = []
+    for i in range(1, len(Q) - 2):
+        t = np.linspace(0, 1, n, endpoint=False)[:, None]; a, b, c, d = Q[i - 1:i + 3]; o.append(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
+    o = np.vstack(o + [_KP[-1:]]); o[:, 0] = np.maximum(o[:, 0], 0); return o
+_KB = _kcurve(); _KM = int(np.argmax(_KB[:, 1] > .02)); KDZ = .92
+def _kr(y): return np.interp(y, _KB[_KM:, 1], _KB[_KM:, 0])
+def _kpt(q, y, off=0.0): r = _kr(y) + off; return np.sin(q) * r, y + off * .35 * (np.asarray(y) - .6), np.cos(q) * r * KDZ
+def _kpatch(x, y, rx, ry, rot=0, h=.03, na=26, nb=5, shape=None):
+    """贴在身体表面的一小块鼓鼓的绒布（眼圈、腮红、星星）：x y 是正面看过去的位置"""
+    q0 = math.asin(min(.98, x / float(_kr(y)))); c, s = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+    def f(u, v):
+        a = -u * 6.2832; k = v * (shape(a) if shape else 1); X = np.cos(a) * rx * k; Y = np.sin(a) * ry * k; dx, dy = X * c - Y * s, X * s + Y * c; return _kpt(q0 + dx / float(_kr(y)), y + dy, h * (1 - v ** 5 * 1.25))
+    return grid(f, na, nb, .3, .2)
+def _kstar(a): k = ((a - math.pi / 2) / (math.pi * .4)) % 1; return .56 + .44 * np.abs(k * 2 - 1) ** 1.25
+def kimo(r=.42, body=0xfdfbf6, dark=0x4b4854, lod=1.0):
+    """Kimo 熊：矮胖的馒头身子，斜斜的大眼圈里一条短眼睛，ω 嘴，脸边一颗蓝星星，没有手脚。r = 半个身子宽，高约 1.6 r，脸朝 +z"""
+    g = G(); A = lambda *a, **k: g.add(*a, col=False, **k); n = len(_KB); L = lambda v: max(6, int(round(v * lod)))
+    def f(u, v): i = np.clip(v, 0, 1) * (n - 1); R = np.interp(i, np.arange(n), _KB[:, 0]); y = np.interp(i, np.arange(n), _KB[:, 1]); q = u * 6.2832; return np.sin(q) * R, y, np.cos(q) * R * KDZ
+    A(grid(f, L(40), L(n - 1), 2.4, .9), 'plush', body)
+    for s in (-1, 1):
+        A(sphere(.285, L(18), L(12)), 'plush', dark, (s * .74, 1.33, -.12), rz=-s * 20, sc=(1, 1, .62)); A(_kpatch(s * .385, 1.115, .285, .222, s * -20, .028, L(26)), 'plush', dark)
+        e = [(s * (.345 + t * .1), 1.095 + t * .006 - t * t * .012) for t in np.linspace(-1, 1, 6)]; A(tube([_kpt(math.asin(x / float(_kr(y))), y, .05) for x, y in e], .043, L(9), taper=[.75, 1, 1, 1, 1, .75]), 'plain', 0x0e0c13, a=1.5)
+        A(sphere(.017, 8, 6), 'plain', 0xffffff, _kpt(math.asin(s * .3 / .84), 1.118, .078), a=.6)
+        m = [(s * x, y) for x, y in ((0, .985), (.035, .94), (.1, .922), (.165, .945), (.185, .98))]; A(tube(bez(*[_kpt(math.asin(x / .92), y, .022) for x, y in (m[0], (m[1][0], m[1][1] - .03), (m[3][0], m[3][1] - .035), m[4])], n=L(9)), .024, L(7)), 'plain', 0x0e0c13, a=1.5)
+        A(_kpatch(s * .5, .845, .1, .056, 0, .012, L(18), 3), 'plush', 0xffb2bf)
+    A(_kpatch(.735, .87, .15, .15, -10, .04, L(40), 4, _kstar), 'plush', 0x54b4f4)
+    return G().add(g, None, sc=r)
+def plush_panda(s=1.0, *_):
+    """Kimo 熊的小玩偶"""
+    return kimo(.25 * s, lod=.72)
+def stone_panda(s=1.0, scarf=0xe03a34, body=0xfaf7f0, dark=0x2a2830):
+    """神社门口坐着的石头熊猫"""
     g = G(); A = lambda *a, **k: g.add(*a, col=False, **k)
     A(sphere(.17, 20, 12, 1.05), 'plush', body, (0, .17, 0)); A(sphere(.16, 22, 14, .9), 'plush', body, (0, .43, .02))
     for x in (-1, 1): A(sphere(.058, 12, 8), 'plush', dark, (x * .115, .555, .0)); A(sphere(.07, 12, 8, 1.5), 'plush', dark, (x * .165, .24, .05), rz=x * 28); A(sphere(.075, 12, 8, .9), 'plush', dark, (x * .1, .06, .13)); A(sphere(.042, 12, 8, 1.25), 'plush', dark, (x * .066, .44, .143), rz=x * 24); A(sphere(.013, 8, 6), 'plain', 0xffffff, (x * .06, .455, .182), a=.4)

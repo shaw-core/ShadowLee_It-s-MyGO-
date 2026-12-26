@@ -8,7 +8,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { emoteUrl } from '../../core/fanAssets';
-import { pandaDoll } from './doushaAcc';
+import { kimoFace } from './kimo';
 
 export type V = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 /** 牌面的样子：下标 0 是自己，1…n 是对手 */
@@ -85,11 +85,7 @@ export class CardTable {
     { const N = 70, p = new Float32Array(N * 3); for (let i = 0; i < N; i++) { const a = Math.random() * 7, r = Math.sqrt(Math.random()) * .75; p.set([Math.cos(a) * r, .05 + Math.random() * .85, Math.sin(a) * r], i * 3); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); this.dust = new THREE.Points(g, new THREE.PointsMaterial({ map: dot(), color: new THREE.Color(.5, .34, .2), size: .0085, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); this.root.add(this.dust); }
     this.root.add(new THREE.HemisphereLight(0xffdcb8, 0x3a2448, .55));
     // Kimo熊：小室的熊猫玩偶，坐在桌上（右脸一颗蓝星星）
-    const kimo = pandaDoll(0.1);
-    const st = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? 0.0042 : 0.0095; i ? st.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : st.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); }
-    const star = new THREE.Mesh(new THREE.ShapeGeometry(st), new THREE.MeshBasicMaterial({ color: 0x4a8bff, side: THREE.DoubleSide }));
-    star.position.set(0.023, 0.06, 0.045); star.rotation.y = 0.45; kimo.add(star);
-    kimo.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined; if (m?.color) { (o as THREE.Mesh).material = m.clone(); ((o as THREE.Mesh).material as THREE.MeshLambertMaterial).color.multiplyScalar(.5); const e = ((o as THREE.Mesh).material as THREE.MeshLambertMaterial).emissive; e?.multiplyScalar(.15); } }); this.root.add(kimo); this.plush = kimo; this.plushHome();
+    const kimo = new THREE.Group(), doll = new THREE.Group(); doll.scale.setScalar(.062); doll.position.y = -.061; kimo.add(doll); for (const p of kimoFace({ star: true })) doll.add(new THREE.Mesh(p.g, new THREE.MeshLambertMaterial({ color: new THREE.Color(p.c).multiplyScalar(p.k === 'glow' ? .8 : .62) }))); this.root.add(kimo); this.plush = kimo; this.plushHome();
     // 规则参考卡：放在自己左手边，点一下翻开规则
     this.ruleCard = new THREE.Mesh(new THREE.PlaneGeometry(CW * .9, CH * .9), new THREE.MeshBasicMaterial({ color: 0xb09c7e, map: (() => {
       const c = document.createElement('canvas'); c.width = 256; c.height = 372; const x = c.getContext('2d')!;

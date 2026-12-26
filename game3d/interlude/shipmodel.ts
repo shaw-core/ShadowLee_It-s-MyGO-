@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { canvasTex, makeCrown } from './props';
+import { KIMO, kimoAt, kimoFace, kimoPoint, type KimoPart } from './kimo';
 
 const cache = new Map<string, THREE.Material>();
 type Kind = 'gloss' | 'plush' | 'metal' | 'rubber' | 'glow' | 'leather';
@@ -51,17 +52,12 @@ export function fuse(g: THREE.Object3D) {
   out.forEach(m => m.removeFromParent()); by.forEach((l, mt) => { const q = mergeGeometries(l); if (!q) return; const m = new THREE.Mesh(q, mt); m.castShadow = m.receiveShadow = !(mt as THREE.MeshBasicMaterial).isMeshBasicMaterial; g.add(m); }); return g;
 }
 
-/** 小熊的头：r = 半径。朝 +z */
-export function kumaHead(r: number, o: { glasses?: boolean; star?: boolean; blush?: boolean } = {}) {
-  const g = new THREE.Group(), R: XYZ = [r, r * .9, r * .86], W = pbr(0xfbf8ff, 'plush'), K = pbr(0x24202e, 'plush'), E = pbr(0x120e18, 'gloss');
-  put(g, new THREE.SphereGeometry(1, 40, 28), W, [0, 0, 0], [0, 0, 0], R); put(g, new THREE.SphereGeometry(r * .36, 24, 16), W, [0, -r * .3, r * .62], [0, 0, 0], [1.25, .82, .7]);
-  for (const s of [-1, 1]) { put(g, new THREE.SphereGeometry(r * .36, 24, 16), K, [s * r * .7, r * .74, -r * .06], [0, 0, 0], [1, 1, .62]); put(g, new THREE.SphereGeometry(r * .2, 18, 12), pbr(0x5a4a5e, 'plush'), [s * r * .7, r * .73, r * .12], [0, 0, 0], [1, 1, .4]);
-    put(g, patch(R, s * .44, .06, .27, .36, s * .42), K); put(g, new THREE.SphereGeometry(r * .115, 20, 14), E, [s * r * .385, r * .1, r * .805], [0, 0, 0], [1, 1.15, .6]); put(g, new THREE.SphereGeometry(r * .036, 10, 8), pbr(0xffffff, 'glow', 1.3), [s * r * .385 - r * .035, r * .155, r * .872]);
-    if (o.blush !== false) put(g, patch(R, s * .82, -.26, .15, .085, 0, 1.006), pbr(0xffa9bd, 'plush')); }
-  put(g, new THREE.SphereGeometry(r * .1, 16, 12), E, [0, -r * .17, r * .885], [0, 0, 0], [1.35, .85, .7]);
-  put(g, curve([[-r * .15, -r * .33, r * .86], [-r * .07, -r * .39, r * .875], [0, -r * .31, r * .888], [r * .07, -r * .39, r * .875], [r * .15, -r * .33, r * .86]], r * .018, false, 24, 6), E);
-  if (o.star) put(g, patch(R, -.78, -.2, .17, .17, 0, 1.02, starR), pbr(0x3d7bff, 'gloss'));
-  if (o.glasses) { for (const s of [-1, 1]) { put(g, new THREE.CylinderGeometry(r * .31, r * .28, r * .06, 28), E, [s * r * .37, r * .1, r * .95], [Math.PI / 2 - .05, 0, s * .12]); put(g, new THREE.BoxGeometry(r * .3, r * .035, r * .01), pbr(0x8fb8ff, 'glow', 1), [s * r * .33, r * .2, r * .985], [0, 0, .5]); } put(g, rb(r * .26, r * .06, r * .06, .02), E, [0, r * .15, r * .96]); }
+const kimoMat = (p: KimoPart) => pbr(p.c, p.k, p.k === 'glow' ? 1.3 : 1.6);
+const stick = (g: THREE.Object3D, L: KimoPart[]) => { for (const p of L) put(g, p.g, kimoMat(p)); return g; };
+/** 小熊的头：和 Kimo熊 一个模子的馒头脸。r = 半径，中心在原点，朝 +z */
+export function kumaHead(r: number, o: { glasses?: boolean; star?: boolean } = {}) {
+  const g = new THREE.Group(), q = new THREE.Group(); g.add(q); q.scale.setScalar(r * 1.06); q.position.y = -r * .86; stick(q, kimoFace({ star: o.star, eyes: !o.glasses, seg: r > .7 ? 48 : 30 }));
+  if (o.glasses) { const E = pbr(0x120e18, 'gloss'); for (const s of [-1, 1]) { const p = kimoAt(s * .37, 1.1, .07); put(q, new THREE.CylinderGeometry(.27, .24, .06, 28), E, [p.x, p.y, p.z + .02], [Math.PI / 2 - .32, 0, s * -.42]); const h = kimoAt(s * .3, 1.17, .13); put(q, new THREE.BoxGeometry(.2, .03, .01), pbr(0x8fb8ff, 'glow', 1), [h.x, h.y, h.z + .035], [-.32, s * .3, .5]); } const m = kimoPoint(0, 1.14, .1); put(q, rb(.22, .05, .05, .02), E, [m.x, m.y, m.z]); }
   return fuse(g);
 }
 
@@ -72,7 +68,7 @@ export const foeCol = (t: string) => FOE_COL[t] ?? 0xffffff;
 export function buildFoe(): Foe3 {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body); const rim = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
   put(body, lathe([[0, -.3], [.24, -.3], [.52, -.2], [.72, -.04], [.7, .02], [.5, .05], [0, .05]], 36), pbr(0x3a3f6e, 'gloss'), [0, -.22, 0]); put(body, new THREE.TorusGeometry(.71, .045, 10, 40), rim, [0, -.24, 0], [Math.PI / 2, 0, 0]);
-  const head = new THREE.Group(); head.position.set(0, .24, 0); head.rotation.x = -.6; body.add(head); const plain = kumaHead(.52), cool = kumaHead(.52, { glasses: true }); head.add(plain, cool); for (const s of [-1, 1]) put(body, new THREE.SphereGeometry(.15, 14, 10), pbr(0x24202e, 'plush'), [s * .42, -.1, .42]);
+  const head = new THREE.Group(); head.position.set(0, .24, 0); head.rotation.x = -.6; body.add(head); const plain = kumaHead(.52), cool = kumaHead(.52, { glasses: true }); head.add(plain, cool);
   const acc: Record<string, THREE.Object3D> = {}, A = (k: string, f: (g: THREE.Group) => void) => { const g = new THREE.Group(); f(g); head.add(g); acc[k] = g; };
   A('triple', g => { put(g, new THREE.ConeGeometry(.2, .44, 22), pbr(0xffa02e), [.1, .66, -.05], [0, 0, -.22]); put(g, new THREE.SphereGeometry(.07, 12, 10), pbr(0xffffff, 'plush'), [.16, .9, -.05]); });
   A('ring', g => { put(g, new THREE.TorusGeometry(.32, .035, 10, 32), pbr(0xffffff, 'glow', 1.4), [0, .74, 0], [Math.PI / 2 - .2, 0, 0]); });
@@ -83,22 +79,19 @@ export function buildFoe(): Foe3 {
   return { root, body, acc, rim, plain, cool, plate };
 }
 
-/** Kimo熊 本熊：大毛绒熊，红围巾，右脸蓝星星 */
+/** Kimo熊 本熊：矮胖的大毛绒团子，脸边一颗蓝星星 */
 export function buildKimo() {
-  const g = new THREE.Group(), W = pbr(0xfbf8ff, 'plush'), K = pbr(0x24202e, 'plush'), Rd = pbr(0xe23440, 'plush');
-  put(g, lathe([[0, -1.55], [.7, -1.5], [1.25, -1.1], [1.5, -.45], [1.42, .25], [1.1, .85], [.7, 1.2], [0, 1.25]], 44), W, [0, 0, 0], [0, 0, 0], [1, 1, .88]); put(g, lathe([[1.06, .82], [1.31, .5], [1.42, .2], [1.41, .6], [1.14, 1.02], [.78, 1.26], [.68, 1.2]], 44), K, [0, .02, 0], [0, 0, 0], [1.0, 1, .89]);
-  const head = kumaHead(1.42, { star: true }); head.position.set(0, 2.15, .12); head.rotation.x = -.28; g.add(head);
-  put(g, new THREE.TorusGeometry(.92, .24, 14, 44), Rd, [0, 1.16, .06], [Math.PI / 2 - .1, 0, 0], [1, .9, 1]); const tail = put(g, rb(.42, 1.15, .14, .07), Rd, [.48, .5, 1.2], [-.25, .2, -.1]); for (const x of [-.13, 0, .13]) put(tail, rb(.07, .16, .1, .03), pbr(0xfff0e0, 'plush'), [x, -.62, 0]);
-  const arms: THREE.Object3D[] = []; for (const s of [-1, 1]) { const sh = new THREE.Group(); sh.position.set(s * 1.16, .72, .16); g.add(sh); put(sh, new THREE.CapsuleGeometry(.42, .95, 8, 20), K, [s * .4, -.5, .28], [.2, 0, s * .55]); put(sh, new THREE.SphereGeometry(.26, 16, 12), pbr(0xffa9bd, 'plush'), [s * .78, -1.0, .62], [0, 0, 0], [1, 1, .5]); arms.push(sh);
-    put(g, new THREE.SphereGeometry(.62, 24, 16), K, [s * .78, -1.32, .55], [0, 0, 0], [1, .86, 1.15]); put(g, new THREE.SphereGeometry(.3, 18, 12), pbr(0xffa9bd, 'plush'), [s * .8, -1.26, 1.18], [-.1, 0, 0], [1, 1, .32]); for (const [x, y] of [[-.24, .3], [0, .4], [.24, .3]]) put(g, new THREE.SphereGeometry(.1, 12, 8), pbr(0xffa9bd, 'plush'), [s * .8 + x, -1.26 + y, 1.12], [0, 0, 0], [1, 1, .5]); }
-  const brows = new THREE.Group(); for (const s of [-1, 1]) put(brows, rb(.52, .13, .12, .05), pbr(0x120e18, 'gloss'), [s * .5, .62, 1.06], [-.2, 0, -s * .5]); fuse(brows); brows.userData.keep = true; head.add(brows); head.userData.keep = true; arms.forEach(a => { fuse(a); a.userData.keep = true; }); fuse(g); return { root: g, head, arms, brows };
+  const g = new THREE.Group(), head = new THREE.Group(), K = 2.05; g.add(head); const b = new THREE.Group(); b.scale.setScalar(K); b.position.y = -.72 * K; head.add(b); stick(b, kimoFace({ star: true, seg: 64 }));
+  const brows = new THREE.Group(); for (const s of [-1, 1]) { const p = kimoAt(s * .34, 1.36, .045); put(brows, new THREE.CapsuleGeometry(.032, .16, 6, 12), pbr(KIMO.ink, 'gloss'), [p.x, p.y, p.z], [-.75, s * .3, Math.PI / 2 + s * .38]); } b.add(brows); fuse(brows); brows.userData.keep = true; fuse(head); head.userData.keep = true; return { root: g, head, brows };
 }
 /** 观众 Boss / 精英：坐在大飞碟里的熊，披风颜色每只不同 */
 export function buildFan() {
-  const root = new THREE.Group(), body = new THREE.Group(); root.add(body); const cape = new THREE.MeshPhysicalMaterial({ color: 0xff5a8a, roughness: .7, sheen: 1, side: THREE.DoubleSide }), rim = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), W = pbr(0xfbf8ff, 'plush'), K = pbr(0x24202e, 'plush');
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body); const cape = new THREE.MeshPhysicalMaterial({ color: 0xff5a8a, roughness: .7, sheen: 1, side: THREE.DoubleSide }), rim = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
   put(body, lathe([[0, -.62], [.5, -.62], [1.15, -.42], [1.62, -.08], [1.58, .06], [1.1, .12], [0, .12]], 52), pbr(0x3a3f6e, 'gloss'), [0, -.5, 0]); put(body, new THREE.TorusGeometry(1.6, .085, 12, 60), rim, [0, -.52, 0], [Math.PI / 2, 0, 0]); for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; put(body, new THREE.SphereGeometry(.1, 14, 10), rim, [Math.cos(a) * 1.2, -.86, Math.sin(a) * 1.2], [0, 0, 0], [1, .5, 1]); }
-  put(body, lathe([[0, -.5], [.62, -.45], [.82, 0], [.7, .5], [.4, .8], [0, .85]], 36), W, [0, 0, 0]); put(body, lathe([[.42, .85], [.7, .62], [1.02, -.1], [1.2, -.55]], 40), cape, [0, .02, -.12], [-.1, 0, 0], [1, 1, .95]); put(body, new THREE.TorusGeometry(.46, .1, 12, 32), pbr(0xffd25a), [0, .8, .02], [Math.PI / 2, 0, 0]); for (const s of [-1, 1]) put(body, new THREE.SphereGeometry(.3, 18, 14), K, [s * .78, .05, .52], [0, 0, 0], [1, .9, 1]);
-  fuse(body); const head = new THREE.Group(); head.position.set(0, 1.45, .1); head.rotation.x = -.4; body.add(head); const plain = kumaHead(.98), cool = kumaHead(.98, { glasses: true }); head.add(plain, cool); const crown = makeCrown(); crown.scale.setScalar(5); crown.position.set(0, .92, -.05); head.add(crown); const badge = new THREE.Group(); put(badge, patch([1, 1, 1], 0, 0, .3, .3, 0, 1, starR), pbr(0xffd25a), [0, .72, -.62], [-.15, 0, 0]); badge.position.z = .52; head.add(badge);
+  fuse(body); const head = new THREE.Group(), R = 1.22, K = R * 1.06; head.position.set(0, .66, 0); head.rotation.x = -.4; body.add(head); const plain = kumaHead(R), cool = kumaHead(R, { glasses: true }); head.add(plain, cool);
+  // 披风：披在团子背后，前面敞开，领口一颗金扣
+  const cp = new THREE.LatheGeometry([[.965, .98], [1.03, .86], [1.06, .62], [1.07, .36], [1.13, .1], [1.2, -.04]].map(p => new THREE.Vector2(p[0], p[1])), 48, 1.05, Math.PI * 2 - 2.1); cp.scale(1, 1, .94); put(head, cp, cape, [0, -R * .86, 0], [0, 0, 0], K); for (const s of [-1, 1]) { const p = kimoPoint(s * 1.05, .93, .05); put(head, new THREE.SphereGeometry(.1, 16, 12), pbr(0xffd25a), [p.x * K, p.y * K - R * .86, p.z * K]); }
+  const crown = makeCrown(); crown.scale.setScalar(5); crown.position.set(0, .84, -.05); head.add(crown); const badge = new THREE.Group(); put(badge, patch([1, 1, 1], 0, 0, .3, .3, 0, 1, starR), pbr(0xffd25a), [0, .8, -.62], [-.15, 0, 0]); badge.position.z = .5; head.add(badge);
   return { root, body, head, plain, cool, crown, badge, cape, rim };
 }
 

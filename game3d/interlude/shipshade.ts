@@ -25,7 +25,7 @@ void main(){ float r = length(vU), a = abs(atan(vU.x, vU.y)); if (r > 1.) discar
 /** 法阵：刻度环 + 旋转的星形 + 一圈纹样；外沿两道弧是血量和剩余时间 */
 export class Sigil extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
   constructor(size: number, focus = false) {
-    super(quad(), new THREE.ShaderMaterial({ ...PRE, uniforms: { uC: { value: new THREE.Color(1, 1, 1) }, uD: { value: new THREE.Color(1, 1, 1) }, uT: { value: 0 }, uA: { value: 0 }, uHp: { value: 1 }, uTm: { value: 1 }, uN: { value: 5 } }, vertexShader: VS, fragmentShader: `varying vec2 vU; uniform vec3 uC, uD; uniform float uT, uA, uHp, uTm, uN; const float TAU = 6.28318;
+    super(quad(), new THREE.ShaderMaterial({ ...PRE, depthTest: !focus, uniforms: { uC: { value: new THREE.Color(1, 1, 1) }, uD: { value: new THREE.Color(1, 1, 1) }, uT: { value: 0 }, uA: { value: 0 }, uHp: { value: 1 }, uTm: { value: 1 }, uN: { value: 5 } }, vertexShader: VS, fragmentShader: `varying vec2 vU; uniform vec3 uC, uD; uniform float uT, uA, uHp, uTm, uN; const float TAU = 6.28318;
 float ln(float d, float w){ float a = fwidth(d); return smoothstep(w + a, w - a, abs(d)); } mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
 float star(vec2 p, float n, float R, float k, float w){ float o = 0.; for (int i = 0; i < 9; i++) { if (float(i) >= n) break; float a = float(i) / n * TAU, b = a + k / n * TAU; vec2 A = vec2(cos(a), sin(a)) * R, B = vec2(cos(b), sin(b)) * R, d = B - A; float h = clamp(dot(p - A, d) / dot(d, d), 0., 1.); o = max(o, ln(length(p - A - d * h), w)); } return o; }
 void main(){ float r = length(vU); if (r > 1.) discard; float a = atan(vU.x, -vU.y) / TAU + .5; float k = 0.; vec3 c = vec3(0.);
