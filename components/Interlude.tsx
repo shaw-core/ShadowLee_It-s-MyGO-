@@ -5,7 +5,7 @@
 import { openWalkman } from './Walkman';
 import { Headphones } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
-import { Villa } from '../game3d/interlude/home';
+import type { Villa } from '../game3d/interlude/home';
 import { sfx } from '../core/audio';
 
 export const MEMORY_CAPTIONS = [
@@ -94,14 +94,25 @@ export const Memory: React.FC<{ index: number; onExit: () => void }> = ({ index,
   const exitRef = useRef(onExit); exitRef.current = onExit;
 
   useEffect(() => {
-    const game = new Villa(host.current!, {
-      progress: setProg,
-      photo: url => { sfx('confirm'); markSeen(index); setPhoto(url); },
-      exit: () => exitRef.current(),
-    });
+    // 照片展开时才下载 3D 场景，复用展开动画和原有的加载失败界面。
     let alive = true;
-    game.load().then(() => { if (!alive) return; game.start(); setReady(true); }).catch(e => { console.error(e); setErr(String(e?.message ?? e)); });
-    return () => { alive = false; game.dispose(); };
+    let game: Villa | undefined;
+    import('../game3d/interlude/home').then(async ({ Villa }) => {
+      if (!alive) return;
+      const instance = new Villa(host.current!, {
+        progress: setProg,
+        photo: url => { sfx('confirm'); markSeen(index); setPhoto(url); },
+        exit: () => exitRef.current(),
+      });
+      try { await instance.load(); } catch (e) { instance.dispose(); throw e; }
+      if (!alive) { instance.dispose(); return; }
+      game = instance;
+      game.start();
+      setReady(true);
+    }).catch(e => {
+      if (alive) { console.error(e); setErr(String(e?.message ?? e)); }
+    });
+    return () => { alive = false; game?.dispose(); };
   }, [index]);
 
   return (
