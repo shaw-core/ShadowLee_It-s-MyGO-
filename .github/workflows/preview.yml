@@ -1,0 +1,23 @@
+name: Update branch previews
+
+# 其他分支有推送或被删除时，让 main 上的部署流程重新跑一遍，更新 /preview/。
+# 部署始终从 main 发起，所以正式版内容还是 main 的内容。
+# 推送时用的是分支自己带的这个文件：从 main 新开的分支自动生效，更早开的分支要先合并一次 main。
+on:
+  push:
+    branches-ignore: [ main, toy-build ]
+  delete:
+
+permissions:
+  actions: write
+
+jobs:
+  trigger:
+    if: ${{ github.event_name == 'push' || github.event.ref_type == 'branch' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run the Pages deployment on main
+        run: gh workflow run main.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
