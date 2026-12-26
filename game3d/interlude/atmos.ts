@@ -1,6 +1,8 @@
+import type { MeshBVH } from 'three-mesh-bvh';
+import type { Actor } from './cast';
 // ============================================================
 // 间章的空气感：窗口斜射进来的光柱 + 光里飘的灰尘 + 角色脚下的接触阴影
-// 光柱方向和烘焙/实时太阳一致（home.ts 的 SUN_OFS），只是叠加的半透明体，不参与光照计算。
+// 光柱跟随各楼层的窗光方向，只叠加半透明体，不参与表面光照计算。
 // ============================================================
 import * as THREE from 'three';
 
@@ -96,4 +98,38 @@ export function makeContactShadow(radius = 0.42, opacity = 0.55) {
     new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
   m.rotation.x = -Math.PI / 2; m.position.y = 0.012; m.renderOrder = 2; m.name = 'contactShadow';
   return m;
+}
+
+/** 分别取脚踝与前掌的中点，阴影贴在实际踏面上；抬脚或悬空时减淡。 */
+export function footShadows(scene: THREE.Scene, actor: Actor) {
+  const find = (name: string) => actor.body.getObjectByName(name);
+  const soles = ['Left', 'Right'].map(side => {
+    const ankle = find(side + '_ankle') ?? find('J_Bip_' + side[0] + '_Foot');
+    const toe = find(side + '_toe') ?? find('J_Bip_' + side[0] + '_ToeBase');
+    const shadow = makeContactShadow(.19);
+    shadow.visible = false;
+    shadow.scale.x = .64;
+    scene.add(shadow);
+    return { ankle, toe, shadow };
+  });
+  const ray = new THREE.Ray(undefined, new THREE.Vector3(0, -1, 0));
+  const front = new THREE.Vector3(), axis = new THREE.Vector3(0, 0, 1);
+  return (world: MeshBVH) => {
+    for (const { ankle, toe, shadow } of soles) {
+      shadow.visible = false;
+      if (!actor.object.visible || !ankle || !toe) continue;
+      ankle.getWorldPosition(ray.origin); toe.getWorldPosition(front);
+      ray.origin.lerp(front, .55); ray.origin.y += .13;
+      const hit = world.raycastFirst(ray, THREE.DoubleSide, 0, .57);
+      if (!hit?.face || Math.abs(hit.face.normal.y) < .55) continue;
+      const normal = hit.face.normal;
+      if (normal.y < 0) normal.negate();
+      shadow.position.copy(hit.point).addScaledVector(normal, .008);
+      shadow.quaternion.setFromUnitVectors(axis, normal);
+      front.sub(ray.origin);
+      shadow.rotateZ(-Math.atan2(front.x, front.z));
+      shadow.material.opacity = .57 * (1 - THREE.MathUtils.smoothstep(hit.distance, .21, .55));
+      shadow.visible = true;
+    }
+  };
 }

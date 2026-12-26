@@ -16,10 +16,11 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Line3 } from 'three';
-import { Actor, loadDousha, loadShitsu, rimDir } from './cast';
+import { Actor, loadDousha, loadShitsu } from './cast';
 import { pandaDoll } from './doushaAcc';
-import { toon, box, rgeo, loadProp, rnd, ease, loadSkyTex, makeGamingChair, makeBox, makeClock, makeTangerines, makeCrown, makeHeadphones, makeLedStrip, canvasTex } from './props';
-import { iconSprite, iconURL, keycap, IconKind } from './icons';
+import { toon, box, rgeo, loadProp, rnd, ease, makeGamingChair, makeBox, makeClock, makeTangerines, makeCrown, makeHeadphones, makeLedStrip, canvasTex } from './props';
+import { iconSprite, iconURL, IconKind } from './icons';
+import { crossing, hints, showMarker } from './cutPaper';
 import { RhythmLane, ensureStyles, CROWN_SVG } from './stream';
 import { CardGame, COLOR as CARD_COLOR, EMOTE as CARD_EMOTE, ICON as CARD_ICON, COUNTS as CARD_COUNTS } from './cards';
 import { CardTable } from './cardTable';
@@ -31,7 +32,14 @@ import { StreamRun, openTitle, RunResult, ReactKind } from './danmaku';
 import { makeMangaPass, makeGradePass } from './mangaPass';
 import { DoushaShip } from './cockpit';
 import { loadMeta, Meta } from './streamMeta';
-import { makeSunShafts, makeContactShadow } from './atmos';
+import { makeSky } from './sky';
+import { makeBouncePass } from './bounce';
+import { addLivingDetails } from './roomDetails';
+import { lightArea, WINDOW_SUN } from './lighting';
+import { updateBeachTracks } from './outdoor/beachTracks';
+import { breeze, windTime } from './wind';
+import { FollowCamera } from './followCamera';
+import { makeSunShafts, footShadows } from './atmos';
 import { INTERLUDE_SHITSU_BARKS as SB, INTERLUDE_EXAMINE as EX } from '../../story/interlude_barks';
 import { loadHome, loadArea, HomeScene, AreaId, UP_ORIGIN, FLOOR as F } from './homeScene';
 import { STREET_INTERACT_SPOTS } from './streetProps';
@@ -58,7 +66,7 @@ type Carry = 'roll' | 'panda' | 'orange' | 'parcel';
 
 // 关键位置（世界坐标，一楼地板 y = F）
 /** 二楼卧室入口（北墙门内侧，面朝南窗与房间主体） */
-const UP_SPAWN = new THREE.Vector3(0.3, 0, -7.35);
+const UP_SPAWN = new THREE.Vector3(0.3, 0, -6.65);
 const P = {
   spawn: V3(10.4, F, -2.9),
   // 前门在西墙 x≈6.06、z -7.66~-6.73（模型里的门板）；门里是低一级的玄关（y 0.97），门外是同高的门廊
@@ -81,9 +89,10 @@ export class Villa {
   private raf = 0; private last = 0;
   private keys = new Set<string>();
   private dousha!: Actor; private shitsu!: Actor;
-  private camYaw = 0.25; private camPitch = 0.38; private camDist = 3.2;
+  private camYaw = 1.82; private camPitch = 0.32; private camDist = 3.2;
   private camOverride: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
   // 直播时摄像头里的豆沙
+  private bouncePass = makeBouncePass();
   private renderPass!: RenderPass; private ship: DoushaShip | null = null;
   private manga = makeMangaPass(); private grade = makeGradePass(); private bloom!: UnrealBloomPass; private mangaTarget = 0; private camShake = 0; private fovKick = 0;
   private faceT = 0; private faceBase: Record<string, number> = {}; private talkT = 0; private runViewers = 7; private grazeCd = 0;
@@ -92,6 +101,8 @@ export class Villa {
   private busy = 0; private goal: THREE.Vector3 | null = null;
   private carry: { kind: Carry; obj: THREE.Object3D } | null = null;
   private vel = V3(0, 0, 0); private onGround = false;
+  private follow = new FollowCamera();
+  private feet!: ReturnType<typeof footShadows>[];
   private camLook = V3(6.5, F + 1.2, -7);
 
   // 直播
@@ -115,7 +126,7 @@ export class Villa {
   private lapPanda!: THREE.Group;
 
   // HUD
-  private hud!: HTMLDivElement; private promptEl!: HTMLDivElement; private cardEl!: HTMLDivElement;
+  private hud!: HTMLDivElement; private areaFade!: HTMLDivElement; private promptEl!: HTMLDivElement; private cardEl!: HTMLDivElement;
   private liveEl!: HTMLDivElement; private viewersEl!: HTMLSpanElement; private hypeBar!: HTMLDivElement; private clockHand!: HTMLDivElement;
   private incCol!: HTMLDivElement; private bubbleEl!: HTMLImageElement; private carryEl!: HTMLImageElement;
   private finder!: HTMLDivElement; private flashEl!: HTMLDivElement; private helpEl!: HTMLDivElement;
@@ -128,7 +139,7 @@ export class Villa {
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NeutralToneMapping; this.renderer.toneMappingExposure = 1.0;
-    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap;
     host.appendChild(this.renderer.domElement);
     this.renderer.domElement.style.cssText = 'width:100%;height:100%;display:block;touch-action:none';
   }
@@ -147,46 +158,42 @@ export class Villa {
     this.hooks.progress(0.9);
     d.object.position.copy(P.spawn); d.object.rotation.y = Math.PI;
     this.scene.add(d.object, s.object);
-    d.object.add(makeContactShadow(0.4)); s.object.add(makeContactShadow(0.36));
+    this.feet = [footShadows(this.scene, d), footShadows(this.scene, s)];
     this.placeShitsu(0);
     d.settle();
     this.setupCrown();
     this.buildIncidents();
     this.buildHud();
     this.setupPost();
+    this.applyAreaLights(this.area);
     this.bindInput();
     this.resize();
+    this.updateCamera(0.1);
     this.hooks.progress(1);
   }
 
   // ======================================================== 世界：天、光
   private hemi!: THREE.HemisphereLight;
-  skyMat!: THREE.MeshBasicMaterial; private skyMesh!: THREE.Mesh;
+  private skyMat!: THREE.ShaderMaterial;
   /** 室外玩法（入口、地铁、彩蛋、小游戏、天色） */
   outdoor!: OutdoorGame;
   private homeCat: THREE.Group | null = null;
-  /** 每个区域的环境光与雾效：
-   *  - 卧室（up）：封闭小房间主要靠室内暖灯，压低室外天光/太阳防发白；
-   *  - 街道（street）：适度收敛室外太阳/补光避免豆沙过曝惨白，并启用傍晚暖紫霞雾柔和融掉街区远边界；
-   *  - 一楼（house）：保持原 Cycles 烘焙人景分离光照。 */
+  private shaftStrength = 0;
+  /** 挂历即时换光，不重置交互、镜头或小游戏。 */
+  refreshLighting() {
+    const look = lightArea(this.scene, this.home, this.area, outdoor().mode, {
+      hemi: this.hemi, fill: this.fill, sun: this.sun, sky: this.skyMat,
+      actors: [this.dousha, this.shitsu],
+    });
+    this.renderer.toneMappingExposure = look.exposure;
+    this.grade.uniforms.warmth.value = look.warmth;
+    this.shaftStrength = look.shafts;
+  }
   private applyAreaLights(id: AreaId) {
-    if (id === 'up') {
-      this.hemi.intensity = 0.28;
-      this.fill.intensity = 0.38;
-      this.sun.intensity = 0;
-      this.scene.fog = new THREE.Fog(0xc8b8c8, 60, 180);
-    } else if (id === 'street') {
-      this.hemi.intensity = 0.50;
-      this.fill.intensity = 0.52;
-      this.sun.intensity = 1.35;
-      this.scene.fog = new THREE.Fog(0xd6a6aa, 18, 56);
-    } else {
-      this.hemi.intensity = 0.60;
-      this.fill.intensity = 1.15;
-      this.sun.intensity = 2.20;
-      this.scene.fog = new THREE.Fog(0xc8b8c8, 60, 180);
-    }
+    this.refreshLighting();
     const inHouse = id === 'house';
+    // 街道仍可隔窗看到家中，其他地区不提交室友的蒙皮与投影。
+    this.shitsu.object.visible = this.studio.visible = inHouse || id === 'street';
     if (this.thronHint) this.thronHint.visible = inHouse && !this.seated && !this.run && (this.phase === 'play' || this.phase === 'after');
     if (this.sofaHint) this.sofaHint.visible = inHouse && this.phase === 'after';
     for (const dot of this.glowDots) dot.visible = inHouse;
@@ -199,12 +206,9 @@ export class Villa {
   private buildWorld() {
     this.scene.background = new THREE.Color(0x8fa6d8);
     this.scene.fog = new THREE.Fog(0xc8b8c8, 60, 180);
-    const skyMat = new THREE.MeshBasicMaterial({ side: THREE.BackSide, toneMapped: false, fog: false });
-    skyMat.map = loadSkyTex(t => { skyMat.map = t; skyMat.needsUpdate = true; });
-    const sky = new THREE.Mesh(new THREE.CylinderGeometry(150, 150, 110, 48, 1, true), skyMat);
-    sky.position.y = 32; this.scene.add(sky); this.skyMat = skyMat; this.skyMesh = sky;
-    // 人景分离：一楼的墙和家具是烘焙好的光影（不吃这里的灯），这些灯主要照角色和道具
-    //  - 太阳：傍晚低角度的暖光，方向和烘焙一致（SUN_OFS），投软阴影——站到窗边的光斑里会被照亮
+    const sky = makeSky(); this.skyMat = sky.material; this.scene.add(sky);
+    // 一楼保留烘焙环境光，窗户、家具和角色共用太阳的实时阴影。
+    //  - 太阳：屋内按南窗的开口选取低角度斜阳，室外沿用烘焙方向。
     //  - 天光：很低的冷暖半球光，只托住暗部
     //  - 补光：跟着镜头的柔和正面光（不投影），屋里没被太阳照到时角色也不会黑成一团
     this.hemi = new THREE.HemisphereLight(0xd8e0ff, 0xa08878, 0.6); this.scene.add(this.hemi);
@@ -238,6 +242,7 @@ export class Villa {
 
   // ======================================================== 家里的小东西（MV 物件 + 直播间）
   private furnish() {
+    addLivingDetails(this.home.root);
     // ---- 厕所直播间：马桶盖放下当桌子，笔记本对着门口；门口一把椅子 ----
     const st = this.studio; this.scene.add(st);
     const seatY = this.surfaceY(P.toilet.x, P.toilet.z, F + 0.75);
@@ -336,7 +341,7 @@ export class Villa {
     loadProp('gamepad', 0.22).then(o => this.put(o, 7.7, -4.3, 0.4, F + 1.0));
     loadProp('rubber_duck_toy', 0.11).then(o => this.put(o, P.toilet.x - 0.27, -7.82, 0.5, F + 1.2));
     // ---- 南边落地窗照进来的光柱 + 灰尘 ----
-    this.shafts = makeSunShafts([9.3, 10.88, 12.01, 12.79].map((x0, i) => ({ x0, x1: [10.85, 11.74, 12.76, 13.55][i], y0: 1.16, y1: 3.27, z: -1.76 })), SUN_OFS, F);
+    this.shafts = makeSunShafts([9.3, 10.88, 12.01, 12.79].map((x0, i) => ({ x0, x1: [10.85, 11.74, 12.76, 13.55][i], y0: 1.16, y1: 3.27, z: -1.76 })), WINDOW_SUN, F);
     this.scene.add(this.shafts.group);
     // ---- 门外的快递（门铃响了才出现） ----
     this.parcel = makeBox(0.45, 0.32, 0.38, 'paw'); this.parcel.visible = false;
@@ -382,7 +387,8 @@ export class Villa {
   }
   private inter(pos: THREE.Vector3, r: number, icon: IconKind, ok: () => boolean, act: () => void) { this.inters.push({ pos, r, icon, ok, act }); }
   private examine(id: string, pos: THREE.Vector3, r: number, text: string | (() => string), icon: IconKind = 'eye') {
-    this.inter(pos, r, icon, () => !this.carry, () => { this.examined.add(id); this.showCard(typeof text === 'string' ? text : text()); this.face(pos); this.oneShot('Interact', 0.8); });
+    const area = id.startsWith('up') ? 'up' : 'house';
+    this.inter(pos, r, icon, () => this.area === area && !this.carry, () => { this.examined.add(id); this.showCard(typeof text === 'string' ? text : text()); this.face(pos); this.oneShot('Interact', 0.8); });
   }
   private makeOrange() { const g = new THREE.Group(); const o = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12), toon(0xf08a24)); o.scale.y = 0.85; g.add(o); const lf = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 4), toon(0x4f9a4a)); lf.position.y = 0.045; lf.scale.set(1.6, 0.5, 0.8); g.add(lf); return g; }
   private pickUp(kind: Carry, obj: THREE.Object3D) {
@@ -463,7 +469,7 @@ export class Villa {
     if (this.phase !== 'photo') return;
     this.phase = 'done'; this.finder.style.display = 'none'; this.promptEl.style.display = 'none';
     this.hud.style.visibility = 'hidden';
-    this.composer.render();
+    this.renderScene();
     const url = this.renderer.domElement.toDataURL('image/jpeg', 0.92);
     this.hud.style.visibility = '';
     this.flashEl.style.display = ''; this.flashEl.style.opacity = '1';
@@ -503,7 +509,7 @@ export class Villa {
   private buildHud() {
     ensureStyles();
     const h = this.hud = document.createElement('div');
-    h.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:25;font-family:system-ui,sans-serif';
+    h.className = 'sl-hud';
     this.host.appendChild(h);
     const el = (style: string, html = '') => { const d = document.createElement('div'); d.style.cssText = style; d.innerHTML = html; h.appendChild(d); return d; };
     // 直播状态：红点 + 眼睛 + 观众数 / 热度条 / 这场直播的进度环
@@ -514,30 +520,28 @@ export class Villa {
     this.viewersEl = this.liveEl.querySelector('.v')!; this.hypeBar = this.liveEl.querySelector('.h')!; this.clockHand = this.liveEl.querySelector('.m')!;
     this.incCol = el('position:absolute;left:16px;top:70px;display:flex;flex-direction:column;gap:8px');
     // 离开
-    const ex = el('position:absolute;right:14px;top:12px;width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.35);display:grid;place-items:center;cursor:pointer;pointer-events:auto',
+    const ex = el('',
       '<svg viewBox="0 0 20 20" width="16" height="16"><path d="M4 4l12 12M16 4L4 16" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>');
+    ex.className = 'sl-exit';
     ex.addEventListener('click', () => this.hooks.exit());
     // 交互提示：键帽 + 图标，跟着物体走
-    this.promptEl = el('position:absolute;display:none;align-items:center;gap:6px;transform:translate(-50%,-100%);animation:vbob 1.2s infinite');
+    this.promptEl = el('display:none'); this.promptEl.className = 'sl-prompt';
+    this.promptEl.addEventListener('click', () => this.press());
     // 查看物品的说明（唯一的文字）
-    this.cardEl = el('position:absolute;left:50%;bottom:64px;transform:translateX(-50%);max-width:min(80vw,520px);background:#fbf7ef;color:#4a3b33;padding:10px 18px;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.3);font:16px/1.6 "Klee One","KaiTi",serif;display:none');
+    this.cardEl = el('display:none'); this.cardEl.className = 'sl-note';
     // 小室头上的图标
     this.bubbleEl = document.createElement('img'); this.bubbleEl.style.cssText = 'position:absolute;width:46px;height:46px;transform:translate(-50%,-100%);display:none;filter:drop-shadow(0 2px 4px rgba(0,0,0,.3))'; h.appendChild(this.bubbleEl);
-    this.sayEl = document.createElement('div');
-    this.sayEl.style.cssText = 'position:absolute;transform:translate(-50%,-100%);display:none;max-width:260px;padding:6px 12px;border-radius:14px;background:#fffaf2;color:#4a3b33;font:700 15px/1.45 "Klee One",system-ui;box-shadow:0 3px 10px rgba(0,0,0,.25);white-space:nowrap;pointer-events:none';
-    h.appendChild(this.sayEl);
+    this.sayEl = el('display:none'); this.sayEl.className = 'sl-say';
     // 手上拿着的东西
     this.carryEl = document.createElement('img'); this.carryEl.style.cssText = 'position:absolute;left:50%;bottom:18px;width:44px;transform:translateX(-50%);display:none'; h.appendChild(this.carryEl);
     // 操作说明（键帽 + 小图）
-    this.helpEl = el('position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;opacity:.85;transition:opacity 1s',
-      `<span style="display:flex;gap:3px">${['W', 'A', 'S', 'D'].map(k => keycap(k)).join('')}</span>`
-      + `<span style="display:flex;gap:3px;align-items:center">${keycap('E')}<img src="${iconURL('hand')}" style="width:30px"/></span>`
-      + `<span style="display:flex;gap:3px;align-items:center">${keycap('Shift', 50)}<svg width="26" height="20" viewBox="0 0 26 20"><path d="M2 10h18M14 4l6 6-6 6" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/></svg></span>`);
+    this.helpEl = el('', hints); this.helpEl.className = 'sl-hints';
     this.finder = el('position:absolute;inset:8%;display:none',
       ['left:0;top:0;border-left:4px solid;border-top:4px solid', 'right:0;top:0;border-right:4px solid;border-top:4px solid', 'left:0;bottom:0;border-left:4px solid;border-bottom:4px solid', 'right:0;bottom:0;border-right:4px solid;border-bottom:4px solid']
         .map(s => `<span style="position:absolute;width:40px;height:40px;${s};border-color:rgba(255,255,255,.9)"></span>`).join('')
       + '<span style="position:absolute;left:12px;top:8px;width:12px;height:12px;border-radius:50%;background:#ff4d5e;animation:vpulse 1s infinite"></span>');
     this.flashEl = el('position:absolute;inset:0;background:#fff;display:none;opacity:0;transition:opacity .5s');
+    this.areaFade = el('', crossing); this.areaFade.className = 'sl-crossing';
     this.lane = new RhythmLane(this.host, { hit: (p, c) => this.onHit(p, c), miss: () => this.onMiss() });
   }
   private showCard(text: string) { this.cardEl.textContent = text; this.cardEl.style.display = ''; this.cardTimer = 3.5; }
@@ -552,8 +556,9 @@ export class Villa {
     const el = this.renderer.domElement;
     const kd = (e: KeyboardEvent) => {
       if (this.cards || this.cardTable || this.run || this.studioOpen) return;
+      if (this.outdoor.menuKey(e) || this.transitioning) return;
       this.keys.add(e.code);
-      if (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); this.press(); }
+      if (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat || this.seated) this.press(); }
       if (e.code === 'Escape') { if (this.seated) this.standUp(); else this.hooks.exit(); }
       if (this.seated && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) this.standUp();
     };
@@ -568,7 +573,7 @@ export class Villa {
     const pu = (e: PointerEvent) => {
       if (!drag) return;
       const click = drag.moved < 6; drag = null;
-      if (!click) return;
+      if (!click || this.transitioning || this.outdoor.lock) return;
       if (this.phase === 'photo') { this.shutter(); return; }
       if (this.camOverride) return;
       const r = el.getBoundingClientRect();
@@ -585,40 +590,56 @@ export class Villa {
     window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
     el.addEventListener('pointerdown', pd); el.addEventListener('pointermove', pm); el.addEventListener('pointerup', pu);
     el.addEventListener('wheel', wheel, { passive: true });
+    const blur = () => { this.keys.clear(); this.goal = null; drag = null; };
+    window.addEventListener('blur', blur);
     const rs = () => this.resize(); window.addEventListener('resize', rs);
     this.unbind = () => {
+      window.removeEventListener('blur', blur);
       window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('resize', rs);
       el.removeEventListener('pointerdown', pd); el.removeEventListener('pointermove', pm); el.removeEventListener('pointerup', pu); el.removeEventListener('wheel', wheel);
     };
   }
   private press() {
-    if (this.outdoor?.onPress()) return;
+    if (this.transitioning || this.outdoor?.onPress() || this.outdoor?.lock) return;
     if (this.phase === 'photo') { this.shutter(); return; }
     if (this.seated) { this.lane.hit(); return; }
     if (this.busy > 0 || this.phase === 'sit' || this.phase === 'done') return;
-    const it = this.nearest(); if (it) it.act();
+    const it = this.nearest(); if (it) { this.goal = null; it.act(); }
   }
   private nearest() {
     const p = this.dousha.object.position; let best: Inter | null = null, bd = 1e9;
     for (const it of this.inters) {
-      if (Math.abs(it.pos.y - p.y) > 1.0 || !it.ok()) continue;
+      if (!it.ok() || Math.abs(it.pos.y - p.y) > 1.0) continue;
       const d = Math.hypot(it.pos.x - p.x, it.pos.z - p.z);
       if (d < it.r && d < bd) { bd = d; best = it; }
     }
     return best;
   }
   private setupPost() {
-    // 后期管线：HDR（半浮点）+ WebGL2 4× MSAA 的离屏缓冲 → 高阈值辉光 → 色调映射 → 暖调暗角 + 冲击波扭曲 → 漫画网点
-    //  - 辉光阈值 1.25（线性亮度）：只有灯带、补光环、弹幕、激光、窗边阳光这些 HDR 高光会发光，皮肤和白墙不会被糊白
+    // 后期管线：HDR（半浮点）+ WebGL2 4× MSAA 的离屏缓冲 → 接触阴影与回光 → 高阈值辉光 → 色调映射 → 暖调暗角 + 冲击波扭曲 → 漫画网点
+    //  - 辉光阈值 1.34（线性亮度）：只有灯带、补光环、弹幕、激光、窗边阳光这些 HDR 高光会发光，皮肤和白墙不会被糊白
     const sz = this.renderer.getDrawingBufferSize(new THREE.Vector2());
-    const rt = new THREE.WebGLRenderTarget(sz.x, sz.y, { type: THREE.HalfFloatType, samples: 4 });
+    const rt = new THREE.WebGLRenderTarget(sz.x, sz.y, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(sz.x, sz.y) });
     this.composer = new EffectComposer(this.renderer, rt);
     this.renderPass = new RenderPass(this.scene, this.camera); this.composer.addPass(this.renderPass);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(sz.x / 2, sz.y / 2), 0.55, 0.55, 1.25);
+    this.composer.addPass(this.bouncePass);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(sz.x / 2, sz.y / 2), 0.31, 0.36, 1.34);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.composer.addPass(this.grade);
     this.composer.addPass(this.manga);
+  }
+  private renderScene() {
+    if (this.renderPass.scene === this.scene) for (const update of this.feet) update(this.home.bvh);
+    this.bouncePass.enabled = this.renderPass.scene === this.scene && !this.cardTable && !this.run;
+    this.grade.uniforms.printTone.value = this.bouncePass.enabled && !this.camOverride ? 1 : 0;
+    if (this.bouncePass.enabled) {
+      const u = this.bouncePass.uniforms, { near, far, projectionMatrix } = this.camera;
+      u.tDepth.value = this.composer.readBuffer.depthTexture;
+      u.frustum.value.set(1 / projectionMatrix.elements[0], 1 / projectionMatrix.elements[5], near, far);
+      u.strength.value = this.area === 'house' ? 0.5 : 1;
+    }
+    this.composer.render();
   }
   resize() {
     const w = this.host.clientWidth || innerWidth, h = this.host.clientHeight || innerHeight;
@@ -693,7 +714,7 @@ export class Villa {
 
     // 出门：外面的街道是单独的场景，第一次出门时才加载
     this.inter(P.doorIn, 0.85, 'hand', () => this.area === 'house' && this.carry?.kind !== 'parcel', () => this.goArea('street', P.doorOut.clone().add(V3(-0.35, 0, 0)), -Math.PI / 2));
-    this.inter(P.doorOut, 0.9, 'hand', () => this.area === 'street', () => this.goArea('house', P.doorIn.clone().add(V3(0.35, 0, 0)), Math.PI / 2).then(() => this.say(SB.returnHome)));
+    this.inter(P.doorOut, 0.9, 'hand', () => this.area === 'street', () => this.goArea('house', P.doorIn.clone().add(V3(0.35, 0, 0)), Math.PI / 2).then(arrived => { if (arrived) this.say(SB.returnHome); }));
     // 餐桌：和小室打牌
     this.inter(V3(11.6, F, -3.35), 0.7, 'cards', () => this.area === 'house' && !this.carry && !this.seated && !this.cards && !this.cardTable && (this.phase === 'play' || this.phase === 'after'), () => {
       if (this.shitsuSpot !== 1) { this.puff(this.shitsu.object.position.clone().add(V3(0, 0.8, 0))); this.placeShitsu(1); }
@@ -717,7 +738,7 @@ export class Villa {
     const potTop = this.pot.position.clone();
     const pot = mk('pot', 'pot', potTop.clone().add(V3(0, 0.7, 0)), () => {}, () => this.steam.forEach(s => ((s.material as THREE.MeshBasicMaterial).opacity = 0)), () => {
       const k = Math.min(1, pot.t / 20);
-      this.pot.children[1].position.y = 0.19 + Math.abs(Math.sin(performance.now() / 60)) * 0.02 * (0.5 + k);
+      if (this.pot.children[1]) this.pot.children[1].position.y = 0.19 + Math.abs(Math.sin(performance.now() / 60)) * 0.02 * (0.5 + k);
       this.steam.forEach((s, i) => { const ph = (performance.now() / 1000 * 0.8 + i / 6) % 1; s.position.set(potTop.x + Math.sin(i * 2 + ph * 3) * 0.1, potTop.y + 0.25 + ph * 0.8, potTop.z); s.scale.setScalar(0.8 + ph * 1.5 + k); const m = s.material as THREE.MeshBasicMaterial; m.opacity = (1 - ph) * 0.55; m.color.setHex(pot.t > 20 ? 0x555555 : 0xffffff); });
       potBeep -= 1 / 30; if (potBeep < 0) { potBeep = 0.6; this.near(pot.where, d => synthNoise(0.25, 0.05 * d, 900, 0.6)); }
     });
@@ -743,7 +764,7 @@ export class Villa {
     fixAt(wifi, V3(8.3, F, -4.85));
     // 卷纸用完：去洗衣机上拿一卷
     const paper = mk('paper', 'paper', V3(12.95, F + 1.4, -6.94), () => { this.holderRoll.visible = false; }, () => { this.holderRoll.visible = true; });
-    this.inter(V3(14.6, F, -5.3), 0.65, 'paper', () => !this.carry, () => { this.face(V3(14.95, F, -5.3)); this.oneShot('PickUp_Table', 0.8, () => { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.1, 14), toon(0xffffff)); this.pickUp('roll', r); }); });
+    this.inter(V3(14.6, F, -5.3), 0.65, 'paper', () => paper.active && !this.carry, () => { this.face(V3(14.95, F, -5.3)); this.oneShot('PickUp_Table', 0.8, () => { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.1, 14), toon(0xffffff)); this.pickUp('roll', r); }); });
     fixAt(paper, V3(13.25, F, -6.55), 'roll');
     // 熊猫从电视柜上掉下来
     const pandaFloor = V3(8.15, F, -3.0);
@@ -789,32 +810,54 @@ export class Villa {
   /** 换场景：淡出 → （没加载过就加载）→ 换掉场景里的建筑和碰撞 → 把豆沙放到入口 → 淡入 */
   private areas: Partial<Record<AreaId, HomeScene>> = {};
   area: AreaId = 'house';
-  private async goArea(id: AreaId, spawn: THREE.Vector3, yaw: number) {
-    if (this.busy > 0 || id === this.area) return;
-    this.busy = 99; this.goal = null; this.keys.clear();
-    const fade = this.flashEl; fade.style.background = '#1b1622'; fade.style.display = ''; fade.style.opacity = '1';
+  private transitioning = false;
+  private async goArea(id: AreaId, spawn?: THREE.Vector3 | string, yaw?: number, travelMs = 0) {
+    if (this.transitioning || this.busy > 0 || id === this.area) return false;
+    this.helpEl.style.opacity = '0';
+    this.transitioning = true; this.goal = null; this.keys.clear();
+    this.promptEl.style.display = 'none';
+    const fade = this.areaFade;
+    fade.classList.toggle('by-rail', travelMs > 0);
+    fade.classList.add('is-crossing');
     synthNoise(0.3, 0.06, 600, 1);
-    await new Promise(r => setTimeout(r, 380));
-    if (!this.areas[id]) {
-      fade.innerHTML = '<div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:46px;height:46px;border-radius:50%;border:5px solid rgba(255,255,255,.25);border-top-color:#fff;animation:spin .8s linear infinite"></div><style>@keyframes spin{to{transform:translate(-50%,-50%) rotate(360deg)}}</style>';
-      this.areas[id] = await loadArea(id);
-      fade.innerHTML = '';
+    try {
+      // 先让淡出画完再搭建新场景。乘车时，加载和车厢声同时进行。
+      const arrival = new Promise(resolve => setTimeout(resolve, travelMs));
+      await new Promise(resolve => setTimeout(resolve, 220));
+      if (!this.hud.isConnected) return false;
+      if (!this.areas[id]) {
+        try { this.areas[id] = await loadArea(id); }
+        catch (error) { console.warn('间章场景加载失败', id, error); return false; }
+      }
+      await arrival;
+      if (!this.hud.isConnected) return false;
+      const next = this.areas[id]!;
+      const target = typeof spawn === 'string' ? next.place!.spots[spawn] : spawn ?? next.place!.spawn;
+      const facing = yaw ?? next.place!.yaw;
+      const hit = next.bvh.raycastFirst(new THREE.Ray(target.clone().add(V3(0, 1.5, 0)), V3(0, -1, 0)), THREE.DoubleSide);
+      const previous = this.area;
+      this.scene.remove(this.home.root);
+      this.home = next; this.area = id;
+      this.scene.add(next.root); next.root.updateMatrixWorld(true);
+      this.applyAreaLights(id);
+      const d = this.dousha.object;
+      d.position.copy(target); if (hit) d.position.y = hit.point.y;
+      d.rotation.y = facing;
+      this.vel.set(0, 0, 0); this.onGround = false; this.dousha.settle();
+      // 入场时从开阔的一侧看向去路。返程保留各出口约定的朝向。
+      const view: Partial<Record<AreaId, number>> = {
+        arcade: 1.94, terminus: -1.36, subway: -2.1, river: 3.57, konbini: -1.09,
+        park: 0.14, roof: 1.58, beach: 3.46,
+      };
+      this.camYaw = id === 'street' && previous === 'house' ? -2.75
+        : id === 'up' && facing === 0 ? 2.72 : spawn == null ? view[id] ?? facing + Math.PI : facing + Math.PI;
+      this.camPitch = id === 'shrine' ? 0.10 : id === 'house' || id === 'up' ? 0.27 : id === 'roof' ? 0.25 : 0.19;
+      this.updateCamera(0.1);
+      return true;
+    } finally {
+      fade.classList.remove('is-crossing');
+      this.transitioning = false;
     }
-    this.scene.remove(this.home.root);
-    this.home = this.areas[id]!; this.area = id;
-    this.scene.add(this.home.root); this.home.root.updateMatrixWorld(true);
-    this.applyAreaLights(id);
-    // 落脚点：从上往下找地面
-    const hit = this.home.bvh.raycastFirst(new THREE.Ray(spawn.clone().add(V3(0, 1.5, 0)), V3(0, -1, 0)), THREE.DoubleSide);
-    const p = spawn.clone(); if (hit) p.y = spawn.y + 1.5 - hit.distance;
-    this.dousha.object.position.copy(p); this.dousha.object.rotation.y = yaw;
-    this.vel.set(0, 0, 0); this.dousha.settle();
-    // 避免出门/上楼瞬间相机卡进身后墙面：街道斜向面向前院与新台阶，二楼斜向俯瞰卧室全景
-    this.camYaw = id === 'street' ? -Math.PI * 0.35 : id === 'up' ? Math.PI * 0.88 : yaw + Math.PI;
-    this.camera.position.copy(p).add(V3(Math.sin(this.camYaw) * 2.8, 1.85, Math.cos(this.camYaw) * 2.8)); this.camLook.copy(p).add(V3(0, 1.2, 0));
-    this.busy = 0;
-    fade.style.opacity = '0';
-    setTimeout(() => { fade.style.background = '#fff'; fade.style.display = 'none'; }, 500);
   }
 
 
@@ -974,6 +1017,8 @@ export class Villa {
     if (!this.ship) { this.ship = new DoushaShip(); }
     const w = this.host.clientWidth || innerWidth, h = this.host.clientHeight || innerHeight; this.ship.resize(w, h);
     this.flash();
+    this.bloom.strength = 0.55; this.bloom.radius = 0.55; this.bloom.threshold = 1.25;
+    this.grade.uniforms.warmth.value = 0.035;
     this.ship.seatActor(this.dousha.object); this.dousha.play('Sitting_Idle_Loop', { fade: 0 }); this.dousha.settle();
     this.ship.fp = false;
     this.renderPass.scene = this.ship.scene; this.renderPass.camera = this.ship.camera;
@@ -982,6 +1027,8 @@ export class Villa {
   private leaveShip() {
     this.flash();
     this.renderPass.scene = this.scene; this.renderPass.camera = this.camera;
+    this.bloom.strength = 0.31; this.bloom.radius = 0.36; this.bloom.threshold = 1.34;
+    this.refreshLighting();
     const d = this.dousha;
     this.scene.add(d.object); d.object.position.copy(P.chair); d.object.rotation.set(0, Math.PI, 0); d.settle();
   }
@@ -1057,7 +1104,7 @@ export class Villa {
     d.play('Sitting_Enter', { loop: false, fade: 0.2, done: () => d.play('Sitting_Idle_Loop') });
     this.tween(2.0, () => {}, () => {
       this.phase = 'photo'; this.finder.style.display = '';
-      this.promptEl.innerHTML = keycap('E') + `<img src="${iconURL('camera')}" style="width:34px"/>`; this.promptEl.style.left = '50%'; this.promptEl.style.top = '82%'; this.promptEl.style.display = 'flex';
+      showMarker(this.promptEl, 'camera', 50, 82);
     });
     this.camOverride = { pos: V3(7.95, F + 1.15, -4.15), look: V3(9.3, F + 0.85, -4.15) };
     this.helpEl.style.opacity = '0';
@@ -1089,7 +1136,7 @@ export class Villa {
   }
   private movePlayer(dt: number) {
     const d = this.dousha;
-    if (this.seated || this.phase === 'sit' || this.phase === 'photo' || this.phase === 'done' || this.cards || this.cardTable || this.run || this.outdoor?.lock) { this.vel.set(0, 0, 0); return; }
+    if (this.transitioning || this.seated || this.phase === 'sit' || this.phase === 'photo' || this.phase === 'done' || this.cards || this.cardTable || this.run || this.outdoor?.lock) { this.vel.set(0, 0, 0); return; }
     let ix = 0, iz = 0;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) iz -= 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) iz += 1;
@@ -1124,7 +1171,9 @@ export class Villa {
     }
     // 掉出世界就按当前区域安全送回对应出生点（不再一律传回一楼导致无限坠落）
     if (got.y < -5) {
-      if (this.area === 'up') got.copy(UP_ORIGIN).add(UP_SPAWN);
+      this.vel.set(0, 0, 0); this.goal = null; this.onGround = false;
+      if (this.home.place) got.copy(this.home.place.spawn);
+      else if (this.area === 'up') got.copy(UP_ORIGIN).add(UP_SPAWN);
       else if (this.area === 'street') got.copy(P.doorOut).add(V3(-0.35, 0, 0));
       else got.copy(P.spawn);
     }
@@ -1140,30 +1189,25 @@ export class Villa {
   // ======================================================== 镜头（弹簧臂，碰到墙就往里收）
   private updateCamera(dt: number) {
     const d = this.dousha.object.position;
-    let pos: THREE.Vector3, look: THREE.Vector3;
-    if (this.cardTable) { this.cardTable.applyCamera(this.camera, dt); this.aimLights(d); return; }
-    if (this.camOverride) { pos = this.camOverride.pos; look = this.camOverride.look; }
-    else {
-      look = d.clone().add(V3(0, 1.25, 0));
-      const dir = V3(Math.sin(this.camYaw) * Math.cos(this.camPitch), Math.sin(this.camPitch), Math.cos(this.camYaw) * Math.cos(this.camPitch));
-      const ray = new THREE.Ray(look, dir);
-      const hit = this.home.bvh.raycastFirst(ray, THREE.DoubleSide);
-      let dist = this.camDist;
-      if (hit && hit.distance < dist + 0.2) dist = Math.max(0.35, hit.distance - 0.2);
-      pos = look.clone().addScaledVector(dir, dist);
+    if (this.cardTable) this.cardTable.applyCamera(this.camera, dt);
+    else if (this.camOverride) {
+      const k = Math.min(1, dt * 3);
+      this.camera.position.lerp(this.camOverride.pos, k);
+      this.camLook.lerp(this.camOverride.look, k);
+      this.camera.lookAt(this.camLook);
+    } else {
+      this.follow.update(this.camera, this.camLook, d, this.home.cameraBvh, this.camYaw, this.camPitch, this.camDist, dt);
     }
-    const k = Math.min(1, dt * (this.camOverride ? 3 : 10));
-    this.camera.position.lerp(pos, k);
-    this.camLook.lerp(look, k);
-    this.camera.lookAt(this.camLook);
     this.aimLights(d);
   }
-  /** 太阳跟着角色走（阴影只算附近）；补光从镜头上方打过来；边缘光方向换到视空间 */
+  /** 太阳的阴影范围跟随角色，镜头上方提供微弱补光。 */
   private aimLights(d: THREE.Vector3) {
-    this.sun.position.copy(d).add(SUN_OFS); this.sun.target.position.copy(d);
+    // 客厅的阴影范围固定在房屋上，角色走动不会导致窗影在木地板上抖动。
+    if (this.area === 'house') this.sun.target.position.set(10.4, 1.6, -4.5);
+    else this.sun.target.position.copy(d);
+    this.sun.position.copy(this.sun.target.position).add(this.area === 'house' ? WINDOW_SUN : SUN_OFS);
     this.fill.position.copy(this.camera.position).add(V3(0, 1.5, 0)); this.fill.target.position.copy(d);
     this.camera.updateMatrixWorld();
-    rimDir.copy(SUN_OFS).normalize().transformDirection(this.camera.matrixWorldInverse);
   }
 
   // ======================================================== 主循环
@@ -1172,19 +1216,25 @@ export class Villa {
     this.busy = Math.max(0, this.busy - dt);
     this.movePlayer(dt);
     this.updateStream(dt);
-    this.shafts.group.visible = this.area === 'house'; this.shafts.update(dt);
+    this.shafts.group.visible = this.area === 'house' && this.shaftStrength > 0;
+    if (this.shafts.group.visible) this.shafts.update(dt, this.shaftStrength);
     for (const f of this.extraTick) f(dt);
     this.outdoor?.tick(dt);
-    if (this.skyMesh) { this.skyMesh.position.x = this.camera.position.x; this.skyMesh.position.z = this.camera.position.z; }
+    this.skyMat.uniforms.time.value += dt;
+    this.home.animate?.(windTime.value);
+    if (this.area === 'beach' && this.home.place) {
+      updateBeachTracks(this.home.place, this.dousha.object.position, this.onGround, windTime.value);
+    }
     this.musicTick();
     if (this.run && this.ship) this.run.fpHit = this.ship.fp;   // 第一视角：判定放在马桶上
     this.dousha.update(dt); this.shitsu.update(dt);
     // 窗帘
     for (const [ci, c] of this.curtains.entries()) {
       const p = c.geometry.attributes.position as THREE.BufferAttribute, base = c.geometry.userData.base as Float32Array;
+      const gust = breeze(c.position.x, c.position.z, .25);
       for (let i = 0; i < p.count; i++) {
         const y = base[i * 3 + 1], low = (1.05 - y) / 2.1;
-        p.setZ(i, base[i * 3 + 2] - this.winOpen * low * (0.35 + Math.sin(performance.now() / 180 + y * 3 + ci) * 0.2));
+        p.setZ(i, base[i * 3 + 2] - this.winOpen * low * (0.31 + gust * 0.18 + Math.sin(windTime.value * 4 + y * 3 + ci) * 0.085));
       }
       p.needsUpdate = true;
     }
@@ -1192,12 +1242,12 @@ export class Villa {
     if (this.sofaHint.visible) this.sofaHint.scale.setScalar(0.42 + Math.sin(performance.now() / 200) * 0.04);
     if (this.thronHint.visible) this.thronHint.position.y = F + 1.75 + Math.sin(performance.now() / 300) * 0.05;
     this.updateCamera(dt);
-    const near = this.busy > 0 || this.seated || this.cards || this.cardTable || this.phase !== 'play' && this.phase !== 'after' ? null : this.nearest();
+    const near = this.transitioning || this.outdoor.lock || this.busy > 0 || this.seated || this.cards || this.cardTable || this.phase !== 'play' && this.phase !== 'after' ? null : this.nearest();
     if (this.phase !== 'photo') {
       if (near) {
         const s = near.pos.clone().add(V3(0, 1.75, 0)).project(this.camera);
-        this.promptEl.innerHTML = keycap('E') + `<img src="${iconURL(near.icon)}" style="width:34px;height:34px"/>`;
-        this.promptEl.style.left = `${(s.x + 1) / 2 * 100}%`; this.promptEl.style.top = `${(1 - s.y) / 2 * 100}%`; this.promptEl.style.display = 'flex';
+        if (s.z > 1 || s.z < -1) this.promptEl.style.display = 'none';
+        else showMarker(this.promptEl, near.icon, (s.x + 1) * 50, (1 - s.y) * 50);
       } else this.promptEl.style.display = 'none';
     }
     if (this.cardTimer > 0) { this.cardTimer -= dt; if (this.cardTimer <= 0) this.cardEl.style.display = 'none'; }
@@ -1216,15 +1266,17 @@ export class Villa {
       const g = this.grade.uniforms, sh = this.ship.shock; g.shockT.value = sh.t; g.shockC.value.set(sh.x, sh.y); g.shockK.value = sh.k;
     } else this.grade.uniforms.shockT.value = 1;
     if (this.cardTable) { this.cardHead?.(); this.cardTable.update(dt); }
-    if (!this.noRender) this.composer.render();
+    // 普通场景由调色通道直接输出，省掉全屏漫画通道的空拷贝。
+    this.manga.enabled = this.manga.uniforms.amount.value > 0.001;
+    if (!this.noRender) this.renderScene();
   }
   private noRender = false;
   tp(x: number, y: number, z: number, yaw?: number) { this.dousha.object.position.set(x, y, z); if (yaw !== undefined) this.camYaw = yaw; this.vel.set(0, 0, 0); this.dousha.settle(); for (let i = 0; i < 40; i++) this.updateCamera(0.05); }
 
   dispose() {
     cancelAnimationFrame(this.raf); this.unbind();
-    this.lane?.dispose(); this.hud?.remove(); this.cards?.dispose(); this.run?.dispose();
+    this.outdoor?.dispose(); this.lane?.dispose(); this.hud?.remove(); this.cards?.dispose(); this.run?.dispose();
     this.scene.traverse(o => { const m = o as THREE.Mesh; m.geometry?.dispose(); });
-    this.composer?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove();
+    this.bouncePass.dispose(); this.composer?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove();
   }
 }

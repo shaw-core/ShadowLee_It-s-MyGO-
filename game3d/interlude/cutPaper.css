@@ -1,0 +1,233 @@
+/* 色纸、车票和星形打孔。场景里只在发生交互时展开。 */
+.sl-hud, .sl-outdoor {
+  --grape: #21192f;
+  --paper: #fff4dc;
+  --cherry: #ec3651;
+  --pool: #67e7e4;
+  --gold: #ffcb59;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  isolation: isolate;
+}
+.sl-hud { z-index: 25; font-family: system-ui, sans-serif; }
+.sl-outdoor { z-index: 30; }
+.sl-exit {
+  position: absolute;
+  top: 12px;
+  right: 13px;
+  width: 38px;
+  height: 35px;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  cursor: pointer;
+  background: linear-gradient(120deg, var(--cherry) 24%, var(--grape) 25%);
+  clip-path: polygon(13% 5%,100% 0,88% 96%,0 100%);
+}
+.sl-exit:hover { background: var(--cherry); }
+
+/* 调查点的落点在底部。倾斜纸片，保留键帽和图标原有方向。 */
+.sl-prompt {
+  position: absolute;
+  box-sizing: border-box;
+  width: 80px;
+  height: 56px;
+  padding: 4px 7px 12px;
+  align-items: center;
+  justify-content: space-between;
+  transform: translate(-50%,-100%);
+  cursor: pointer;
+  pointer-events: auto;
+  isolation: isolate;
+  filter: drop-shadow(1px 3px 0 var(--grape));
+  animation: sl-mark .19s cubic-bezier(.2,.8,.32,1.35);
+}
+.sl-prompt::before, .sl-prompt::after {
+  position: absolute;
+  content: "";
+  inset: 0;
+  z-index: -1;
+  background: var(--cherry);
+  clip-path: polygon(0 11%,100% 0,92% 74%,60% 78%,50% 100%,46% 80%,5% 84%);
+}
+.sl-prompt::after {
+  background: var(--paper);
+  clip-path: polygon(52% 7%,100% 0,92% 74%,60% 78%,50% 100%,50% 79%,39% 79%);
+}
+.sl-prompt img { width: 32px; height: 32px; }
+.sl-prompt kbd { color: white; font: italic 950 26px/1 system-ui, sans-serif; margin-left: 4px; }
+.sl-prompt:hover::before { background: #bd1d46; }
+.sl-prompt:hover img { transform: rotate(7deg); }
+@keyframes sl-mark {
+  from { transform: translate(-50%,-90%) scale(.64) rotate(-8deg); }
+}
+
+.sl-hints {
+  position: absolute;
+  width: max-content;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  transition: opacity .45s;
+  color: var(--pool);
+  background: linear-gradient(113deg, var(--cherry) 0 6%, var(--grape) 6% 95%, var(--pool) 95%);
+  clip-path: polygon(5% 0,100% 0,95% 100%,0 100%);
+  padding: 7px 27px;
+}
+.sl-hints span { display: flex; flex: none; align-items: center; gap: 3px; }
+.sl-hints kbd {
+  transform: skew(-9deg);
+  padding: 2px 5px;
+  text-align: center;
+  min-width: 21px;
+  color: var(--grape);
+  background: var(--paper);
+  font: 850 14px/1.25 system-ui, sans-serif;
+}
+.sl-hints span:nth-child(2) kbd { background: var(--gold); }
+.sl-hints img { margin-left: 2px; flex: none; }
+
+.sl-note, .sl-say, .sl-outdoor .od-pill {
+  position: absolute;
+  isolation: isolate;
+  width: max-content;
+  max-width: min(78%, 32em);
+  color: var(--grape);
+  background: var(--paper);
+  padding: .66em 1.45em;
+  font: 750 clamp(14px, 1.72vw, 17px)/1.55 "Klee One", system-ui, sans-serif;
+  box-sizing: border-box;
+  box-shadow: 4px 4px var(--grape), -5px -2px var(--cherry);
+  animation: sl-note-in .19s ease-out;
+}
+.sl-note, .sl-outdoor .od-pill {
+  left: 50%;
+  transform: translateX(-50%) rotate(-1deg);
+}
+.sl-note { bottom: 74px; }
+.sl-say {
+  transform: translate(-50%,-100%) rotate(2deg);
+  max-width: min(72%, 21em);
+  padding: .5em 1em;
+  font-size: 15px;
+  box-shadow: 4px 4px var(--pool), -4px -2px var(--grape);
+}
+.sl-say::after {
+  content: "";
+  position: absolute;
+  left: 48%;
+  bottom: -12px;
+  width: 18px;
+  height: 14px;
+  clip-path: polygon(0 0,100% 0,22% 100%);
+  background: var(--paper);
+}
+.sl-note::before, .sl-outdoor .od-pill::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 14px;
+  background: radial-gradient(var(--cherry) 1px, transparent 1.3px) 0 0/5px 5px;
+}
+@keyframes sl-note-in { from { margin-bottom: -6px; opacity: 0; } }
+
+/* 先盖住原场景再加载。切换时长仍由 goArea 控制。 */
+.sl-crossing {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  visibility: hidden;
+  background: radial-gradient(#38294c 1.2px, transparent 1.5px) 0 0/8px 8px, var(--grape);
+  clip-path: polygon(-25% 0,-25% 0,-50% 100%,-50% 100%);
+  transition: clip-path .2s cubic-bezier(.4,0,.25,1), visibility 0s linear .21s;
+}
+.sl-crossing.is-crossing {
+  visibility: visible;
+  clip-path: polygon(-25% 0,150% 0,125% 100%,-50% 100%);
+  transition-delay: 0s;
+}
+.sl-stripe {
+  position: absolute;
+  left: -15%;
+  width: 135%;
+  height: 42%;
+  transform: rotate(-12deg);
+  background: linear-gradient(174deg, transparent 0 19%, var(--paper) 19.2% 20%, var(--cherry) 20.2% 71%, var(--gold) 71.2% 73%, transparent 73.2%);
+}
+.sl-stripe::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(105deg, transparent 0 13px, var(--grape) 14px 17px);
+  clip-path: polygon(53% 51%,100% 28%,100% 38%,55% 65%);
+}
+.sl-ticket { display: none; width: min(40vw, 48vh, 285px); transform: rotate(-9deg); }
+.sl-ticket svg { display: block; width: 100%; }
+.sl-crossing.by-rail .sl-ticket { display: block; }
+.sl-crossing.by-rail.is-crossing .sl-ticket { animation: sl-ride 1.5s ease-out both; }
+.sl-crossing i {
+  position: absolute;
+  width: min(12vmin, 82px);
+  aspect-ratio: 1;
+  clip-path: polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);
+  background: var(--paper);
+}
+.sl-crossing.by-rail i { display: none; }
+.sl-crossing.is-crossing i { animation: sl-spark .8s ease-in-out infinite alternate; }
+@keyframes sl-spark { to { transform: rotate(26deg) scale(.65); } }
+@keyframes sl-ride {
+  from { transform: translate(-60vw,16vh) rotate(-16deg); }
+  24% { transform: translate(0,0) rotate(-11deg); }
+  to { transform: translate(2vw,-1vh) rotate(-6deg); }
+}
+@media (max-width: 420px) {
+  .sl-hints { gap: 9px; padding: 5px 21px; }
+  .sl-hints kbd { min-width: 17px; padding: 2px 3px; font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sl-hud *, .sl-outdoor .od-pill { transition: none; animation: none !important; }
+  .sl-crossing { clip-path: none; opacity: 0; transition: opacity .13s; }
+  .sl-crossing.is-crossing { opacity: 1; }
+}
+
+/* 游艺条保持原有判定宽度和白圈中心。 */
+.sl-outdoor .od-meter, .sl-outdoor .sl-beat {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  overflow: hidden;
+  border: 3px solid var(--grape);
+  background: var(--paper);
+  box-shadow: -5px 3px var(--cherry), 4px -2px var(--pool);
+}
+.sl-outdoor .od-meter { bottom: 120px; width: min(300px, 85vw); height: 22px; }
+.od-meter i, .od-meter b { position: absolute; top: 0; bottom: 0; }
+.od-meter i { background: var(--gold); border-inline: 1px solid #ba365b; box-sizing: border-box; }
+.od-meter b { background: var(--grape); width: 6px; }
+.sl-outdoor .sl-beat {
+  width: min(80vw,640px);
+  bottom: 110px;
+  height: 70px;
+  border-width: 4px;
+  background: linear-gradient(111deg,#4a2b50 0 20%, transparent 20%),
+    radial-gradient(#594364 1px, transparent 1.2px) 0 0/7px 7px, var(--grape);
+}
+.sl-beat .sl-target, .sl-beat .lane i {
+  position: absolute;
+  border-radius: 50%;
+  border: 4px solid white;
+  box-sizing: border-box;
+}
+.sl-beat .sl-target { left: 60px; top: 8px; width: 50px; height: 50px; }
+.sl-beat .lane i { top: 13px; width: 44px; height: 44px; background: var(--cherry); }
+.sl-beat .sc { position: absolute; right: 12px; top: 8px; color: var(--gold); font-weight: 900; font-size: 16px; }
+@keyframes odPop {
+  from { transform: translate(-50%,-50%) scale(.85); opacity: 0; }
+  to { transform: translate(-50%,-50%) scale(1); opacity: 1; }
+}

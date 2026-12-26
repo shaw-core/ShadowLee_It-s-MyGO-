@@ -3,9 +3,10 @@ import { GAME_VERSION, CHANGELOG } from '../version';
 import { addFlag, hasSeen, markSeen } from '../core/save';
 import MangaCutscene from './MangaCutscene';
 import { PAGES } from '../story/cutscenes';
-import Archive3D from './Archive3D';
 import ForeshadowFeed, { FeedStage } from './ForeshadowFeed';
 import { getSave } from '../core/save';
+
+const Archive3D = React.lazy(() => import('./Archive3D'));
 
 interface MatrixEndingProps {
   onExit: (hacked: boolean) => void;
@@ -608,8 +609,10 @@ const MatrixEnding: React.FC<MatrixEndingProps> = ({ onExit, hackAccess, collect
           <MangaCutscene page={PAGES.arc_open} onEnd={() => { markSeen('page:arc_open'); setPrologue(false); }} />
         )}
         {phase === 'files' && !prologue && (
-          <Archive3D files={files} pageCipher={PAGE_CIPHER} collectedPages={collectedPages} sealedContent={SEALED_CONTENT}
-            checkPassword={checkPassword} onRead={onRead} onExit={handleExitWorld} blip={blip} />
+          <React.Suspense fallback={null}>
+            <Archive3D files={files} pageCipher={PAGE_CIPHER} collectedPages={collectedPages} sealedContent={SEALED_CONTENT}
+              checkPassword={checkPassword} onRead={onRead} onExit={handleExitWorld} blip={blip} />
+          </React.Suspense>
         )}
         {phase === 'files' && <div className="absolute inset-0 bg-white pointer-events-none" style={{ animation: 'crt-flash 1.2s ease-out forwards' }} />}
         {screenOn && phase !== 'files' && (

@@ -21,7 +21,7 @@ https://shaw-core.github.io/ShadowLee_It-s-MyGO-/
 
 建议使用桌面端 Chrome、Edge 或其他现代浏览器，并开启声音以获得完整体验。
 
-当前版本：**v0.18.2**
+当前版本：**v0.49.0**
 
 ---
 
@@ -214,6 +214,41 @@ npm run preview
 
 ## 当前版本特色
 
+### 间章场景重制
+
+* 海湾渔船、海鸟、河堤芦花与神社落水随场景变化。[客厅侧景](docs/qa/astra/art/rooms/after/side.jpg) · [海湾](docs/qa/astra/art/after/beach-dusk-boat.jpg) · [四种天色实走](docs/qa/astra/art/walk/)
+* 客厅和卧室的[采光对照](docs/qa/astra/art/rooms/)覆盖窗边、沙发、餐桌和床边。住宅街、站台和便利店新增的木作、布料、窗景和街边陈设均用项目代码生成。
+* 商店街补齐二楼阳台、檐下灯箱、投影和店内陈列。唱片封面、对街倒影、铺装和摊位细节由代码原创绘制。
+* [重制计划与实测](docs/ASTRA_ART_PLAN.md) · [同机位改动前](docs/qa/astra/art/before/) · [改动后](docs/qa/astra/art/after/)
+
+### v0.44（间章视觉）
+
+* 从家门口的交互标记到地铁选站，把斜切纸片、星形票孔和套色图形用在界面、车票、铺装和店招上。图形由项目自行绘制，按键、奖励和人物造型保持原样。
+* [间章实景与车票](docs/qa/astra/print/) · [v0.43 步行路线](docs/qa/astra/walk/dusk/)
+
+### v0.38 至 v0.43（间章）
+
+* 走近门框时镜头会让开，落脚的阴影贴合实际踏面。树荫会投到衣服和头发上，走到窗边或路灯下，人物的受光也会跟着变。
+* 在商店街看看橱窗和行人，去电玩城试试抓娃娃机和推币台，或沿河堤走下台阶。傍晚的风会吹动树冠和晾晒的衣服，鞋印会留在沙滩上，直到被潮水冲淡。
+* [精修计划与验收](docs/ASTRA_PLAN.md) · [四种天色下的步行路线](docs/qa/astra/walk/) · [机台近景](docs/qa/astra/machines/)
+* 本轮新增模型、纹理和动态效果由项目代码生成，沿用现有授权素材。原作者与许可见下方署名。
+
+### v0.37 系列（间章）
+
+* 加深室内木纹、布料和街区细节，重做沿海天际线、夜窗与火车车厢。新增几何、纹理和光照均由项目代码生成，沿用原有模型和天空素材。
+* [探索实景](docs/qa/astra/refined/) · [海湾与夜间街景](docs/qa/astra/light/)
+
+### v0.36 系列（间章）
+
+* 更新家具、植被、店面和站台，用不同的光泽表现木料、金属、玻璃与织物。河流与海面会映出周围景物。
+* [场景对照](docs/qa/astra/world/) · [各处入口实景](docs/qa/astra/entries/)
+
+### v0.35 系列（间章）
+
+* 二楼挂历可切换傍晚、夜晚、雨天和夏日祭，窗外天色、客厅和卧室的光影随之变化。
+* 商店街、地铁等 11 个地点增加了材质和环境细节，调整了进出门、上楼和乘车返程的交互。
+* 点开第一张照片后才加载间章，档案馆也改为按需加载。[同机位对照和流程截图](docs/qa/astra/)
+
 ### v0.14.0（大更新）
 
 * 两章全部重做：第一章换成手绘像素美术（七个场景、角色动画、立绘表情），第二章换成精致低模 + 柔光（浮空小岛、云海、天空、泛光后期）。
@@ -227,7 +262,7 @@ npm run preview
 * 第二章关卡之间加入 3D 分镜漫画，背景加入整块漂浮的街区。
 * 真结局变成「她们的房间」：通关第一章即可进入（2D），通关第二章后可以切换到 3D。
 
-完整版本记录可在游戏内的构建历史中查看。
+完整版本记录见 [更新日志](docs/CHANGELOG.md)。
 
 ---
 
@@ -273,6 +308,8 @@ npm run preview
 - This work is based on "[Street_[town]](https://sketchfab.com/3d-models/street-town-f6ffeb1103814fd08f093c21575776e5)" by Comicaroid licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/)
 
 （改动：拼在一起、把房子放进街道里的一块空地、拿掉厕所门板、换成卡通材质并压缩。）间章的卡牌小游戏卡面用的是粉丝站「沙按钮」的表情包（已获二创授权）。
+
+间章里的搪瓷锅、盆栽、台灯、小黄鸭和手柄来自 [Poly Haven](https://polyhaven.com/)（CC0），熊猫玩偶来自 [Mint](https://mint.gg/free-3d-models/plush-panda-toy)（CC0）。详见[道具来源清单](public/interlude/props/LICENSE.txt)。本次场景更新复用项目内的街道贴图，新增的窗格、铺装与阴影由程序绘制。
 
 人物体素模型的画法参考了 [@Douglath](https://github.com/Douglath) 的开源 skill [voxel-chibi-character](https://github.com/Douglath/voxel-chibi-character)（代码与文档为 Apache-2.0）。本项目只借鉴其中的画法规则，没有复制该仓库或其角色模型包里的任何角色资产。未经许可，请勿将本项目整体或其中的原创内容用于商业用途。
 
