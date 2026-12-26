@@ -11,7 +11,7 @@ https://shaw-core.github.io/ShadowLee_It-s-MyGO-/
 
 建议使用桌面端 Chrome、Edge 或其他现代浏览器，并开启声音以获得完整体验。
 
-当前版本：**v0.18.2**
+当前版本：**v0.35.0**
 
 ---
 
@@ -47,6 +47,18 @@ https://shaw-core.github.io/ShadowLee_It-s-MyGO-/
 进入三维的浮空岛屿，选择不同的李豆沙形象进行探索。室友姐会一直跟在身后。
 
 不同角色外观不仅是视觉差异。某些角色可能拥有与世界系统不同的关系，并能够触发普通角色无法触发的内容。
+
+### 间章 · 她们的日子（3D 箱庭）
+
+通关后，在她们的房间里点开墙上的照片，就能走进她们住的那座小镇。没有任务清单，想去哪儿就去哪儿。
+
+* **家**：地上三层加一层地下影院。客厅、厨房、厕所直播间、卧室、阁楼、晾衣台都能走进去，架子上可以亲手摆放收集来的东西。
+* **小镇**：便利店、公园、神社、河堤和咕咕街都走着去；商店街、海边、电玩城、Livehouse 坐地铁去，车厢里也能走动。天色有傍晚、夜晚、雨天和夏日祭四种。
+* **桌游**：情书对决（2–4 人）、黑白10点半（2–5 人）、熊猫小路、熊猫铭刻。先选游戏，再选和谁一起玩。
+* **厕所大战**：四个难度的弹幕射击，可以换主控和对手。
+* **电玩城**：三种音乐游戏、赛车、娃娃机、推币机，用的都是随身听里的歌。
+* **乐器**：钢琴、吉他、贝斯、架子鼓和一台真的能调音色的合成器。
+* **熊猫币**：一开始有 50 枚，几乎所有游戏都能赚。
 
 ### 剧情与手账
 
@@ -95,6 +107,19 @@ https://shaw-core.github.io/ShadowLee_It-s-MyGO-/
 | 外观技能（电视头小豆：缓存锚点） | `E`   |
 | 转动视角 / 缩放  | 拖动鼠标 / 滚轮          |
 | 暂停        | `Esc`               |
+
+### 间章（3D 箱庭）
+
+| 操作        | 按键                  |
+| --------- | ------------------- |
+| 移动 / 跑    | `WASD` 或方向键 / 按住 `Shift` |
+| 转动视角 / 远近 | 拖动鼠标 / 滚轮          |
+| 互动        | `E` / `Space`       |
+| 地图        | `Tab`               |
+| 背包        | `B`                 |
+| 菜单 / 返回   | `Esc`               |
+
+手机和平板上用左下角的摇杆和右下角的按钮。
 
 ### 对话
 
@@ -191,8 +216,10 @@ npm run preview
 ├── core/              # 存档、音频（场景配乐合成器 + 随身听）、语音识别、进度统计
 ├── game2d/            # 第一章：像素画库、角色、关卡、物理、场景
 ├── game3d/            # 第二章：关卡、角色、场景与风格
+│   └── interlude/     # 间章：world 玩法、gfx 画面、arcade 电玩城
 ├── story/             # 两章剧本、过场分镜、手账条目、同伴台词
 ├── dev/               # 开发用的预览页与关卡可达性校验
+├── tools/studio/      # 间章的离线美术管线（建模、烘焙光照、导出）
 ├── App.tsx            # 游戏主流程
 ├── constants.ts       # 共享资源
 ├── music.ts           # 随身听里的曲目
@@ -253,20 +280,38 @@ npm run preview
 
 真结局房间电脑里的语音与表情包来自粉丝站「沙按钮」（[lu-91015/shadowlee.github.io](https://github.com/lu-91015/shadowlee.github.io)），已获二创授权，来源为李豆沙的直播与 B 站投稿。
 
-间章里豆沙的 3D 模型是 psplive 官方的「熊猫大墨镜」李豆沙（[模之屋](https://www.aplaybox.com/details/model/hgdYl3dKSMjn)），版权归 psplive 所有，模型制作：MoyerWind。仅用于本非商业同人游戏，请勿从本仓库单独取用、再分发或移植该模型。
+### 角色模型的使用限制
 
-间章里小室的 3D 模型由 VRoid Studio 官方样例模型（AvatarSample A / J / Y / S，© pixiv，条款允许改造与再分发）拼接改色而成。人物动作来自 Quaternius 的 [Universal Animation Library 1 / 2](https://quaternius.com/)（CC0）。
+**豆沙的 3D 模型版权不属于本项目，只用于在这个非商业同人游戏里展示。请不要从本仓库或游戏网页里提取、再分发、改造、移植它，也不要用于其他作品、商业用途或模型训练。其他角色的形象同样归各自的权利人所有，请不要把替身模型拿去代表官方形象。**
 
-公开版里海月薰、露蒂丝、秋凛子、南町、病院坂灵的 3D 人物是本项目自己做的替身：身体和脸型用的是 VRoid Studio 官方样例模型（© pixiv，条款允许改造与再分发），头发、眼睛、服装和配件由 `tools/studio/people.py`、`people2.py` 生成，不含任何原模型的数据。角色形象归 psplive 及各自的权利人所有。原模型未获授权前不会放进本仓库。
+| 角色 | 公开版用的模型 | 权利人与制作 |
+| --- | --- | --- |
+| 豆沙 | psplive 官方「熊猫大墨镜」李豆沙（[模之屋](https://www.aplaybox.com/details/model/hgdYl3dKSMjn)） | 版权归 psplive 所有，模型制作：MoyerWind |
+| 小室 | 由 VRoid Studio 官方样例模型（AvatarSample A / J / Y / S）拼接改色 | © pixiv，条款允许改造与再分发 |
+| 海月薰、露蒂丝、秋凛子、南町、病院坂灵 | 本项目自己做的替身 | 身体和脸型来自 VRoid Studio 官方样例模型（© pixiv），头发、眼睛、服装和配件由 `tools/studio/people.py`、`people2.py` 生成，不含任何原模型的数据。角色形象归 psplive 及各自的权利人所有 |
 
-间章的房子和街道来自 Comicaroid（[@yuuuusukeeee](https://sketchfab.com/yuuuusukeeee)）的漫画背景模型，CC BY 4.0：
-- This work is based on "[House_[1F interior]](https://sketchfab.com/3d-models/house-1f-interior-160df5b536274da5805ed969aea8afc2)" by yuuuusukeeee licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/)
-- This work is based on "[House_[exterior]](https://sketchfab.com/3d-models/house-exterior-7023194f8bb44f398329005a2848c8ae)" by yuuuusukeeee licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/)
-- This work is based on "[Street_[town]](https://sketchfab.com/3d-models/street-town-f6ffeb1103814fd08f093c21575776e5)" by Comicaroid licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/)
+原模型在得到权利人书面同意之前不会放进本仓库，也不会出现在公开网页里：
 
-（改动：拼在一起、把房子放进街道里的一块空地、拿掉厕所门板、换成卡通材质并压缩。）间章的卡牌小游戏卡面用的是粉丝站「沙按钮」的表情包（已获二创授权）。
+* 海月薰 3D 模型制作：婷_TiNg-，形象：海月薰kaoru / psplive。
+* 露蒂丝 3D 模型制作：Yueou，形象：露蒂丝 / psplive。
+* 南町 3D 模型制作：仔细，MMD 化：凉拌白开，形象：南町 / psplive。
 
-人物体素模型的画法参考了 [@Douglath](https://github.com/Douglath) 的开源 skill [voxel-chibi-character](https://github.com/Douglath/voxel-chibi-character)（代码与文档为 Apache-2.0）。本项目只借鉴其中的画法规则，没有复制该仓库或其角色模型包里的任何角色资产。未经许可，请勿将本项目整体或其中的原创内容用于商业用途。
+如果您是权利人，希望调整或撤下任何内容，请通过 GitHub Issues 联系，会尽快处理。
+
+### 间章的其他素材
+
+* 房子、街道、店铺、道具和贴图都由 `tools/studio/` 里的脚本从零生成，光照用 Blender Cycles 离线烘焙。
+* 人物的动作由 `game3d/interlude/motion.ts` 实时计算。
+* 镇上出现的吉祥物（Kimo熊、卡波恰、果冻鱼、打吊针等）参考了 psplive 各位主播的粉丝形象，形象归 psplive 及各自的权利人所有，模型是本项目自己做的。
+* 招牌和标识上的中文使用 Noto Sans CJK（SIL Open Font License 1.1）。
+* 卡牌小游戏的卡面用的是粉丝站「沙按钮」的表情包（已获二创授权）。
+* 神社里的一些小彩蛋致敬了上海爱丽丝幻乐团的《东方Project》，配乐是本项目的原创曲，没有使用原曲。
+* 诊所、火葬场和事务所是恶搞设定，与任何真实机构无关。
+* 家里电视和 Livehouse 大屏幕上的视频由哔哩哔哩官方外链播放器播放，内容归原作者所有。
+
+人物体素模型的画法参考了 [@Douglath](https://github.com/Douglath) 的开源 skill [voxel-chibi-character](https://github.com/Douglath/voxel-chibi-character)（代码与文档为 Apache-2.0）。本项目只借鉴其中的画法规则，没有复制该仓库或其角色模型包里的任何角色资产。
+
+未经许可，请勿将本项目整体或其中的原创内容用于商业用途。
 
 ---
 
@@ -347,3 +392,4 @@ Made with React, TypeScript and Three.js.
 - v0.18.0：可玩性样板——第二章切换图层不再让人头晕，改成在线框层待久了才会晕；第一章第 2 话、第二章第 2 关按「一关只讲一件事」重做。说明见 `docs/GAMEPLAY_v0.18.md`。
 - v0.18.1：「七点」不再是开播时间——钟停在豆沙发「马上开播」动态的那一刻；客厅的钟换成熊猫闹钟；手账和弹幕补上直播间的梗与室友姐的日常小事；真结局房间的电脑里可以看概念 MV《折纸的世界-二人的房间》，还多了一个装着豆沙语音和表情包的「沙按钮」；第 6 话弹幕里飘表情包，第二章摸熊猫时豆沙会说话，档案馆的电视墙里藏着两台小电视。
 - v0.18.2：隐藏档案馆里的 Kimo熊 躲进了角落的一台旧电视，敲一下才会现身（「……被你发现了啊。」），世界随之变成黑白的那一层，Kimo熊会回答关于档案馆的问题；入口的「小电视」彩蛋换到更显眼的大屏上。
+- v0.35.0：间章整个重建。家变成地上三层加地下影院，家门口是一座能连着走完的箱庭小镇，新增咕咕街、地铁车厢、店铺室内；画面换成离线烘焙光照加卡通渲染；桌游、厕所大战、电玩城和街上的小游戏都重做了表现。详见 `docs/CHANGELOG.md` 与 `docs/INTERLUDE_DESIGN.md`。

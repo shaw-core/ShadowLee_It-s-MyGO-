@@ -59,8 +59,7 @@
 3. **不要改关卡布局。** 第一章和第二章的关卡是调好的手感。v0.18 改过一版第二章关卡，Kan 说「根本过不去」，已经回退了。只做画面或性能优化时，平台的位置、尺寸、间距一律不动。
 4. **不要动授权素材，署名要保留。** README 末尾有完整署名：
    - 豆沙 3D 模型：psplive 官方「熊猫大墨镜」李豆沙（模之屋，模型制作 MoyerWind）。署名要写「版权 psplive，模型制作 MoyerWind」，不得单独分发。
-   - 房子和街道：Comicaroid 的模型，CC BY 4.0。
-   - 小道具：Poly Haven 等 CC0 素材。
+   - （v0.35 起间章场景改为自己生成，不再使用 Comicaroid 和 Poly Haven 的模型。）
    - 沙按钮粉丝站的图片和语音：已获二创授权。
    - 新加的素材只能用 **CC0 或 CC BY** 的公开素材，并在 README 里补上署名。
 5. **存档兼容。** localStorage 的键（`shadowlee.*`，比如 `shadowlee.interlude.outdoor`，以及 `core/save.ts`、`core/progress.ts` 里的那些）不要改名，也不要改结构。如果非改不可，写好迁移代码，保证老玩家的进度（通关记录、皮肤、薄荷糖、战绩、钱包）不丢。
@@ -141,6 +140,8 @@ docs/                   CHANGELOG、INTERLUDE_DESIGN（间章策划）、referen
 ---
 
 ## 5. 3D 间章（重点）
+
+> **v0.35 起间章已经整个重建**，本节 5.1、5.2 描述的是重建之前的代码，留作历史参考。现在的结构见 `docs/INTERLUDE_DESIGN.md` 的「v0.35 重建」。
 
 ### 5.1 现状
 - **入口：** 真结局房间 → 点第 1 张照片「搬进来的第一天，箱子比家具多。」→ `components/Interlude.tsx` → `game3d/interlude/home.ts` 的 `Villa` 类（1230 行，是整个间章的总控）。
