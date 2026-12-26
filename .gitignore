@@ -35,6 +35,8 @@ __pycache__/
 public/interlude/kaoru*.glb
 public/interlude/lds*.glb
 public/interlude/rinco*.glb
+public/interlude/nanting*.glb
+public/interlude/ling*.glb
 
 # 角色模型原文件：作者不许二次分发，只留说明，不进公开仓库
 角色模型/*

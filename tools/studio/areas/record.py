@@ -31,5 +31,5 @@ def build():
     [a.add(decal(n, .52), None, at=(x, 2.0, D_ / 2 - .012), ry=180) for n, x in (('po_idol', 3.28),)]; a.place(plant_pot(.18, .3, 14, .55, .08, pot=0x3f8cb0), -3.35, 0, 2.7)
     a.dyn('keeper', mascot(12, 1.25, up=0.76), (-.6, 0, -2.6), 0, npc=2); a.dyn('npc0', mascot(17, 1.25), (1.0, 0, 1.45), 180, npc=2)
     a.probe(-3.2, 2.6, -1.2, 2.6, 0, 1.0)
-    for n, p in dict(spawn=(dx, 0, 2.2), exit=(dx, 0, 2.75), counter=(-1.6, 0, -1.3), chair=(-2.2, 0, 1.3), chairSeat=(-2.85, .52, 1.0), bins=(-.15, 0, 1.5), wall=(2.5, 0, .5)).items(): a.spot(n, *p)
+    for n, p in dict(spawn=(dx + .5, 0, 1.7), exit=(dx, 0, 2.75), counter=(-1.6, 0, -1.3), chair=(-2.2, 0, 1.3), chairSeat=(-2.85, .52, 1.0), bins=(-.15, 0, 1.5), wall=(2.5, 0, .5)).items(): a.spot(n, *p)
     a.meta = dict(refl=[dict(p=(0, 1.6, 1.5), a=(-3.7, 0, -3.1), b=(3.7, 3.0, 3.1))], exp=dict(dusk=1.1, night=1.1, rain=1.1, festival=1.1), neon=1); return a
