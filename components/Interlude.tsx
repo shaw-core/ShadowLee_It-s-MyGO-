@@ -5,7 +5,7 @@
 import { openWalkman } from './Walkman';
 import { Headphones } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
-import { Villa } from '../game3d/interlude/home';
+import type { World } from '../game3d/interlude/world/main';
 import { sfx } from '../core/audio';
 
 export const MEMORY_CAPTIONS = [
@@ -94,14 +94,20 @@ export const Memory: React.FC<{ index: number; onExit: () => void }> = ({ index,
   const exitRef = useRef(onExit); exitRef.current = onExit;
 
   useEffect(() => {
-    const game = new Villa(host.current!, {
-      progress: setProg,
-      photo: url => { sfx('confirm'); markSeen(index); setPhoto(url); },
-      exit: () => exitRef.current(),
-    });
-    let alive = true;
-    game.load().then(() => { if (!alive) return; game.start(); setReady(true); }).catch(e => { console.error(e); setErr(String(e?.message ?? e)); });
-    return () => { alive = false; game.dispose(); };
+    let alive = true, game: World | null = null;
+    // 间章的 3D 代码和素材单独打包，点开照片才下载
+    import('../game3d/interlude/world/main').then(async ({ World }) => {
+      if (!alive) return;
+      const g = game = new World(host.current!, {
+        progress: setProg,
+        photo: url => { sfx('confirm'); markSeen(index); setPhoto(url); },
+        exit: () => exitRef.current(),
+      });
+      await g.load();
+      if (!alive) return;
+      g.start(); setReady(true);
+    }).catch(e => { if (!alive) return; console.error(e); setErr(String(e?.message ?? e)); });
+    return () => { alive = false; game?.dispose(); };
   }, [index]);
 
   return (
