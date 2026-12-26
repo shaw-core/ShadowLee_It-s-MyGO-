@@ -16,7 +16,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Line3 } from 'three';
-import { Actor, loadDousha, loadShitsu, rimDir } from './cast';
+import { Actor, loadDousha, loadShitsu } from './cast';
 import { pandaDoll } from './doushaAcc';
 import { toon, box, rgeo, loadProp, rnd, ease, makeGamingChair, makeBox, makeClock, makeTangerines, makeCrown, makeHeadphones, makeLedStrip, canvasTex } from './props';
 import { iconSprite, iconURL, keycap, IconKind } from './icons';
@@ -180,6 +180,7 @@ export class Villa {
   refreshLighting() {
     const look = lightArea(this.scene, this.home, this.area, outdoor().mode, {
       hemi: this.hemi, fill: this.fill, sun: this.sun, sky: this.skyMat,
+      actors: [this.dousha, this.shitsu],
     });
     this.renderer.toneMappingExposure = look.exposure;
     this.grade.uniforms.warmth.value = look.warmth;
@@ -1204,7 +1205,6 @@ export class Villa {
     this.sun.position.copy(d).add(SUN_OFS); this.sun.target.position.copy(d);
     this.fill.position.copy(this.camera.position).add(V3(0, 1.5, 0)); this.fill.target.position.copy(d);
     this.camera.updateMatrixWorld();
-    rimDir.copy(SUN_OFS).normalize().transformDirection(this.camera.matrixWorldInverse);
   }
 
   // ======================================================== 主循环

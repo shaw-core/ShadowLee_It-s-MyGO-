@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { bindActorLights } from './actorLight';
+import type { Actor } from './cast';
 import type { AreaId, HomeScene } from './homeScene';
 import type { SkyMode } from './outdoor/state';
 
@@ -15,6 +17,7 @@ interface Lights {
   fill: THREE.DirectionalLight;
   sun: THREE.DirectionalLight;
   sky: THREE.ShaderMaterial;
+  actors: Actor[];
 }
 
 /** 只在初次进入、切场或翻挂历时更新，避免每帧遍历。 */
@@ -40,21 +43,23 @@ export function lightArea(scene: THREE.Scene, area: HomeScene, id: AreaId, mode:
   fill.color.set(light.fill);
 
   if (id === 'house') {
-    hemi.intensity = 0.58;
-    fill.intensity = 1.02;
+    hemi.intensity = 0.68;
+    fill.intensity = 0.75;
     sun.intensity = 2.04 - light.dim * 1.48;
     if (night) fill.color.set(0xffe1c8);
   } else if (id === 'up') {
-    hemi.intensity = 0.38;
-    fill.intensity = 0.38;
+    hemi.intensity = 0.50;
+    hemi.groundColor.set(night ? 0x927d99 : 0xe4af86);
+    fill.intensity = 0.27;
     sun.intensity = 0;
   } else if (outside) {
-    hemi.intensity = night ? 0.49 : rain ? 0.74 : 0.54;
-    fill.intensity = night ? 0.59 : 0.56;
+    hemi.intensity = night ? 0.58 : rain ? 0.84 : 0.66;
+    fill.intensity = night ? 0.48 : 0.4;
     sun.intensity = night ? 0.48 : rain ? 0.64 : 1.42;
   } else {
-    hemi.intensity = 0.42;
-    fill.intensity = 0.46;
+    hemi.intensity = 0.56;
+    hemi.groundColor.set(id === 'arcade' ? 0x9462b4 : id === 'konbini' ? 0xc4b6af : 0x9c939f);
+    fill.intensity = 0.34;
     sun.intensity = 0;
   }
   sun.castShadow = sun.intensity > 0;
@@ -70,7 +75,9 @@ export function lightArea(scene: THREE.Scene, area: HomeScene, id: AreaId, mode:
   area.root.traverse(o => {
     if (o instanceof THREE.PointLight && outside) {
       o.userData.base ??= o.intensity;
-      o.intensity = o.userData.base * weather.lamp;
+      // 高处灯具到地面有近四米，入夜补偿衰减；低处的售货机与灯箱保持原亮度。
+      const overhead = THREE.MathUtils.smoothstep(o.position.y, 2.4, 3.85);
+      o.intensity = o.userData.base * weather.lamp * (1 + 0.95 * overhead * weather.dim);
     }
     if (!(o instanceof THREE.Mesh)) return;
     const mat = o.material;
@@ -85,6 +92,7 @@ export function lightArea(scene: THREE.Scene, area: HomeScene, id: AreaId, mode:
     }
   });
   area.bedroom?.setLight(mode);
+  bindActorLights(lights.actors, scene, area, id, sun, hemi, weather.sun);
   return {
     exposure: outside ? weather.exposure : 1,
     warmth: room || outside ? (night ? 0.002 : rain ? -0.01 : 0.023) : 0.012,
