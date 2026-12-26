@@ -1,5 +1,6 @@
 // 近景装饰不参与 BVH，按形状与材质合批。尺寸和点位都在各自场景的局部坐标中。
 import * as THREE from 'three';
+import { groundCover } from './surfaceDetail';
 import { C, M, decal, glow, groundShadows, paint, rnd, toon } from './kit';
 
 // 独立的确定性分布，增减草叶不会改变物品、贝壳或远景的随机序列。
@@ -45,6 +46,7 @@ function garden() {
   const small = batch(new THREE.IcosahedronGeometry(1, 0), false);
   const stems = batch(new THREE.ConeGeometry(1, 1, 4), false);
   const wood = batch(new THREE.BoxGeometry());
+  const roots = batch(new THREE.PlaneGeometry().rotateX(-Math.PI / 2), false, groundCover());
   // 侧枝从原树干向外伸，树冠分出背光底层和迎光的嫩叶。
   const canopy = (x: number, y: number, z: number, scale: number) => {
     const spread = 0.83 + noise(x * z) * 0.45;
@@ -62,7 +64,9 @@ function garden() {
     }
   };
   // 每片草丛形成不规则的小岛，花的位置跟草茎一致，靠近步道时不铺满整块草坪。
-  const flowers = (x: number, y: number, z: number, width: number, depth: number, count: number, bloom: number) => {
+  const flowers = (x: number, y: number, z: number, width: number, depth: number, count: number, bloom: number, sand = false) => {
+    // 地表上的草丛共用一张羽化土色贴片，花箱与苔石自带基底。
+    if (y < 0.1) roots.put(sand ? 0xad8859 : 0x717441, x, y + 0.002, z, width * 3.05, 1, depth * 3.08);
     for (let i = 0; i < count; i++) {
       const a = i * 2.4, r = Math.sqrt(noise(x + i * 1.8)), px = x + width * r * Math.sin(a), pz = z + depth * r * Math.cos(a);
       const h = 0.13 + noise(i + z) * 0.18;
@@ -74,7 +78,7 @@ function garden() {
     }
   };
   return { canopy, flowers, leaf: crowns.put, bud: small.put, stem: stems.put, box: wood.put,
-    draw(root: THREE.Group) { for (const layer of [crowns, small, stems, wood]) layer.draw(root); } };
+    draw(root: THREE.Group) { for (const layer of [crowns, small, stems, wood, roots]) layer.draw(root); } };
 }
 
 export function parkGarden(root: THREE.Group, trees: number[][]) {
@@ -113,6 +117,28 @@ export function parkGarden(root: THREE.Group, trees: number[][]) {
 
 export function riverbank(root: THREE.Group) {
   const g = garden();
+  // 扶手起点接堤顶的护栏断口，沿原台阶外缘下行。立柱、止滑条与原桥梁合批。
+  const run = 5.5, rise = 2.16;
+  for (const x of [-7.1, -4.9]) {
+    g.box(0xc7d3d1, x, 2.2, -7.35, 0.077, 0.068, Math.hypot(run, rise), 0, Math.atan2(rise, run));
+    for (const i of [0, 3, 6]) {
+      const base = (i + 1) * 0.24, top = 1.12 + i * 0.6 * rise / run;
+      g.box(0x8597a4, x, (base + top) / 2, -4.6 - i * 0.6, 0.063, top - base, 0.063);
+    }
+  }
+  // 顶级台阶前的点状警示砖只作提示，表面不计入可踏高差。
+  g.box(0x937a63, -6, 2.402, -10.17, 2.16, 0.004, 0.74);
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 2; j++) {
+    const x = -6.9 + i * 0.36, z = -10.35 + j * 0.36;
+    g.box(0xdeb16b, x, 2.406, z, 0.349, 0.006, 0.349);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++)
+      g.bud(0xfad78d, x + a * 0.104, 2.408, z + b * 0.104, 0.031, 0.011, 0.031);
+  }
+  for (let i = 0; i < 10; i++) {
+    const y = (i + 1) * 0.24 + 0.004;
+    g.box(0xffe5ac, -6, y, -4.36 - i * 0.6, 2.14, 0.008, 0.078);
+    g.box(0x8a8175, -6, y + 0.004, -4.42 - i * 0.6, 2.14, 0.008, 0.034);
+  }
   // 护岸和远堤上的林带接住城市投影，亲水区与打水漂的位置留空。
   g.box(0x899285, 0, 0.12, 31, 92, 1.12, 7);
   g.box(0x8ca35e, 0, 0.74, 31, 92, 0.2, 7.1);
@@ -317,8 +343,7 @@ export function shore(root: THREE.Group, water: THREE.Mesh) {
     for (let i = 0; i < 8; i++) {
       const x = s * (5 + 2.8 * i), z = -6 + 1.5 * Math.sin(i * 2.53 + s);
       const w = 0.8 + noise(x) * 0.8;
-      g.leaf(0xe1bc87, x, -0.026, z, w * 1.3, 0.075, 0.96);
-      g.flowers(x, 0.014, z, w, 0.72, 38, 0xf7c7e6);
+      g.flowers(x, 0, z, w, 0.72, 38, 0xf7c7e6, true);
     }
     // 两侧沙丘收住沙滩边缘，退潮时也看不到地面和天空的直角接缝。
     for (let i = 0; i < 8; i++) {

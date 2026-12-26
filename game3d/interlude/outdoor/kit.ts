@@ -4,6 +4,7 @@
 // 所有网格都标 keepMat（不走 homeScene 的调色板替换），默认进碰撞；地贴、灯光、装饰小件标 noCollide
 // ============================================================
 import * as THREE from 'three';
+import { finishStreet } from './surfaceDetail';
 import { surface } from '../surface';
 import { toon as matte, rgeo, canvasTex, rnd, loadInterludeTex } from '../props';
 
@@ -67,6 +68,7 @@ export function groundShadows(root: THREE.Group, y: number, footprints: Footprin
 export function streetSurface(name: 'wall_stucco' | 'window_sunset' | 'asphalt' | 'retaining_wall', repeat: [number, number], color = 0xffffff) {
   const fallback = name === 'asphalt' ? asphaltTex(repeat) : concreteTex(name === 'window_sunset' ? '#9289a2' : '#ece6de', repeat);
   const mat = name === 'window_sunset' ? surface('glass', color, fallback) : toon(color, fallback);
+  if (name !== 'window_sunset') finishStreet(mat, name === 'asphalt' ? 'asphalt' : 'wall');
   loadInterludeTex('street_' + name, fallback, { repeat, onReady: t => { mat.map = t; } });
   return mat;
 }
@@ -138,12 +140,23 @@ export const concreteTex = (base = '#bdb7ae', r: [number, number] = [1, 1]) => r
 })), r);
 export const sandTex = (r: [number, number] = [1, 1]) => rep(memo('sand', () => canvasTex(512, 512, c => {
   c.fillStyle = '#e8d3a8'; c.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 40; i++) { c.strokeStyle = 'rgba(190,160,110,0.18)'; c.lineWidth = 2; c.beginPath(); const y = rnd() * 512; c.moveTo(0, y); for (let x = 0; x <= 512; x += 32) c.lineTo(x, y + Math.sin(x / 40 + i) * 5); c.stroke(); }
-  speckle(c, 512, 512, 9000, 0.18, false); speckle(c, 512, 512, 3000, 0.25);
+  // 斜向风纹只画局部短弧，避免横贯整张沙地的平行条带。
+  for (let i = 0; i < 40; i++) {
+    const x = 36 + rnd() * 422, y = 42 + (i * 137) % 420;
+    c.strokeStyle = i % 3 ? '#bd956a28' : '#fff8dc45'; c.lineWidth = 1.35;
+    c.beginPath(); c.moveTo(x - 32, y + 6); c.quadraticCurveTo(x, y - 2, x + 46, y - 3); c.stroke();
+  }
+  speckle(c, 512, 512, 9000, 0.14, false); speckle(c, 512, 512, 3000, 0.21);
 })), r);
 export const grassTex = (r: [number, number] = [1, 1], base = '#7db35a') => rep(memo('grass' + base, () => canvasTex(512, 512, c => {
   c.fillStyle = base; c.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 70; i++) { const col = new THREE.Color(base).offsetHSL((rnd() - 0.5) * 0.04, 0, (rnd() - 0.5) * 0.12); c.fillStyle = '#' + col.getHexString() + '55'; c.beginPath(); c.arc(rnd() * 512, rnd() * 512, 20 + rnd() * 60, 0, 7); c.fill(); }
+  for (let i = 0; i < 70; i++) {
+    const col = new THREE.Color(base).offsetHSL((rnd() - 0.5) * 0.06, 0, (rnd() - 0.5) * 0.15);
+    const x = 75 + rnd() * 362, y = 75 + rnd() * 362, r = 35 + rnd() * 40;
+    const fade = c.createRadialGradient(x, y, 0, x, y, r);
+    fade.addColorStop(0, '#' + col.getHexString() + 'aa'); fade.addColorStop(1, '#' + col.getHexString() + '00');
+    c.fillStyle = fade; c.fillRect(x - r, y - r, r * 2, r * 2);
+  }
   for (let i = 0; i < 5000; i++) { const g = rnd() < 0.5; c.strokeStyle = g ? 'rgba(220,255,170,0.25)' : 'rgba(30,80,30,0.25)'; c.beginPath(); const x = rnd() * 512, y = rnd() * 512; c.moveTo(x, y); c.lineTo(x + (rnd() - 0.5) * 4, y - 4 - rnd() * 6); c.stroke(); }
 })), r);
 export const asphaltTex = (r: [number, number] = [1, 1]) => rep(memo('asph', () => canvasTex(512, 512, c => {

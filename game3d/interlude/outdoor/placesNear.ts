@@ -3,6 +3,7 @@
 // 每个场景在自己的局部坐标里搭（地面 y = 0），root 放到 ORIGIN；互动点返回世界坐标
 // ============================================================
 import * as THREE from 'three';
+import { finishStreet, sandbarEdges } from './surfaceDetail';
 import { shopView, stockShelves } from './shopGoods';
 import { skyline } from './skyline';
 import {
@@ -156,7 +157,7 @@ export function makeCat(color = 0x8a8a90) {
 
 export function buildPark(O: THREE.Vector3): Place {
   const root = new THREE.Group(); root.position.copy(O);
-  root.add(F(44, 0.1, 44, toon(0xffffff, grassTex([10, 10])), 0, -0.05, 0));
+  root.add(F(44, 0.1, 44, finishStreet(toon(0xffffff, grassTex([10, 10])), 'grass'), 0, -0.05, 0));
   // 路环和入口一次画完，避免原来逐段旋转时斜边断开、接头闪烁。
   const gravel = concreteTex('#d9c8ae');
   const path = paint(768, 1536, c => {
@@ -254,11 +255,11 @@ export function buildRiver(O: THREE.Vector3): Place {
   const topY = 2.4;
   root.add(F(60, 0.2, 4, streetSurface('asphalt', [12, 1]), 0, topY - 0.1, -12));
   root.add(F(60, topY, 4, streetSurface('retaining_wall', [12, 1]), 0, topY / 2 - 0.2, -14.2));
-  const slope = M(new THREE.PlaneGeometry(60, 6.2, 1, 1), toon(0xffffff, grassTex([12, 1.4])), 0, topY / 2, -7.3); slope.rotation.x = -Math.PI / 2 + Math.atan2(topY, 6); root.add(slope);
+  const slope = M(new THREE.PlaneGeometry(60, 6.2, 1, 1), finishStreet(toon(0xffffff, grassTex([12, 1.4])), 'grass'), 0, topY / 2, -7.3); slope.rotation.x = -Math.PI / 2 + Math.atan2(topY, 6); root.add(slope);
   // 斜坡是走不上去的草地，留一段水泥台阶
   for (let i = 0; i < 10; i++) root.add(F(2.2, (i + 1) * 0.24, 0.6, toon(0xffffff, concreteTex('#c9c2b6')), -6, (i + 1) * 0.12, -4.6 - i * 0.6));
   root.add(F(60, 0.1, 4, toon(0xffffff, concreteTex('#d6cdbd', [12, 1])), 0, -0.05, -2.3));     // 河边步道
-  root.add(F(60, 0.1, 2.4, toon(0xffffff, grassTex([12, 0.6])), 0, -0.06, 0.9));               // 岸边草
+  root.add(F(60, 0.1, 2.4, finishStreet(toon(0xffffff, grassTex([12, 0.6])), 'grass'), 0, -0.06, 0.9));               // 岸边草
   const water = sea(80, 30, 0x5a8fc0); water.position.set(0, -0.35, 17); root.add(water);
   root.add(F(80, 0.6, 0.3, toon(0x9e978c), 0, -0.3, 2.1));
   const train = riverbank(root);
@@ -296,7 +297,7 @@ export function buildRiver(O: THREE.Vector3): Place {
 // ============================================================ 神社
 export function buildShrine(O: THREE.Vector3): Place {
   const root = new THREE.Group(); root.position.copy(O);
-  root.add(F(40, 0.1, 50, toon(0xffffff, grassTex([8, 10], '#6f9e52')), 0, -0.05, 0));
+  root.add(F(40, 0.1, 50, finishStreet(toon(0xffffff, grassTex([8, 10], '#6f9e52')), 'grass'), 0, -0.05, 0));
   // 石阶（每级 0.2）通到上面的境内（y = 2.0）
   const stoneM = toon(0xffffff, concreteTex('#b9b2a4'));
   for (let i = 0; i < 10; i++) root.add(F(3.4, (i + 1) * 0.2, 0.5, stoneM, 0, (i + 1) * 0.1, 8 - i * 0.5));
@@ -460,26 +461,16 @@ export function buildRoof(O: THREE.Vector3): Place {
 // ============================================================ 海边
 export function buildBeach(O: THREE.Vector3): Place {
   const root = new THREE.Group(); root.position.copy(O);
-  root.add(F(80, 0.2, 30, toon(0xffffff, sandTex([16, 6])), 0, -0.1, -4));
+  root.add(F(80, 0.2, 30, finishStreet(toon(0xffffff, sandTex([16, 6])), 'sand'), 0, -0.1, -4));
   // 退潮时露出来的沙洲（通往小礁石）
-  const bar = F(2.2, 0.2, 14, toon(0xffffff, sandTex([1, 3])), 6, -0.12, 17); root.add(bar);
+  const shoal = finishStreet(toon(0xffffff, sandTex([1, 3])), 'sand');
+  const bar = F(2.2, 0.2, 14, shoal, 6, -0.12, 17); root.add(bar);
+  root.add(M(sandbarEdges(), shoal, 6, 0, 17, false, false));
   const reef = new THREE.Group(); reef.position.set(6, 0, 25); root.add(reef);
   for (let i = 0; i < 7; i++) { const r = M(new THREE.DodecahedronGeometry(0.8 + rnd() * 0.9, 0), toon(0x6a6460), (rnd() - 0.5) * 3, 0.2, (rnd() - 0.5) * 3); r.scale.y = 0.6; reef.add(r); }
   reef.add(F(3.2, 0.5, 3.2, toon(0x7a726a), 0, 0.15, 0));
   const water = sea(160, 90, 0x5a8ec4); water.position.set(0, 0.02, 56); root.add(water);
   const { foam, animate } = shore(root, water);
-  // 潮痕分成深浅两圈，沿海岸换相，避免沙地尽头出现一条笔直的色带。
-  const wet = paint(1024, 128, c => {
-    for (let x = 0; x < 1024; x++) {
-      const y = 41 + 14 * Math.sin(x * 0.043) + 7 * Math.sin(x * 0.091) + 4 * Math.sin(x * 0.21);
-      const grad = c.createLinearGradient(0, y - 15, 0, 128);
-      grad.addColorStop(0, '#79504800'); grad.addColorStop(0.29, '#79504835');
-      grad.addColorStop(0.34, '#c28c6b50'); grad.addColorStop(0.6, '#835d5670');
-      grad.addColorStop(1, '#744e4e96');
-      c.fillStyle = grad; c.fillRect(x, 0, 1, 128);
-    }
-  });
-  root.add(decal(80, 6, toon(0xffffff, wet, { transparent: true, depthWrite: false }), 0, 0.004, 8));
   groundShadows(root, 0, [[-8, 2, 1.7, 1.7], [0, -13, 5, 3], [3.2, -11.6, 1.3, 0.8]]);
   // 防波堤（消波块一排）
   for (let i = 0; i < 14; i++) { const tp = new THREE.Group(); tp.position.set(-30 + i * 1.6, 0.4, 13 + (i % 2) * 0.6); tp.rotation.set(rnd(), rnd() * 3, rnd()); root.add(tp); for (let k = 0; k < 4; k++) { const arm = C(0.18, 0.3, 1.0, toon(0xb5b0a6), 0, 0, 0, 8); arm.rotation.set([0, 1.9, 1.9, 1.9][k], [0, 0, 2.1, 4.2][k], 0); arm.translateY(0.4); tp.add(arm); } }

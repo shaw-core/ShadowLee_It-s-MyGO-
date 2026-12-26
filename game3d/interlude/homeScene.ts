@@ -16,6 +16,7 @@ import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUti
 import { MeshBVH } from 'three-mesh-bvh';
 import { buildBedroom, type Bedroom } from './bedroom';
 import { shadeBaked, wetAsphalt } from './lighting';
+import { finishStreet } from './outdoor/surfaceDetail';
 import type { Place } from './outdoor/kit';
 import { buildKonbini, buildPark, buildRiver, buildShrine, buildRoof, buildBeach } from './outdoor/placesNear';
 import { buildSubway, buildShotengai, buildArcade, buildBackstage, buildTerminus } from './outdoor/placesFar';
@@ -227,6 +228,8 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
 
   if (id === 'street') {
     wetAsphalt(asphaltMat, rain);
+    finishStreet(asphaltMat, 'asphalt');
+    finishStreet(retainMat, 'wall');
     streetWinMat.userData.townWindow = true;
     loadInterludeTex('street_asphalt', asphaltMat.map!, {
       onReady: t => { asphaltMat.map = t; asphaltMat.needsUpdate = true; },
@@ -332,6 +335,7 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
           const m0 = mesh.material as THREE.MeshToonMaterial;
           const m1 = m0.clone();
           m1.map = stuccoInitMap;
+          finishStreet(m1, 'wall');
           stuccoMats.push(m1);
           mats.set(k, m1);
         }
@@ -360,6 +364,7 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
     groundTex.repeat.set(90, 90);
     const groundMat = new THREE.MeshToonMaterial({ map: groundTex, color: 0xb8b2bc, gradientMap: gradient() });
     wetAsphalt(groundMat, rain);
+    finishStreet(groundMat, 'asphalt');
     loadInterludeTex('street_asphalt', groundTex, {
       repeat: [90, 90],
       onReady: t => { groundMat.map = t; groundMat.needsUpdate = true; },
