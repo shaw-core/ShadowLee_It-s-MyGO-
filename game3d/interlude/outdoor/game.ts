@@ -342,7 +342,26 @@ export class OutdoorGame {
     const v = this.v, a = this.area;
     const pl = v.areas?.[a]?.place; pl?.anim?.(dt, this.t);
     if (this.stars?.visible) this.stars.position.copy(v.camera.position);
-    if (this.rain?.visible) { this.rain.position.set(v.camera.position.x, 0, v.camera.position.z); const p = this.rain.geometry.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i += 2) { let y = p.getY(i) - dt * 14; if (y < 0) y += 14; p.setY(i, y); p.setY(i + 1, y - 0.31); } p.needsUpdate = true; }
+    if (this.rain?.visible) {
+      const { x, z } = v.camera.position;
+      this.rain.position.set(x, 0, z);
+      const p = this.rain.geometry.attributes.position as THREE.BufferAttribute;
+      const roof = a === 'shotengai' ? pl?.root.position : null;
+      for (let i = 0; i < p.count; i += 2) {
+        let y = p.getY(i) - dt * 14;
+        if (y < 0) y += 14;
+        // 商店街的半圆采光顶沿 z 轴延伸 44 米。雨线在顶面结束，两端开口仍能看到落雨。
+        if (roof && Math.abs(z + p.getZ(i) - roof.z) < 22) {
+          const dx = x + p.getX(i) - roof.x;
+          if (Math.abs(dx) < 7) {
+            const stop = 5.31 + Math.sqrt(Math.max(0, 3.7 ** 2 - dx * dx));
+            if (y < stop) y = stop + y % (14 - stop);
+          }
+        }
+        p.setY(i, y); p.setY(i + 1, y - .31);
+      }
+      p.needsUpdate = true;
+    }
     if (a === 'street') this.tickStreet(dt);
     if (a === 'subway') this.tickTrain(dt);
     if (a === 'beach') this.tickBeach(dt);

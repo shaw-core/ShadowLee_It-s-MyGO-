@@ -50,3 +50,37 @@
 ### v0.48.0　海湾、石拱桥和神社参道
 
 保留原有海岸线、潮汐、投石点、手水舍与河堤楼梯的坐标。用傍晚、夜间、雨天与夏日祭机位检查三个地点，另外实走河堤的上、下行。
+
+### v0.49.0　复测间章四种天色与回家动线
+
+主路线使用[步行脚本](../tools/interlude/walkthrough.cjs)，保留购票、选站、取消和回家后存档检查。每次仅在选择目的地时固定随机值，排除坐过站的随机剧情。其余过程使用正常行走、碰撞和跟随相机。
+
+## 复测结果
+
+[固定站位对照](qa/astra/art/before/)共 41 组。[新版](qa/astra/art/after/)有 39 组的相机坐标与原版一致，两组便利店朝门口的镜头因避开货架而自动抬高。另补了渔船、灯塔和手水舍的近景。[客厅与卧室](qa/astra/art/rooms/)另设十组固定取景，便于核对软装、窗框投影和天气。固定取景用于对比，没有在游戏里添加拍照界面。
+
+### 单帧绘制调用
+
+开发页 960 × 540，Chromium 使用 SwiftShader。每次绘制前重置 Three.js 渲染统计，计入阴影、水面反射和后期处理。点击数字可查看相应截图。场景动态物件与视锥裁剪会造成小幅浮动。
+
+| 地点 | 调整前 | 调整后 |
+| --- | ---: | ---: |
+| 商店街入口 | [861](qa/astra/art/before/shotengai-dusk-entry.jpg) | [854](qa/astra/art/after/shotengai-dusk-entry.jpg) |
+| 返程站口 | [566](qa/astra/art/before/shotengai-dusk-return.jpg) | [572](qa/astra/art/after/shotengai-dusk-return.jpg) |
+| 住宅街站口 | [462](qa/astra/art/before/street-night-corner.jpg) | [465](qa/astra/art/after/street-night-corner.jpg) |
+| 闸机 | [815](qa/astra/art/before/subway-dusk-gates.jpg) | [820](qa/astra/art/after/subway-dusk-gates.jpg) |
+| 柜台 | [405](qa/astra/art/before/konbini-dusk-till.jpg) | [415](qa/astra/art/after/konbini-dusk-till.jpg) |
+| 客厅 | [342](qa/astra/art/before/house-dusk-room.jpg) | [353](qa/astra/art/after/house-dusk-room.jpg) |
+| 卧室 | [271](qa/astra/art/before/up-dusk-lamp.jpg) | [275](qa/astra/art/after/up-dusk-lamp.jpg) |
+| 神社 | [503](qa/astra/art/before/shrine-dusk-gate.jpg) | [523](qa/astra/art/after/shrine-dusk-gate.jpg) |
+| 河堤 | [243](qa/astra/art/before/river-dusk-bridge.jpg) | [247](qa/astra/art/after/river-dusk-bridge.jpg) |
+| 海湾 | [291](qa/astra/art/before/beach-dusk-bay.jpg) | [301](qa/astra/art/after/beach-dusk-bay.jpg) |
+
+增加的开销主要来自场景陈设和投影。软件渲染结果只能比较绘制量，无法推断手机和独立显卡的实际帧率。
+
+### 行走与存档
+
+- [傍晚](qa/astra/art/walk/dusk/)、[夜晚](qa/astra/art/walk/night/)、[雨天](qa/astra/art/walk/rain/)、[夏日祭](qa/astra/art/walk/festival/)各跑一轮。每轮采集 5,115 个行走采样。家 → 二楼 → 住宅街 → 车站 → 商店街 → 车站 → 海边 → 车站 → 住宅街 → 家。核对购票扣款和两次乘车记录，最终钱包余额 1、乘车次数 2。四轮均未检测到脚部投影低于画面底边、镜头距离小于 1.2 米或页面错误。
+- 在 14 个地点，从各自入口附近按固定种子 49 至 62 做三段短距离移动。每处取 24 个转身与俯仰组合，共 336 个样本。[各地最近视角](qa/astra/art/views/)中一楼有一个样本镜头距跟随目标 1.12 米。未发现脚部投影低于画面底边。投影落在画内并不代表无遮挡，另行检查了沙发、货架与门框附近的实景。
+- 靠近二楼挂历，用 E 依次切换雨天、夏日祭、傍晚、夜晚。旧档样例中的钱包 137、乘车次数 11、易拉罐、交通卡、猫、贝壳、已读记录和纸牌战绩均保留。全程使用独立浏览器上下文。
+- 雨天回看时发现商店街通廊内有雨线。按半圆采光顶半径和檐口高度截断降雨，重新检查拱顶和两端露天处。

@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const mode = process.argv[2] || 'dusk';
 assert.ok(['dusk', 'night', 'rain', 'festival'].includes(mode));
 const url = process.argv[3] || 'http://127.0.0.1:5173/ShadowLee_It-s-MyGO-/dev/villa.html';
-const out = 'docs/qa/astra/walk/' + mode + '/';
+const out = 'docs/qa/astra/art/walk/' + mode + '/';
 fs.mkdirSync(out, { recursive: true });
 
 async function run(browser) {
@@ -147,6 +147,7 @@ async function run(browser) {
   await shot('09-home');
   await interact('hand', 'house');
   await walk([8.67, -7], [8.67, -5.55], [10.38, -5.35], [10.4, -2.9]);
+  await shot('10-living');
   const saved = await p.evaluate(() => {
     const { wallet, rides, mode } = JSON.parse(localStorage.getItem('shadowlee.interlude.outdoor'));
     return { wallet, rides, mode, area: __villa.area };

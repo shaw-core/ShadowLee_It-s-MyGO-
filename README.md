@@ -21,7 +21,7 @@ https://shaw-core.github.io/ShadowLee_It-s-MyGO-/
 
 建议使用桌面端 Chrome、Edge 或其他现代浏览器，并开启声音以获得完整体验。
 
-当前版本：**v0.48.0**
+当前版本：**v0.49.0**
 
 ---
 
@@ -216,6 +216,7 @@ npm run preview
 
 ### 间章场景重制
 
+* 海湾渔船、海鸟、河堤芦花与神社落水随场景变化。[客厅侧景](docs/qa/astra/art/rooms/after/side.jpg) · [海湾](docs/qa/astra/art/after/beach-dusk-boat.jpg) · [四种天色实走](docs/qa/astra/art/walk/)
 * 客厅和卧室的[采光对照](docs/qa/astra/art/rooms/)覆盖窗边、沙发、餐桌和床边。住宅街、站台和便利店新增的木作、布料、窗景和街边陈设均用项目代码生成。
 * 商店街补齐二楼阳台、檐下灯箱、投影和店内陈列。唱片封面、对街倒影、铺装和摊位细节由代码原创绘制。
 * [重制计划与实测](docs/ASTRA_ART_PLAN.md) · [同机位改动前](docs/qa/astra/art/before/) · [改动后](docs/qa/astra/art/after/)
