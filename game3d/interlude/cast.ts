@@ -12,70 +12,26 @@ import {
 } from '@pixiv/three-vrm';
 import { Retargeter, UE_TO_DOUSHA } from './retarget';
 import { buildShitsu, makeBlinker, updateLap } from './vrmchars';
+import { charMaterial, newCharLight, type CharLight } from './gfx/toon';
 
 const BASE = import.meta.env.BASE_URL + 'interlude/';
 const gltf = new GLTFLoader();
 
-// ---------- 统一画风：卡通着色 ----------
-let gradient: THREE.DataTexture | null = null;
-/** 64 级的线性色阶（不是三段硬切）：暗部偏暖紫，明暗交界处有一条泛红的透光带（像皮肤的次表面散射） */
-function toonGradient() {
-  if (gradient) return gradient;
-  const N = 64, d = new Uint8Array(N * 4);
-  const shade = [0.68, 0.65, 0.80], sss = [1.0, 0.86, 0.82];
-  const ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  for (let i = 0; i < N; i++) {
-    const t = i / (N - 1);                       // dot(N,L) * 0.5 + 0.5
-    const lit = ss(0.44, 0.56, t), band = Math.exp(-(((t - 0.5) / 0.06) ** 2)) * 0.3;
-    for (let c = 0; c < 3; c++) {
-      const v = shade[c] + (1 - shade[c]) * lit;
-      d[i * 4 + c] = Math.round(255 * Math.min(1, v * (1 - band) + v * sss[c] * band + (c === 0 ? band * 0.04 : 0)));
-    }
-    d[i * 4 + 3] = 255;
-  }
-  gradient = new THREE.DataTexture(d, N, 1, THREE.RGBAFormat);
-  gradient.minFilter = gradient.magFilter = THREE.LinearFilter; gradient.needsUpdate = true;
-  return gradient;
-}
-/** 太阳在视空间里的方向（home.ts 每帧更新）：边缘光只亮在迎着太阳的那一侧 */
-export const rimDir = new THREE.Vector3(-0.6, 0.5, 0.4).normalize();
-/** 同一套材质：贴图 + 色阶 + 定向边缘光；半透明贴图用 alphaTest 裁剪，避免排序问题 */
-export function toonify(src: THREE.Material, opts: { rim?: THREE.ColorRepresentation; shade?: THREE.Color } = {}) {
-  const s = src as any;
-  const m = new THREE.MeshToonMaterial({
-    name: src.name, map: s.map ?? null, color: s.color ? s.color.clone() : new THREE.Color(1, 1, 1),
-    gradientMap: toonGradient(), side: THREE.DoubleSide, alphaTest: 0.45, transparent: false,
-  });
-  if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
-  const rim = new THREE.Color(opts.rim ?? 0xfff0e0);
-  m.onBeforeCompile = sh => {
-    sh.uniforms.uRim = { value: rim }; sh.uniforms.uRimDir = { value: rimDir };
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform vec3 uRimDir;')
-      // 色阶取 RGB（暗部带颜色），three 默认只取 R
-      .replace('#include <gradientmap_pars_fragment>', THREE.ShaderChunk.gradientmap_pars_fragment.replace('texture2D( gradientMap, coord ).r', 'texture2D( gradientMap, coord ).rgb'))
-      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
-        { vec3 V = normalize(vViewPosition); vec3 Nn = normalize(vNormal);
-          float f = pow(1.0 - abs(dot(Nn, -V)), 3.0);
-          float side = smoothstep(-0.1, 0.5, dot(Nn, uRimDir));
-          gl_FragColor.rgb += uRim * f * (0.06 + 0.42 * side); }`);
-  };
-  m.customProgramCacheKey = () => 'toonRim2';
-  return m;
-}
+// ---------- 统一画风：角色着色（见 gfx/toon.ts） ----------
 function isFace(mesh: THREE.Mesh) {
   if (mesh.morphTargetDictionary && Object.keys(mesh.morphTargetDictionary).length) return true;
   const ms = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
   return ms.some(m => /face|eye|brow|mouth|顔|目|眉|口|頬/i.test(m.name)) || /face|head|顔/i.test(mesh.name);
 }
-function toonifyTree(root: THREE.Object3D) {
+/** 脸部网格里只有这些材质按「脸」处理（豆沙整个人是一个网格） */
+const FACE_MAT = /脸|眼白|口腔|瞳|眉|睫|Face|FACE|Eye|EYE|Brow|Mouth/;
+function toonifyTree(root: THREE.Object3D, light: CharLight) {
   root.traverse(o => {
-    const mesh = o as THREE.Mesh; if (!mesh.isMesh) return;
-    // 脸不接收阴影：刘海、鼻子投在脸上的黑块很难看
-    mesh.castShadow = true; mesh.receiveShadow = !isFace(mesh); mesh.frustumCulled = false;
+    const mesh = o as THREE.Mesh; if (!mesh.isMesh) return; const face = isFace(mesh);
+    mesh.frustumCulled = false;
     const conv = (mat: THREE.Material) => {
       if (/Outline/.test(mat.name) || !mat.visible) { const h = mat.clone(); h.visible = false; return h; } // 不描黑边
-      return toonify(mat);
+      return charMaterial(mat, light, { face: face && FACE_MAT.test(mat.name) });
     };
     mesh.material = Array.isArray(mesh.material) ? mesh.material.map(conv) : conv(mesh.material);
   });
@@ -114,9 +70,11 @@ export type Clip = 'Idle_Loop' | 'Idle_Talking_Loop' | 'Walk_Loop' | 'Jog_Fwd_Lo
   | 'Sitting_Idle_Loop' | 'Sitting_Exit' | 'Sitting_Talking_Loop' | 'Fixing_Kneeling' | 'Dance_Loop' | 'Crouch_Idle_Loop'
   | 'Walk_Carry_Loop' | 'Yes' | 'Idle_No_Loop' | 'Chest_Open' | 'Idle_FoldArms_Loop' | 'Consume';
 
+const _q = new THREE.Quaternion();
 export class Actor {
   /** 放进场景、可以移动/旋转的外层 */
   readonly object = new THREE.Group();
+  light: CharLight = newCharLight(); headBone: THREE.Object3D | null = null;
   private src: THREE.Object3D;
   private mixer: THREE.AnimationMixer;
   private actions = new Map<string, THREE.AnimationAction>();
@@ -168,8 +126,13 @@ export class Actor {
     this.retarget.apply();
     this.body.updateMatrixWorld(true);
     for (const f of this.extraUpdate) f(dt);
-    this.springs?.update(dt);
+    this.springs?.update(dt); this.aimHead();
   }
+  /** 头的位置和朝向（脸部着色用） */
+  private aimHead() { const h = this.headBone; if (!h) return; h.getWorldPosition(this.light.uHead.value); this.light.uHead.value.y += .07; const f = this.light.uFwd.value.set(0, 0, 1).applyQuaternion(this.object.quaternion); if (this.restQ) { h.getWorldQuaternion(_q).multiply(this.restQ); f.set(0, 0, 1).applyQuaternion(_q); this.light.uUp.value.set(0, 1, 0).applyQuaternion(_q); } }
+  restQ: THREE.Quaternion | null = null;
+  /** 在 rest 姿势下记录：头骨局部坐标 → 角色坐标 */
+  captureHead() { const h = this.headBone; if (!h) return; this.object.updateMatrixWorld(true); this.restQ = h.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(this.object.getWorldQuaternion(new THREE.Quaternion())); }
   /** 瞬移之后调用：摆动骨骼回到初始状态 */
   settle() { this.object.updateMatrixWorld(true); this.springs?.reset(); }
 }
@@ -218,9 +181,10 @@ function doushaSprings(root: THREE.Object3D) {
 export async function loadDousha(): Promise<Actor> {
   const [g, lib] = await Promise.all([gltf.loadAsync(BASE + 'dousha.glb'), loadAnimLib()]);
   const body = g.scene;
-  toonifyTree(body);
+  const light = newCharLight(); toonifyTree(body, light);
   // 上臂留一点张开：外套是滑肩款，毛领搭在上臂上
   const actor = new Actor(body, lib, UE_TO_DOUSHA, { upperarm_l: 0.12, upperarm_r: 0.12 });
+  actor.light = light; actor.headBone = body.getObjectByName('Head') ?? null; actor.captureHead();
   const { mgr } = doushaSprings(body);
   if (!(globalThis as any).__nospring) actor.springs = mgr;
   const faces: THREE.Mesh[] = [];
@@ -246,9 +210,9 @@ export async function loadShitsu(): Promise<Actor> {
   vrm.humanoid.autoUpdateHumanBones = false; // 动作直接写原始骨骼
   // VRM 的原始骨骼里，人形骨骼在 rest 下保持原样；先把 normalized 的放松姿势撤掉
   vrm.humanoid.resetRawPose();
-  toonifyTree(vrm.scene);
+  const light = newCharLight(); toonifyTree(vrm.scene, light);
   const actor = new Actor(vrm.scene, lib, UE_TO_VROID);
-  (actor as any).char = c;
+  (actor as any).char = c; actor.light = light; actor.headBone = vrm.humanoid.getRawBoneNode('head'); actor.captureHead();
   const blink = makeBlinker(vrm);
   actor.extraUpdate.push(dt => {
     blink(dt);

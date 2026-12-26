@@ -1,0 +1,101 @@
+// 角色着色：柔和的二段明暗 + 冷暖过渡 + 发丝高光 + 逆光边缘 + 环境探针。不描黑边。
+import * as THREE from 'three';
+import { U, lightVersion, type AreaScene } from './env';
+import { COMMON, PROBE } from './glsl';
+
+/** 每个角色一份的光照（探针、主光方向、头的朝向） */
+export interface CharLight { uCube: { value: THREE.Color[] }; uKeyDir: { value: THREE.Vector3 }; uKeyCol: { value: THREE.Color }; uSunVis: { value: number }; uHead: { value: THREE.Vector3 }; uFwd: { value: THREE.Vector3 }; uUp: { value: THREE.Vector3 }; uBoost: { value: number }; uFlash: { value: number }; }
+export const newCharLight = (): CharLight => ({ uCube: { value: Array.from({ length: 6 }, () => new THREE.Color(.5, .5, .5)) }, uKeyDir: { value: new THREE.Vector3(.3, .8, .5).normalize() }, uKeyCol: { value: new THREE.Color(.4, .4, .4) }, uSunVis: { value: 1 }, uHead: { value: new THREE.Vector3(0, 1.4, 0) }, uFwd: { value: new THREE.Vector3(0, 0, 1) }, uUp: { value: new THREE.Vector3(0, 1, 0) }, uBoost: { value: 1 }, uFlash: { value: 0 } });
+const VERT = /* glsl */`
+#include <common>
+#include <morphtarget_pars_vertex>
+#include <skinning_pars_vertex>
+varying vec3 vW, vN; varying vec2 vUv;
+void main(){
+  vUv = uv;
+  #include <beginnormal_vertex>
+  #include <morphinstance_vertex>
+  #include <morphnormal_vertex>
+  #include <skinbase_vertex>
+  #include <skinnormal_vertex>
+  vN = normalize(mat3(modelMatrix) * objectNormal);
+  #include <begin_vertex>
+  #include <morphtarget_vertex>
+  #include <skinning_vertex>
+  vec4 p = modelMatrix * vec4(transformed, 1.); vW = p.xyz; gl_Position = projectionMatrix * viewMatrix * p;
+}`;
+const FRAG = COMMON + PROBE + /* glsl */`
+#ifdef HAIR
+#define CHROMA .5
+#else
+#define CHROMA .68
+#endif
+
+varying vec3 vW, vN; varying vec2 vUv; uniform sampler2D uMap; uniform vec3 uTint, uKeyDir, uKeyCol, uHead, uFwd, uUp; uniform float uCut, uSunVis, uBoost, uFlash;
+void main(){
+  vec4 t = texture2D(uMap, vUv); vec3 a = t.rgb * uTint; if (t.a < uCut) discard;
+  vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; vec3 V = normalize(cameraPosition - vW);
+  float sv = 1.;
+#ifdef FACE
+  // 脸：法线往「朝前的椭球」上靠，明暗干净，不出现碎影
+  vec3 rel = vW - uHead; vec3 sph = normalize(rel * .55 + uFwd * .12); n = normalize(mix(n, sph, .72)); sv = shadowStatic(uHead + uFwd * .12, uFwd, 2.);
+#else
+  sv = shadowStatic(vW, n, 1.4); float sc = shadowChar(vW, n); sv *= mix(1., sc, .8);
+#endif
+  sv = mix(sv, uSunVis, .0);
+  float nl = dot(n, uSunDir), sunL = lum(uSunCol);
+  float soft = .13;
+#ifdef SKIN
+  soft = .2;
+#endif
+  float lit = smoothstep(-.04 - soft * .5, .04 + soft, nl) * sv;
+  // 没太阳的时候：主光取环境里最亮的方向
+  float k2 = smoothstep(-.1, .32, dot(n, uKeyDir));
+  vec3 amb = ambCube(normalize(n * .45 + vec3(0., .25, 0.) + V * .3)); vec3 flatA = (uCube[0] + uCube[1] + uCube[2] + uCube[3] + uCube[4] + uCube[5]) / 6.; amb = mix(amb, flatA, .35);
+  vec3 sh = vec3(.70, .64, .86);
+#ifdef SKIN
+  sh = vec3(.90, .68, .70);
+#endif
+  vec3 light = amb * mix(sh, vec3(1.), k2) + uKeyCol * k2 * .55 + uSunCol * lit * .42;
+  // 亮度归一：人物永远看得清，但保留场景的色温
+  float l = lum(light); float want = clamp(l, .55, 1.25); light *= mix(1., want / max(l, .02), .72) * uBoost; light = mix(vec3(lum(light)), light, CHROMA);
+  // 明暗交界处的一圈透光
+  float band = exp(-pow((nl - .06) / .12, 2.)) * sv * min(sunL, 1.);
+#ifdef SKIN
+  light += vec3(.32, .07, .03) * band * .6;
+#endif
+  vec3 c = a * light;
+#ifdef HAIR
+  { vec3 T = normalize(uUp - n * dot(uUp, n)); vec3 Ld = normalize(mix(uKeyDir, uSunDir, min(sunL, 1.) * sv)); vec3 H = normalize(V + normalize(Ld + vec3(0., .6, 0.))); float w = vnoise(vec2(vUv.x * 90., 1.)) * .10; float th = dot(T, H) + w - .06; float s1 = pow(max(0., 1. - th * th), 90.); float s2 = pow(max(0., 1. - (th + .16) * (th + .16)), 34.); float f = smoothstep(-.1, .5, dot(n, V)) * smoothstep(-.35, .3, dot(n, Ld));
+    c += (light * .5 + .15) * (s1 * .42 + a * s2 * .35) * f; }
+#endif
+#ifdef GLOSS
+  { vec3 r = reflect(-V, n); float fr = .06 + .94 * pow(1. - sat(dot(n, V)), 5.); c += envRefl(vW, r, .08) * fr * 1.2 + uSunCol * sv * ggx(n, V, uSunDir, .18) * .08; }
+#endif
+#ifdef EYE
+  c = a * mix(light, vec3(lum(light)), .4) * 1.12;
+#endif
+  // 边缘光：背光那侧跟着太阳/主光走
+  float nv = 1. - sat(dot(n, V)); float rim = smoothstep(.55, .95, nv); vec3 rd = sunL > .05 ? uSunDir : uKeyDir; float rs = smoothstep(-.15, .55, dot(n, rd)) ;
+#ifndef EYE
+  c += rim * rs * (uSunCol * sv * .22 + uKeyCol * .55 + amb * .25) * (a * .6 + .4);
+  c += rim * amb * a * .35;
+#endif
+  c = mix(c, vec3(1.6), uFlash * .6);
+  gl_FragColor = safe(fogged(c, vW), 1.);
+}`;
+const HAIR = /髪|刘海|HAIR|hair|尾巴|耳朵|Ear|ear/; const EYE = /瞳|眼|睫|眉|Eye|EYE|eye|Brow|Lash|Highlight/; const SKIN = /身体|脸|口腔|FACE|Face|face|SKIN|Skin|Body|body|Mouth|腿|legs/; const GLOSS = /墨镜|鞋|腿环|Shoes|shoes|Metal/;
+export function charMaterial(src: THREE.Material, light: CharLight, o: { face?: boolean; tint?: THREE.Color } = {}) {
+  const s = src as any, n = src.name; const d: Record<string, any> = { SOFT: '1.4' }; if (EYE.test(n) && !/Face_00_SKIN/.test(n)) d.EYE = 1; else if (HAIR.test(n)) d.HAIR = 1; else if (SKIN.test(n)) d.SKIN = 1; if (GLOSS.test(n)) d.GLOSS = 1; if (o.face && (d.SKIN || d.EYE || !d.HAIR)) d.FACE = 1;
+  if (s.map) { s.map.colorSpace = THREE.SRGBColorSpace; s.map.anisotropy = 4; }
+  const m = new THREE.ShaderMaterial({ name: n, defines: d, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, uniforms: { ...U, ...(light as any), uMap: { value: s.map ?? null }, uTint: { value: o.tint ?? (s.color ? s.color.clone() : new THREE.Color(1, 1, 1)) }, uCut: { value: .45 } } });
+  (m as any).map = undefined; return m;
+}
+const q = Array.from({ length: 6 }, () => new THREE.Color()); const AX = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]; const lp = new THREE.Vector3(), kd = new THREE.Vector3();
+/** 每帧：按角色站的位置更新环境光，带一点惯性，走过灯下会慢慢亮起来 */
+export function updateCharLight(L: CharLight, area: AreaScene | null, pos: THREE.Vector3, dt: number, snap = false) {
+  if (!area) return; lp.copy(pos); area.sampleProbe(lp, q); const k = snap ? 1 : 1 - Math.exp(-dt * 7); const c = L.uCube.value; kd.set(0, .35, 0); let mx = 0; const avg = [0, 0, 0];
+  for (let i = 0; i < 6; i++) { c[i].lerp(q[i], k); const l = c[i].r * .3 + c[i].g * .6 + c[i].b * .1; kd.x += AX[i][0] * l; kd.y += AX[i][1] * l; kd.z += AX[i][2] * l; mx = Math.max(mx, l); avg[0] += c[i].r / 6; avg[1] += c[i].g / 6; avg[2] += c[i].b / 6; }
+  if (kd.lengthSq() > 1e-6) L.uKeyDir.value.lerp(kd.normalize(), k).normalize(); const d = L.uKeyDir.value, r = [0, 0, 0]; for (let i = 0; i < 6; i++) { const w = Math.max(0, d.x * AX[i][0] + d.y * AX[i][1] + d.z * AX[i][2]) ** 2; r[0] += c[i].r * w; r[1] += c[i].g * w; r[2] += c[i].b * w; }
+  L.uKeyCol.value.setRGB(Math.max(0, r[0] - avg[0] * .7), Math.max(0, r[1] - avg[1] * .7), Math.max(0, r[2] - avg[2] * .7)); void lightVersion;
+}
