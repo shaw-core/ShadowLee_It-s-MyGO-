@@ -23,7 +23,7 @@ const CSS = `
 .iw-help{position:absolute;right:16px;bottom:14px;display:flex;gap:14px;align-items:center;transition:opacity .8s}
 .iw-help span{display:flex;gap:4px;align-items:center}
 .iw-help svg{filter:drop-shadow(2px 2px 0 ${C.INK})}
-.iw-say{position:absolute;transform:translate(-50%,-100%);display:none;max-width:280px;padding:7px 16px;background:${C.CREAM};color:${C.INK};font-weight:700;font-size:15px;line-height:1.45;white-space:nowrap;clip-path:polygon(6px 0,100% 3px,calc(100% - 7px) 88%,56% 88%,48% 100%,46% 88%,0 86%);padding-bottom:13px}
+.iw-say{position:absolute;transform:translate(-50%,-100%);display:none;width:max-content;max-width:min(330px,80vw);padding:7px 16px;background:${C.CREAM};color:${C.INK};font-weight:700;font-size:15px;line-height:1.45;text-wrap:balance;clip-path:polygon(6px 0,100% 3px,calc(100% - 7px) 88%,56% 88%,48% 100%,46% 88%,0 86%);padding-bottom:13px}
 .iw-bub{position:absolute;width:52px;height:52px;transform:translate(-50%,-100%);display:none}
 .iw-btn{pointer-events:auto;cursor:pointer;border:0;background:none;padding:0}
 .iw-x{position:absolute;right:12px;top:12px;width:38px;height:38px;display:grid;place-items:center;background:${C.INK};clip-path:polygon(6px 0,100% 3px,calc(100% - 5px) 100%,0 calc(100% - 4px))}
@@ -72,7 +72,7 @@ export class Ui {
   /** head：小室头顶在屏幕上的位置（0–1），看不见时传 null */
   update(dt: number, head: { x: number; y: number } | null, moving: boolean) {
     if (this.cardT > 0 && (this.cardT -= dt) <= 0) this.card.style.display = 'none';
-    if (this.sayT > 0) { this.sayT -= dt; const e = this.saying ? this.sayEl : this.bub, on = this.sayT > 0 && !!head; e.style.display = on ? '' : 'none'; if (head) { e.style.left = `${head.x * 100}%`; e.style.top = `${head.y * 100}%`; } }
+    if (this.sayT > 0) { this.sayT -= dt; const e = this.saying ? this.sayEl : this.bub, on = this.sayT > 0 && !!head && (this.saying || head.x > -.05 && head.x < 1.05 && head.y < 1); e.style.display = on ? 'block' : 'none'; if (head && on) { const W = this.root.clientWidth, H = this.root.clientHeight, hw = e.offsetWidth / 2 + 10, x = Math.min(W - hw, Math.max(hw, head.x * W)), y = Math.min(H * .74, Math.max(e.offsetHeight + (x - hw < 175 || x + hw > W - 50 ? 66 : 14), head.y * H)); e.style.left = `${x}px`; e.style.top = `${y}px`; } }   // 近景时头顶在画面外，气泡也要留在画面里
     if (moving && this.helpT > 0) { this.helpT -= dt; if (this.helpT <= 0) this.help.style.opacity = '0'; }
   }
   clear() { this.cardT = 0; this.card.style.display = 'none'; this.showPrompt(null); }
