@@ -57,7 +57,7 @@ export class Player {
       look = this.a.set(d.position.x, d.position.y + 1.22, d.position.z).clone(); const rx = new THREE.Vector3(), dir = new THREE.Vector3(); const b = w.A?.bvh;
       const arm = (pitch: number) => {
         const cp = Math.cos(pitch); rx.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); dir.set(Math.sin(this.yaw) * cp, Math.sin(pitch), Math.cos(this.yaw) * cp); let m = this.dist; if (!b) return m;
-        for (const [u, v] of [[0, 0], [.16, .1], [-.16, .1], [.16, -.1], [-.16, -.1]]) { this.ray.origin.copy(look).addScaledVector(rx, u * .3); this.ray.origin.y += v * .3; this.t.copy(look).addScaledVector(dir, this.dist).addScaledVector(rx, u); this.t.y += v; this.ray.direction.copy(this.t).sub(this.ray.origin); const L = this.ray.direction.length(); this.ray.direction.divideScalar(L); const h = b.raycastFirst(this.ray, THREE.DoubleSide); if (h && h.distance < L) m = Math.min(m, Math.max(.28, h.distance / L * this.dist - .14)); }
+        for (const [u, v] of [[0, 0], [.16, .1], [-.16, .1], [.16, -.1], [-.16, -.1]]) { this.ray.origin.copy(look).addScaledVector(rx, u * .3); this.ray.origin.y += v * .3; this.t.copy(look).addScaledVector(dir, this.dist).addScaledVector(rx, u); this.t.y += v; this.ray.direction.copy(this.t).sub(this.ray.origin); const L = this.ray.direction.length(); this.ray.direction.divideScalar(L); for (const q of [b, w.A!.ceil]) { const h = q?.raycastFirst(this.ray, THREE.DoubleSide); if (h && h.distance < L) m = Math.min(m, Math.max(.28, h.distance / L * this.dist - .14)); } }
         return m;
       };
       // 刚传送过来、背后紧贴着墙：先转到旁边空旷的方向

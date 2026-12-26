@@ -81,7 +81,7 @@ export const layerK = { sky: new THREE.Color(1, 1, 1), sun: new THREE.Color(0, 0
 
 export interface AreaJson { id: string; outdoor: boolean; sun: number[]; passes: Record<string, number>; spots: Record<string, [number, number, number]>; meta: any; trees: any[]; grass: any[]; lights: any[]; probes: any[]; dyn: Record<string, any>; }
 export class AreaScene {
-  root = new THREE.Group(); statics: THREE.Mesh[] = []; dyn: Record<string, THREE.Object3D> = {}; bvh: MeshBVH | null = null; colGeo: THREE.BufferGeometry | null = null; grids: ProbeGrid[] = []; box = new THREE.Box3(); disposables: { dispose(): void }[] = [];
+  root = new THREE.Group(); statics: THREE.Mesh[] = []; dyn: Record<string, THREE.Object3D> = {}; bvh: MeshBVH | null = null; /** 天花板、檐底：不挡人，只挡镜头 */ ceil: MeshBVH | null = null; colGeo: THREE.BufferGeometry | null = null; grids: ProbeGrid[] = []; box = new THREE.Box3(); disposables: { dispose(): void }[] = [];
   spots: Record<string, THREE.Vector3> = {};
   constructor(public json: AreaJson) { for (const [k, v] of Object.entries(json.spots)) this.spots[k] = new V3(...v); }
   /** p 点的 6 向环境光（已按时段混合），写进 out */
@@ -105,6 +105,14 @@ export function probeLit(mesh: THREE.Mesh, area: () => AreaScene | null) {
   mesh.onBeforeRender = () => { const a = area(); if (!a) return; mesh.getWorldPosition(tmpP); const v = lightVersion.v; if (last !== v || lp.distanceToSquared(tmpP) > .01) { a.sampleProbe(tmpP, cube); lp.copy(tmpP); last = v; } m.uniformsNeedUpdate = true; };
 }
 export const lightVersion = { v: 0 };
+
+/** 从画面网格里挑出朝下的大面（天花板）：碰撞网格里没有它们，镜头抬高时会穿出去 */
+function ceilings(ms: THREE.Mesh[]) {
+  const out: number[] = []; const a = new V3(), b = new V3(), c = new V3(), n = new V3(), e = new V3();
+  for (const m of ms) { const g = m.geometry, p = g.attributes.position, ix = g.index; if (!p) continue; const N = ix ? ix.count : p.count;
+    for (let i = 0; i < N; i += 3) { const at = (v: THREE.Vector3, k: number) => v.fromBufferAttribute(p, ix ? ix.getX(i + k) : i + k).applyMatrix4(m.matrixWorld); at(a, 0); if (a.y < 1.9) continue; at(b, 1); at(c, 2); n.subVectors(b, a).cross(e.subVectors(c, a)); const L = n.length(); if (L > 1.6 && n.y < -.7 * L) out.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z); } }
+  if (!out.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(out), 3)); return new MeshBVH(g);
+}
 
 export async function loadArea(id: string, tier: Tier): Promise<AreaScene> {
   const [json, g] = await Promise.all([fetch(`${BASE}areas/${id}.json`).then(r => r.json()) as Promise<AreaJson>, gltf.loadAsync(`${BASE}areas/${id}.glb`)]);
@@ -132,5 +140,5 @@ export async function loadArea(id: string, tier: Tier): Promise<AreaScene> {
     }
   }
   for (const q of json.probes) { const data: Record<string, Float32Array> = {}; for (const [k, d] of Object.entries(q.data as Record<string, { r: number; b: string }>)) { const u = b64(d.b), f = new Float32Array(u.length); for (let i = 0; i < u.length; i++) { const t = u[i] / 255; f[i] = t * t * d.r; } data[k] = f; } A.grids.push({ ...q, data }); }
-  await Promise.all(jobs); A.root.updateMatrixWorld(true); A.box.setFromObject(A.root); return A;
+  await Promise.all(jobs); A.root.updateMatrixWorld(true); A.box.setFromObject(A.root); A.ceil = ceilings(A.statics); return A;
 }
