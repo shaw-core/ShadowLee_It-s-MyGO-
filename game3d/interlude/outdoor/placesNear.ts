@@ -329,10 +329,30 @@ export function buildShrine(O: THREE.Vector3): Place {
   }
   // 手水舍（石槽 + 竹筒 + 小屋顶）
   const temizu = new THREE.Group(); temizu.position.set(-5, 2.0, -3); root.add(temizu);
-  temizu.add(B(1.6, 0.6, 0.8, stoneM, 0, 0.3, 0, 0.05)); temizu.add(decal(1.4, 0.6, new THREE.MeshToonMaterial({ color: 0x6aa0c8, transparent: true, opacity: 0.85 }), 0, 0.603, 0));
+  temizu.add(B(1.6, 0.6, 0.8, stoneM, 0, 0.3, 0, 0.05));
+  for (const s of [-1, 1]) {
+    temizu.add(B(1.59, .074, .101, stoneM, 0, .623, s * .349, .01, false));
+    temizu.add(B(.1, .074, .61, stoneM, s * .746, .623, 0, .01, false));
+  }
+  const pool = paint(256, 112, c => {
+    const sky = c.createLinearGradient(0, 0, 45, 112);
+    sky.addColorStop(0, '#285766'); sky.addColorStop(.52, '#65aba6'); sky.addColorStop(.8, '#b3d7c8'); sky.addColorStop(1, '#508c9c');
+    c.fillStyle = sky; c.fillRect(0, 0, 256, 112);
+    c.strokeStyle = '#14405266'; c.lineWidth = 12; c.strokeRect(0, 0, 256, 112);
+  });
+  temizu.add(decal(1.4, .60, toon(0xffffff, pool), 0, .608, 0));
   for (const x of [-0.9, 0.9]) for (const z of [-0.5, 0.5]) temizu.add(C(0.06, 0.06, 2.2, toon(0x8a5a3a), x, 1.1, z, 8));
   const tr = B(2.4, 0.12, 1.6, toon(0x4a4a52), 0, 2.25, 0, 0.03); temizu.add(tr);
-  const bamboo = C(0.03, 0.03, 0.6, toon(0x9ac06a), 0.4, 0.75, 0, 8, false); bamboo.rotation.z = Math.PI / 2.4; temizu.add(bamboo);
+  const reed = toon(0x9abd67);
+  temizu.add(C(.045, .052, .43, reed, .69, .808, 0, 10, false));
+  const bamboo = C(.036, .036, .6, reed, .4, .85, 0, 12, false);
+  bamboo.rotation.z = -Math.PI / 2.4;
+  temizu.add(bamboo, C(.009, .012, .174, toon(0xd2fafa), .11, .695, 0, 8, false));
+  const ripple = M(new THREE.RingGeometry(.92, 1, 32), new THREE.MeshBasicMaterial({
+    color: 0xd9fff6, transparent: true, depthWrite: false,
+  }), .11, .612, 0, false, false);
+  ripple.rotation.x = -Math.PI / 2;
+  temizu.add(ripple);
   // 拜殿：木柱 + 大屋顶 + 赛钱箱 + 铃绳
   const hall = new THREE.Group(); hall.position.set(0, 2.0, -14); root.add(hall);
   const woodD = toon(0x8a5a3a, plankTex('#8a5a3a', [1, 1], true)), woodL = toon(0xc49a6c, plankTex('#c49a6c'));
@@ -386,6 +406,11 @@ export function buildShrine(O: THREE.Vector3): Place {
   return {
     root, spawn: w(0, 0, 10.2), yaw: Math.PI, profile: 'outdoor', fog: [0xcfa8a8, 24, 70],
     spots: { exit: w(0, 0, 10.6), temizu: w(-5, 2, -2.2), bell: w(0, 2.0, -10.4), omikuji: w(-5, 2, -7.2), ema: w(5, 2, -2.3), tree: w(6.8, 2, -8.2) },
+    anim: (_dt, t) => {
+      const phase = t * 1.28 % 1;
+      ripple.scale.setScalar(.022 + phase * .246);
+      ripple.material.opacity = .75 * (1 - phase);
+    },
     objs: { rope, emaRack, ...Object.fromEntries(emas.map((e, i) => ['ema' + i, e])), lanterns: Object.assign(new THREE.Group(), { userData: { list: lanternLights } }) },
   };
 }

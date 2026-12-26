@@ -19,6 +19,7 @@ import { shadeBaked, wetAsphalt } from './lighting';
 import { skyline } from './outdoor/skyline';
 import { finishStreet } from './outdoor/surfaceDetail';
 import { buildCityLife } from './outdoor/cityLife';
+import { buildWaterside } from './outdoor/waterside';
 import { buildRoomLife } from './roomLife';
 import type { Place } from './outdoor/kit';
 import { buildKonbini, buildPark, buildRiver, buildShrine, buildRoof, buildBeach } from './outdoor/placesNear';
@@ -396,6 +397,7 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
   let animate: HomeScene['animate'];
   if (id === 'street' || id === 'subway' || id === 'konbini') animate = buildCityLife(id, place?.root ?? root);
   else if (id === 'house' || id === 'up') animate = buildRoomLife(id, root, rain);
+  else if (place && (id === 'beach' || id === 'river' || id === 'shrine')) animate = buildWaterside(id, place.root);
   return { root, bvh, cameraBvh, collider, place, extras, bedroom, dimming, rain, animate };
 }
 
