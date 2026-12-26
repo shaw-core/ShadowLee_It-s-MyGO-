@@ -35,7 +35,8 @@ import { makeSky } from './sky';
 import { makeBouncePass } from './bounce';
 import { addLivingDetails } from './roomDetails';
 import { lightArea } from './lighting';
-import { makeSunShafts, makeContactShadow } from './atmos';
+import { FollowCamera } from './followCamera';
+import { makeSunShafts, footShadows } from './atmos';
 import { INTERLUDE_SHITSU_BARKS as SB, INTERLUDE_EXAMINE as EX } from '../../story/interlude_barks';
 import { loadHome, loadArea, HomeScene, AreaId, UP_ORIGIN, FLOOR as F } from './homeScene';
 import { STREET_INTERACT_SPOTS } from './streetProps';
@@ -97,6 +98,8 @@ export class Villa {
   private busy = 0; private goal: THREE.Vector3 | null = null;
   private carry: { kind: Carry; obj: THREE.Object3D } | null = null;
   private vel = V3(0, 0, 0); private onGround = false;
+  private follow = new FollowCamera();
+  private feet!: ReturnType<typeof footShadows>[];
   private camLook = V3(6.5, F + 1.2, -7);
 
   // 直播
@@ -152,7 +155,7 @@ export class Villa {
     this.hooks.progress(0.9);
     d.object.position.copy(P.spawn); d.object.rotation.y = Math.PI;
     this.scene.add(d.object, s.object);
-    d.object.add(makeContactShadow(0.4)); s.object.add(makeContactShadow(0.36));
+    this.feet = [footShadows(this.scene, d), footShadows(this.scene, s)];
     this.placeShitsu(0);
     d.settle();
     this.setupCrown();
@@ -185,6 +188,8 @@ export class Villa {
   private applyAreaLights(id: AreaId) {
     this.refreshLighting();
     const inHouse = id === 'house';
+    // 街道仍可隔窗看到家中，其他地区不提交室友的蒙皮与投影。
+    this.shitsu.object.visible = this.studio.visible = inHouse || id === 'street';
     if (this.thronHint) this.thronHint.visible = inHouse && !this.seated && !this.run && (this.phase === 'play' || this.phase === 'after');
     if (this.sofaHint) this.sofaHint.visible = inHouse && this.phase === 'after';
     for (const dot of this.glowDots) dot.visible = inHouse;
@@ -625,6 +630,7 @@ export class Villa {
     this.composer.addPass(this.manga);
   }
   private renderScene() {
+    if (this.renderPass.scene === this.scene) for (const update of this.feet) update(this.home.bvh);
     this.bouncePass.enabled = this.renderPass.scene === this.scene && !this.cardTable && !this.run;
     if (this.bouncePass.enabled) {
       const u = this.bouncePass.uniforms, { near, far, projectionMatrix } = this.camera;
@@ -1182,22 +1188,15 @@ export class Villa {
   // ======================================================== 镜头（弹簧臂，碰到墙就往里收）
   private updateCamera(dt: number) {
     const d = this.dousha.object.position;
-    let pos: THREE.Vector3, look: THREE.Vector3;
-    if (this.cardTable) { this.cardTable.applyCamera(this.camera, dt); this.aimLights(d); return; }
-    if (this.camOverride) { pos = this.camOverride.pos; look = this.camOverride.look; }
-    else {
-      look = d.clone().add(V3(0, 1.10, 0));
-      const dir = V3(Math.sin(this.camYaw) * Math.cos(this.camPitch), Math.sin(this.camPitch), Math.cos(this.camYaw) * Math.cos(this.camPitch));
-      const ray = new THREE.Ray(look, dir);
-      const hit = this.home.cameraBvh.raycastFirst(ray, THREE.DoubleSide);
-      let dist = this.camDist;
-      if (hit && hit.distance < dist + 0.2) dist = Math.max(0.35, hit.distance - 0.2);
-      pos = look.clone().addScaledVector(dir, dist);
+    if (this.cardTable) this.cardTable.applyCamera(this.camera, dt);
+    else if (this.camOverride) {
+      const k = Math.min(1, dt * 3);
+      this.camera.position.lerp(this.camOverride.pos, k);
+      this.camLook.lerp(this.camOverride.look, k);
+      this.camera.lookAt(this.camLook);
+    } else {
+      this.follow.update(this.camera, this.camLook, d, this.home.cameraBvh, this.camYaw, this.camPitch, this.camDist, dt);
     }
-    const k = Math.min(1, dt * (this.camOverride ? 3 : 10));
-    this.camera.position.lerp(pos, k);
-    this.camLook.lerp(look, k);
-    this.camera.lookAt(this.camLook);
     this.aimLights(d);
   }
   /** 太阳跟着角色走（阴影只算附近）；补光从镜头上方打过来；边缘光方向换到视空间 */

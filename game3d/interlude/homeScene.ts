@@ -373,5 +373,29 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
   const cameraBvh = boundaries.length ? new MeshBVH(BufferGeometryUtils.mergeGeometries(geos)!) : bvh;
   merged.boundsTree = bvh as any;
   const collider = new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ visible: false }));
+  if (place && (id === 'konbini' || id === 'arcade' || id === 'shotengai')) groupFixtures(place);
   return { root, bvh, cameraBvh, collider, place, extras, bedroom, dimming, rain };
+}
+
+// 只处理三处室内/商店街直接挂载的静态陈设。保留门、机台内部、玻璃与玩法引用对象。
+// 碰撞网格已在合批前生成。按位置分段，避免长街上远处的家具全被一起提交。
+function groupFixtures({ root, objs }: Place) {
+  const batches = new Map<string, THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]>();
+  const dynamic = new Set(Object.values(objs));
+  for (const o of root.children) {
+    if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || o.children.length || dynamic.has(o)) continue;
+    const m = o.material;
+    if (!o.visible || !m.visible || m.transparent || o.name || !(m instanceof THREE.MeshToonMaterial)) continue;
+    const key = [m.uuid, o.castShadow, o.receiveShadow, !!o.geometry.index, Math.floor(o.position.z / 10)].join('/');
+    const batch = batches.get(key) ?? [];
+    batch.push(o); batches.set(key, batch);
+  }
+  for (const batch of batches.values()) {
+    if (batch.length < 4) continue;
+    const merged = BufferGeometryUtils.mergeGeometries(batch.map(o => o.geometry.clone().applyMatrix4(o.matrix)));
+    const first = batch[0];
+    const mesh = new THREE.Mesh(merged, first.material);
+    mesh.castShadow = first.castShadow; mesh.receiveShadow = first.receiveShadow;
+    root.remove(...batch); root.add(mesh);
+  }
 }
