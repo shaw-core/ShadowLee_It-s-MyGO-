@@ -12,7 +12,9 @@ permissions:
 
 concurrency:
   group: "pages"
-  cancel-in-progress: true
+  # 不打断正在跑的部署：其他分支每次推送也会触发部署，推得密时互相取消会让正式版一直发不出去
+  # 排队的只保留最新一次，所以不会越积越多
+  cancel-in-progress: false
 
 jobs:
   # 分支预览版：https://shaw-core.github.io/ShadowLee_It-s-MyGO-/preview/（规则见 tools/build-previews.mjs）
