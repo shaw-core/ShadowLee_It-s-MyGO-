@@ -43,6 +43,7 @@ const GLASS = /glass|window|Window/;
 export interface HomeScene {
   root: THREE.Group;
   bvh: MeshBVH;
+  cameraBvh: MeshBVH;
   collider: THREE.Mesh;
   place?: Place;
   extras?: StreetExtras;
@@ -277,6 +278,7 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
     mats.set(key, m); return m;
   };
   const geos: THREE.BufferGeometry[] = [];
+  const boundaries: THREE.BufferGeometry[] = [];
   const extra: [THREE.Object3D, THREE.Object3D][] = [];
   const stuccoInitMap = (mats.get('stucco_tex_holder') as THREE.MeshBasicMaterial | undefined)?.map ?? null;
 
@@ -288,7 +290,9 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
       for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld); wp[i * 3] = v.x; wp[i * 3 + 1] = v.y; wp[i * 3 + 2] = v.z; }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(wp, 3));
       if (mesh.geometry.index) g.setIndex(mesh.geometry.index.clone());
-      geos.push(g.index ? g.toNonIndexed() : g); return;
+      // 天台、参道、河岸等地的隐形边界只拦人物，让镜头可以退到栏杆外。
+      const target = place?.profile === 'outdoor' && mesh.material instanceof THREE.Material && !mesh.material.visible ? boundaries : geos;
+      target.push(g.index ? g.toNonIndexed() : g); return;
     }
     let inHouse = false; for (let q: THREE.Object3D | null = mesh; q; q = q.parent) if (q.userData.house) { inHouse = true; break; }
     const isBaked = !!lm && inHouse && !!mesh.geometry.attributes.uv;
@@ -364,9 +368,10 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.025; ground.receiveShadow = true; root.add(ground);
     const gp = new THREE.BufferGeometry(); gp.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-180, -0.025, -180, -180, -0.025, 180, 180, -0.025, 180, -180, -0.025, -180, 180, -0.025, 180, 180, -0.025, -180]), 3)); geos.push(gp);
   }
-  const merged = BufferGeometryUtils.mergeGeometries(geos, false)!;
+  const merged = BufferGeometryUtils.mergeGeometries(geos.concat(boundaries), false)!;
   const bvh = new MeshBVH(merged);
+  const cameraBvh = boundaries.length ? new MeshBVH(BufferGeometryUtils.mergeGeometries(geos)!) : bvh;
   merged.boundsTree = bvh as any;
   const collider = new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ visible: false }));
-  return { root, bvh, collider, place, extras, bedroom, dimming, rain };
+  return { root, bvh, cameraBvh, collider, place, extras, bedroom, dimming, rain };
 }

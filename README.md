@@ -11,7 +11,7 @@ https://shaw-core.github.io/ShadowLee_It-s-MyGO-/
 
 建议使用桌面端 Chrome、Edge 或其他现代浏览器，并开启声音以获得完整体验。
 
-当前版本：**v0.35.2**
+当前版本：**v0.36.0**
 
 ---
 
@@ -203,6 +203,11 @@ npm run preview
 ---
 
 ## 当前版本特色
+
+### v0.36 系列（间章）
+
+* 更新家具、植被、店面和站台，用不同的光泽表现木料、金属、玻璃与织物。河流与海面会映出周围景物。
+* [场景对照](docs/qa/astra/world/) · [各处入口实景](docs/qa/astra/entries/)
 
 ### v0.35 系列（间章）
 

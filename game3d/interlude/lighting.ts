@@ -61,6 +61,7 @@ export function lightArea(scene: THREE.Scene, area: HomeScene, id: AreaId, mode:
 
   area.dimming.value = weather.dim;
   area.rain.value = rain;
+  area.place?.objs.water?.userData.setSky(mode);
   area.root.traverse(o => {
     if (o instanceof THREE.PointLight && outside) {
       o.userData.base ??= o.intensity;

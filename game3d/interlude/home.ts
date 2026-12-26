@@ -31,6 +31,8 @@ import { StreamRun, openTitle, RunResult, ReactKind } from './danmaku';
 import { makeMangaPass, makeGradePass } from './mangaPass';
 import { DoushaShip } from './cockpit';
 import { loadMeta, Meta } from './streamMeta';
+import { makeBouncePass } from './bounce';
+import { addLivingDetails } from './roomDetails';
 import { lightArea } from './lighting';
 import { makeSunShafts, makeContactShadow } from './atmos';
 import { INTERLUDE_SHITSU_BARKS as SB, INTERLUDE_EXAMINE as EX } from '../../story/interlude_barks';
@@ -59,7 +61,7 @@ type Carry = 'roll' | 'panda' | 'orange' | 'parcel';
 
 // 关键位置（世界坐标，一楼地板 y = F）
 /** 二楼卧室入口（北墙门内侧，面朝南窗与房间主体） */
-const UP_SPAWN = new THREE.Vector3(0.3, 0, -7.35);
+const UP_SPAWN = new THREE.Vector3(0.3, 0, -6.65);
 const P = {
   spawn: V3(10.4, F, -2.9),
   // 前门在西墙 x≈6.06、z -7.66~-6.73（模型里的门板）；门里是低一级的玄关（y 0.97），门外是同高的门廊
@@ -85,6 +87,7 @@ export class Villa {
   private camYaw = 1.82; private camPitch = 0.32; private camDist = 3.2;
   private camOverride: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
   // 直播时摄像头里的豆沙
+  private bouncePass = makeBouncePass();
   private renderPass!: RenderPass; private ship: DoushaShip | null = null;
   private manga = makeMangaPass(); private grade = makeGradePass(); private bloom!: UnrealBloomPass; private mangaTarget = 0; private camShake = 0; private fovKick = 0;
   private faceT = 0; private faceBase: Record<string, number> = {}; private talkT = 0; private runViewers = 7; private grazeCd = 0;
@@ -232,6 +235,7 @@ export class Villa {
 
   // ======================================================== 家里的小东西（MV 物件 + 直播间）
   private furnish() {
+    addLivingDetails(this.home.root);
     // ---- 厕所直播间：马桶盖放下当桌子，笔记本对着门口；门口一把椅子 ----
     const st = this.studio; this.scene.add(st);
     const seatY = this.surfaceY(P.toilet.x, P.toilet.z, F + 0.75);
@@ -458,7 +462,7 @@ export class Villa {
     if (this.phase !== 'photo') return;
     this.phase = 'done'; this.finder.style.display = 'none'; this.promptEl.style.display = 'none';
     this.hud.style.visibility = 'hidden';
-    this.composer.render();
+    this.renderScene();
     const url = this.renderer.domElement.toDataURL('image/jpeg', 0.92);
     this.hud.style.visibility = '';
     this.flashEl.style.display = ''; this.flashEl.style.opacity = '1';
@@ -609,17 +613,28 @@ export class Villa {
     return best;
   }
   private setupPost() {
-    // 后期管线：HDR（半浮点）+ WebGL2 4× MSAA 的离屏缓冲 → 高阈值辉光 → 色调映射 → 暖调暗角 + 冲击波扭曲 → 漫画网点
+    // 后期管线：HDR（半浮点）+ WebGL2 4× MSAA 的离屏缓冲 → 接触阴影与回光 → 高阈值辉光 → 色调映射 → 暖调暗角 + 冲击波扭曲 → 漫画网点
     //  - 辉光阈值 1.34（线性亮度）：只有灯带、补光环、弹幕、激光、窗边阳光这些 HDR 高光会发光，皮肤和白墙不会被糊白
     const sz = this.renderer.getDrawingBufferSize(new THREE.Vector2());
-    const rt = new THREE.WebGLRenderTarget(sz.x, sz.y, { type: THREE.HalfFloatType, samples: 4 });
+    const rt = new THREE.WebGLRenderTarget(sz.x, sz.y, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(sz.x, sz.y) });
     this.composer = new EffectComposer(this.renderer, rt);
     this.renderPass = new RenderPass(this.scene, this.camera); this.composer.addPass(this.renderPass);
+    this.composer.addPass(this.bouncePass);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(sz.x / 2, sz.y / 2), 0.31, 0.36, 1.34);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.composer.addPass(this.grade);
     this.composer.addPass(this.manga);
+  }
+  private renderScene() {
+    this.bouncePass.enabled = this.renderPass.scene === this.scene && !this.cardTable && !this.run;
+    if (this.bouncePass.enabled) {
+      const u = this.bouncePass.uniforms, { near, far, projectionMatrix } = this.camera;
+      u.tDepth.value = this.composer.readBuffer.depthTexture;
+      u.frustum.value.set(1 / projectionMatrix.elements[0], 1 / projectionMatrix.elements[5], near, far);
+      u.strength.value = this.area === 'house' ? 0.5 : 1;
+    }
+    this.composer.render();
   }
   resize() {
     const w = this.host.clientWidth || innerWidth, h = this.host.clientHeight || innerHeight;
@@ -824,9 +839,14 @@ export class Villa {
       d.position.copy(target); if (hit) d.position.y = hit.point.y;
       d.rotation.y = facing;
       this.vel.set(0, 0, 0); this.onGround = false; this.dousha.settle();
-      // 第一帧就用新场景的碰撞约束镜头，避免从墙后穿入。只有从家门出街才斜看台阶。
-      this.camYaw = id === 'street' && previous === 'house'
-        ? Math.PI * 0.35 : id === 'up' && facing === 0 ? Math.PI * 0.88 : facing + Math.PI;
+      // 入场时从开阔的一侧看向去路。返程保留各出口约定的朝向。
+      const view: Partial<Record<AreaId, number>> = {
+        arcade: 1.94, terminus: -1.36, subway: -2.1, river: 3.57, konbini: -1.09,
+        park: 0.14, roof: 1.58, beach: 3.46,
+      };
+      this.camYaw = id === 'street' && previous === 'house' ? -2.75
+        : id === 'up' && facing === 0 ? 2.72 : spawn == null ? view[id] ?? facing + Math.PI : facing + Math.PI;
+      this.camPitch = id === 'shrine' ? 0.10 : id === 'house' || id === 'up' ? 0.27 : id === 'roof' ? 0.25 : 0.19;
       this.updateCamera(0.1);
       return true;
     } finally {
@@ -1168,10 +1188,10 @@ export class Villa {
     if (this.cardTable) { this.cardTable.applyCamera(this.camera, dt); this.aimLights(d); return; }
     if (this.camOverride) { pos = this.camOverride.pos; look = this.camOverride.look; }
     else {
-      look = d.clone().add(V3(0, 1.25, 0));
+      look = d.clone().add(V3(0, 1.10, 0));
       const dir = V3(Math.sin(this.camYaw) * Math.cos(this.camPitch), Math.sin(this.camPitch), Math.cos(this.camYaw) * Math.cos(this.camPitch));
       const ray = new THREE.Ray(look, dir);
-      const hit = this.home.bvh.raycastFirst(ray, THREE.DoubleSide);
+      const hit = this.home.cameraBvh.raycastFirst(ray, THREE.DoubleSide);
       let dist = this.camDist;
       if (hit && hit.distance < dist + 0.2) dist = Math.max(0.35, hit.distance - 0.2);
       pos = look.clone().addScaledVector(dir, dist);
@@ -1243,7 +1263,7 @@ export class Villa {
     if (this.cardTable) { this.cardHead?.(); this.cardTable.update(dt); }
     // 普通场景由调色通道直接输出，省掉全屏漫画通道的空拷贝。
     this.manga.enabled = this.manga.uniforms.amount.value > 0.001;
-    if (!this.noRender) this.composer.render();
+    if (!this.noRender) this.renderScene();
   }
   private noRender = false;
   tp(x: number, y: number, z: number, yaw?: number) { this.dousha.object.position.set(x, y, z); if (yaw !== undefined) this.camYaw = yaw; this.vel.set(0, 0, 0); this.dousha.settle(); for (let i = 0; i < 40; i++) this.updateCamera(0.05); }
@@ -1252,6 +1272,6 @@ export class Villa {
     cancelAnimationFrame(this.raf); this.unbind();
     this.outdoor?.dispose(); this.lane?.dispose(); this.hud?.remove(); this.cards?.dispose(); this.run?.dispose();
     this.scene.traverse(o => { const m = o as THREE.Mesh; m.geometry?.dispose(); });
-    this.composer?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove();
+    this.bouncePass.dispose(); this.composer?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove();
   }
 }

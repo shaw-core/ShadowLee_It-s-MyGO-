@@ -10,6 +10,9 @@ import {
   bench, bush, lanternString, stall, figure, groundShadows, streetSurface,
 } from './kit';
 import { makeStreetLamp, makeStreetTree, makeVendingMachine } from '../streetProps';
+import { parkGarden, riverbank, shrineGarden, terrace, shore } from './landscape';
+import { sea } from './water';
+import { surface } from '../surface';
 import { loadProp, loadSkyTex } from '../props';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -36,7 +39,13 @@ export function skyline(radius: number, n: number, seed = 1, groundCol = 0x8a8f7
   const mat = new THREE.MeshBasicMaterial({ map: winTex, fog: true, vertexColors: true });
   mat.userData.night = true;
   const towers: THREE.BufferGeometry[] = [];
-  const block = (a: number, r: number, y: number, w: number, h: number, tint: number) => {
+  const block = (a: number, r: number, y: number, w: number, h: number, tint: number, variant: number) => {
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    // 天台与河堤的两条铁路需要把整栋楼和屋顶一起避开。
+    if (radius === 70 && Math.abs(x - 14) < w * .71 + 2.3) return;
+    if (radius === 48 && Math.abs(z + 22) < w * .71 + .9) return;
+    const angle = .18 + seed + (variant % 3 - 1) * .17;
+    const finish = (part: THREE.BufferGeometry) => towers.push(part.rotateY(angle).translate(x, y, z));
     const geo = new THREE.BoxGeometry(w, h, w);
     const { uv, position, normal } = geo.attributes;
     const colors: number[] = [];
@@ -48,14 +57,45 @@ export function skyline(radius: number, n: number, seed = 1, groundCol = 0x8a8f7
       colors.push(light, light * 0.96, light);
     }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    towers.push(geo.rotateY(0.18 + seed).translate(Math.cos(a) * r, y + h / 2, Math.sin(a) * r));
+    finish(geo.translate(0, h / 2, 0));
+    // 折板屋顶、阳台、压顶和水箱共用立面图的素色区，与所有窗格合成一个网格。
+    function trim(part: THREE.BufferGeometry, shade: number) {
+      const { position, normal, uv } = part.attributes, tints = [];
+      for (let i = 0; i < position.count; i++) {
+        uv.setXY(i, .012, .036);
+        const value = shade * (.87 + .21 * normal.getY(i) - .27 * normal.getX(i));
+        tints.push(value, value * .97, value * 1.06);
+      }
+      part.setAttribute('color', new THREE.Float32BufferAttribute(tints, 3));
+      finish(part);
+    }
+    if (h < 9 && variant % 3) {
+      const slope = .42, span = w * .5 + .38;
+      for (const side of [-1, 1]) {
+        const roof = new THREE.BoxGeometry(w + .65, .23, span / Math.cos(slope) + .06);
+        trim(roof.rotateX(side * slope).translate(0, h + span * .5 * Math.tan(slope), side * span * .5), variant % 2 ? .47 : .63);
+      }
+      const gable = new THREE.CylinderGeometry(.5, .5, w, 3).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2);
+      trim(gable.scale(1, span * Math.tan(slope) / .75, w / .866).translate(0, h + span * Math.tan(slope) / 3, 0), .85);
+    } else {
+      trim(new THREE.BoxGeometry(w + .4, .27, w + .4).translate(0, h, 0), 1.12);
+      if (variant % 2) trim(new THREE.BoxGeometry(w * .48, 1.62, w * .42).translate(-.13 * w, h + .86, .16 * w), .93);
+      if (variant % 4 === 2) {
+        trim(new THREE.CylinderGeometry(.94, .94, 2.25, 10).translate(1, h + 1.2, 0), 1.35);
+        trim(new THREE.CylinderGeometry(.07, .08, 4.5, 5).translate(-1, h + 2.26, 0), .53);
+      }
+      if (variant % 3 === 1) {
+        const floors = Math.round(h / 2.6);
+        for (let j = 1; j < floors; ++j)
+          trim(new THREE.BoxGeometry(w + .75, .22, w + .75).translate(0, j * h / floors, 0), 1.14);
+      }
+    }
   };
   for (let i = 0; i < n; i++) {
     const a = i / n * Math.PI * 2 + seed, w = 6 + rnd() * 6, h = 6 + rnd() * 16;
     const r = radius * (0.75 + rnd() * 0.5), y = baseY - 0.5;
-    block(a, r, y, w, h, 0.76 + rnd() * 0.4);
-    if (i % 3) block(a, r, y + h, w * 0.55, 1.7, 0.65);
-    block(a + 0.13, radius * (0.48 + rnd() * 0.17), y, 6 + rnd() * 4, 4 + rnd() * 4, 0.65);
+    block(a, r, y, w, h, 0.76 + rnd() * 0.4, i);
+    block(a + 0.13, radius * (0.48 + rnd() * 0.17), y, 6 + rnd() * 4, 4 + rnd() * 4, 0.87, i + 1);
   }
   g.add(M(mergeGeometries(towers), mat, 0, 0, 0, false, false));
   // 远处的地面（不然地平线下面会露出背景色）
@@ -63,25 +103,6 @@ export function skyline(radius: number, n: number, seed = 1, groundCol = 0x8a8f7
   gr.rotation.x = -Math.PI / 2; gr.position.y = groundY; gr.receiveShadow = true; gr.userData.keepMat = true; gr.userData.noCollide = true; g.add(gr);
   return g;
 }
-const sea = (w: number, d: number, color = 0x4f86b8) => {
-  const tex = paint(512, 512, c => {
-    // 以浅色波纹调制水色，避免原先两层深蓝相乘。纹理滚动同时驱动高光。
-    c.fillStyle = '#a0cddd'; c.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 580; i++) {
-      const x = rnd() * 512, y = rnd() * 512, len = 6 + rnd() * 34;
-      c.fillStyle = i % 4 ? '#477eac42' : '#fff1cb99';
-      c.beginPath(); c.ellipse(x, y, len, 0.6 + rnd() * 1.5, 0.04 * Math.sin(y), 0, Math.PI * 2); c.fill();
-    }
-  });
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(w / 10, d / 8);
-  const m = new THREE.MeshPhongMaterial({
-    color: new THREE.Color(color).lerp(new THREE.Color(0xa6e7f5), 0.55), map: tex,
-    bumpMap: tex, bumpScale: 0.035, specular: 0xffe4ba, shininess: 36,
-    transparent: true, opacity: 0.94,
-  });
-  const o = M(new THREE.PlaneGeometry(w, d), m, 0, 0, 0, false, false); o.rotation.x = -Math.PI / 2; o.receiveShadow = true;
-  o.userData.tex = tex; return o;
-};
 
 // ============================================================ 便利店
 export function buildKonbini(O: THREE.Vector3): Place {
@@ -96,7 +117,7 @@ export function buildKonbini(O: THREE.Vector3): Place {
   root.add(F(0.12, H, D, wallM, -W / 2 - 0.06, H / 2, 0));
   root.add(F(0.12, H, D, wallM, W / 2 + 0.06, H / 2, 0));
   // 门面（南墙）：大玻璃窗 + 自动门，窗外是傍晚的街
-  const glass = new THREE.MeshBasicMaterial({ color: 0xdff0ff, transparent: true, opacity: 0.16, depthWrite: false });
+  const glass = surface('glass', 0xdff0ff, null, 0.16);
   // 中间两根门柱之间留出落地玻璃门，与门垫和出口共用中心线。
   const entryX = (-1.6 + 1.0) / 2;
   root.add(F(2.9, 0.5, 0.12, wallM, -3.05, 0.25, D / 2 + 0.06));
@@ -230,6 +251,7 @@ export function makeCat(color = 0x8a8a90) {
 }
 
 // ============================================================ 公园
+
 export function buildPark(O: THREE.Vector3): Place {
   const root = new THREE.Group(); root.position.copy(O);
   root.add(F(44, 0.1, 44, toon(0xffffff, grassTex([10, 10])), 0, -0.05, 0));
@@ -252,7 +274,7 @@ export function buildPark(O: THREE.Vector3): Place {
   for (const x of [-1.6, 1.6]) root.add(B(0.4, 1.2, 0.4, post, x, 0.6, 17.6, 0.03));
   const fenceM = toon(0x6e8a5a);
   for (let i = -10; i <= 10; i++) { if (Math.abs(i) <= 1) continue; root.add(B(0.06, 0.8, 0.06, fenceM, i * 2, 0.4, 17.6)); }
-  root.add(B(40, 0.05, 0.05, fenceM, 0, 0.7, 17.6, 0.01, false));
+  for (const x of [-10.8, 10.8]) root.add(B(18.4, 0.05, 0.05, fenceM, x, 0.7, 17.6, 0.01, false));
   wall(root, 44, 0.4, 0, 18); wall(root, 44, 0.4, 0, -20); wall(root, 0.4, 44, -20, 0); wall(root, 0.4, 44, 20, 0);
   // 秋千：A 字钢架 + 两个座椅（可以荡）
   const swingG = new THREE.Group(); swingG.position.set(-9, 0, -1); root.add(swingG);
@@ -291,7 +313,9 @@ export function buildPark(O: THREE.Vector3): Place {
   const roof = B(3.8, 0.18, 3.0, toon(0x5a6a7a), 0, 2.7, 0, 0.03); wc.add(roof);
   for (const [x, col] of [[-0.7, 0x3a78d6], [0.7, 0xe05a6a]] as const) { wc.add(B(0.7, 1.9, 0.06, toon(0x7b8794), x, 0.95, 1.22, 0.02)); wc.add(S(0.1, toon(col), x, 2.15, 1.26)); }
   // 树、灌木、长椅、路灯
-  for (const [x, z, s] of [[-15, -14, 1.3], [-14, 8, 1.1], [15, 6, 1.25], [14, -4, 1.0], [-4, -15, 1.2], [5, 12, 1.0], [-12, 13, 0.9], [16, 14, 1.1]]) { const t = makeStreetTree(s); t.position.set(x, 0, z); tagAll(t); root.add(t); }
+  const trees = [[-15, -14, 1.3], [-14, 8, 1.1], [15, 6, 1.25], [14, -4, 1.0], [-4, -15, 1.2], [5, 12, 1.0], [-12, 13, 0.9], [16, 14, 1.1]];
+  parkGarden(root, trees);
+  for (const [x, z, s] of trees) { const t = makeStreetTree(s); t.position.set(x, 0, z); tagAll(t); root.add(t); }
   for (const [x, z] of [[-3, 11], [3.5, -12], [-11, 6], [10, 9]]) { const b = bush(0.6); b.position.set(x, 0, z); tagAll(b, false); root.add(b); }
   for (const [x, z, ry] of [[-3.6, 4, Math.PI / 2], [3.6, 4, -Math.PI / 2], [-3, -12, 0]] as const) { const b = bench(); b.position.set(x, 0, z); b.rotation.y = ry; tagAll(b); root.add(b); }
   const lamps: THREE.Object3D[] = [];
@@ -331,18 +355,10 @@ export function buildRiver(O: THREE.Vector3): Place {
   root.add(F(60, 0.1, 2.4, toon(0xffffff, grassTex([12, 0.6])), 0, -0.06, 0.9));               // 岸边草
   const water = sea(80, 30, 0x5a8fc0); water.position.set(0, -0.35, 17); root.add(water);
   root.add(F(80, 0.6, 0.3, toon(0x9e978c), 0, -0.3, 2.1));
-  // 芦苇
-  const reed = toon(0x9aa860);
-  for (let i = 0; i < 70; i++) { const r = C(0.008, 0.012, 0.8 + rnd() * 0.5, reed, -28 + rnd() * 56, 0.4, 1.4 + rnd() * 0.6, 4, false); r.rotation.z = (rnd() - 0.5) * 0.3; root.add(r); }
-  // 拱桥：混凝土桥面 + 栏杆，横跨在河上（远景）
-  const bridge = new THREE.Group(); bridge.position.set(14, 0, 14); root.add(bridge);
-  const arch = new THREE.Shape(); arch.moveTo(-16, 3); arch.lineTo(16, 3); arch.lineTo(16, 2); arch.quadraticCurveTo(0, 0.3, -16, 2); arch.closePath();
-  const bg = new THREE.ExtrudeGeometry(arch, { depth: 4, bevelEnabled: false }); const bm = M(bg, toon(0xd7d2c8), 0, 0, -2, false); bm.rotation.y = Math.PI / 2; bridge.add(bm);
-  for (const z of [-15, 15]) bridge.add(B(2.4, 4, 2.4, toon(0xbab3a8), 0, 0.5, z, 0.05, false));
-  for (let i = -16; i <= 16; i += 1) for (const x of [-1.9, 1.9]) bridge.add(C(0.03, 0.03, 0.9, toon(0x6a7a8a), x, 3.45, i, 6, false));
+  const train = riverbank(root);
   // 堤顶护栏、长椅（河边步道上）、路灯
   // 护栏在 x=-6 的台阶口断开，保留整段 2.2 米的通路。
-  const rail = toon(0x8a96a4);
+  const rail = surface('metal', 0x8a96a4);
   for (const [left, right] of [[-30, -7.1], [-4.9, 30]]) {
     const count = Math.ceil((right - left) / 1.2);
     for (let i = 0; i <= count; i++) root.add(C(0.03, 0.03, 0.9, rail, left + (right - left) * i / count, topY + 0.45, -10.1, 6));
@@ -350,7 +366,6 @@ export function buildRiver(O: THREE.Vector3): Place {
   }
   const b = bench(1.8); b.position.set(2, 0, -2.6); b.rotation.y = Math.PI; tagAll(b); root.add(b);
   for (const x of [-12, 12]) { const l = makeStreetLamp(); l.position.set(x, 0, -3.6); l.rotation.y = -Math.PI / 2; tagAll(l, false); root.add(l); }
-  for (const x of [-1.9, 1.9]) bridge.add(F(0.08, 0.07, 32, toon(0x758596), x, 3.94, 0, false));
   groundShadows(root, 0, [[2, -2.6, 1.85, 0.6], [-12, -3.6, 0.35, 0.35], [12, -3.6, 0.35, 0.35]]);
   // 萤火虫（夜里才亮）
   const ff = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(Array.from({ length: 120 * 3 }, (_, i) => i % 3 === 0 ? -20 + rnd() * 40 : i % 3 === 1 ? 0.3 + rnd() * 1.6 : -1 + rnd() * 4), 3)),
@@ -368,7 +383,7 @@ export function buildRiver(O: THREE.Vector3): Place {
     root, spawn: w(-6, topY, -12), yaw: 0, profile: 'outdoor', fog: [0xd6a6aa, 26, 75],
     spots: { exit: w(-9, topY, -12), skip: w(-1, 0, 0.6), bench: w(2, 0, -2.0) },
     objs: { water, ff, stone, rings: Object.assign(new THREE.Group(), { userData: { list: rings } }) },
-    anim: (dt) => { (water.userData.tex as THREE.Texture).offset.x += dt * 0.01; (water.userData.tex as THREE.Texture).offset.y += dt * 0.004; if (ff.visible) { const p = ff.geometry.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + Math.sin(performance.now() / 600 + i) * 0.002); p.needsUpdate = true; } },
+    anim: (dt, t) => { train(t); water.userData.time.value = t; if (ff.visible) { const p = ff.geometry.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + Math.sin(performance.now() / 600 + i) * 0.002); p.needsUpdate = true; } },
   };
 }
 
@@ -448,7 +463,9 @@ export function buildShrine(O: THREE.Vector3): Place {
   omi.add(B(0.9, 1.0, 0.6, woodD, 0, 0.5, 0, 0.02)); omi.add(B(0.3, 0.45, 0.3, toon(0xd9432f), 0, 1.22, 0, 0.03));
   omi.add(panel(0.5, 0.3, toon(0xffffff, signTex('#f4ecdc', '#d9432f', 'star')), 0, 0.6, 0.31, 0));
   // 周围的树林
-  for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; const t = makeStreetTree(1.2 + rnd() * 0.5); t.position.set(Math.cos(a) * 14, 2.0, -8 + Math.sin(a) * 10); if (Math.abs(Math.cos(a) * 14) < 3 && Math.sin(a) > 0) continue; tagAll(t); root.add(t); }
+  const trees: THREE.Group[] = [];
+  for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; const t = makeStreetTree(1.2 + rnd() * 0.5); t.position.set(Math.cos(a) * 14, 2.0, -8 + Math.sin(a) * 10); if (Math.abs(Math.cos(a) * 14) < 3 && Math.sin(a) > 0) continue; tagAll(t); root.add(t); trees.push(t); }
+  shrineGarden(root, trees);
   root.add(skyline(60, 18, 1.3, 0x5f8a48));
   wall(root, 40, 0.4, 0, 11); wall(root, 0.4, 50, -15, 0); wall(root, 0.4, 50, 15, 0); wall(root, 40, 0.4, 0, -19.5);
   wall(root, 12, 0.4, -8.5, 2.6); wall(root, 12, 0.4, 8.5, 2.6);
@@ -471,7 +488,7 @@ export function buildRoof(O: THREE.Vector3): Place {
   for (const [x, z, w2, d, rx, rz] of [[0, -3.4, 12, 3.6, -0.42, 0], [0, 3.4, 12, 3.6, 0.42, 0], [-4.8, 0, 3.6, 3.4, 0, 0.42], [4.8, 0, 3.6, 3.4, 0, -0.42]] as const) {
     const r = F(w2, 0.1, d, tileM, x, -0.9, z, false); r.rotation.set(rx, 0, rz); root.add(r);
   }
-  const rail = toon(0x6a7480);
+  const rail = surface('metal', 0x6a7480);
   for (let x = -2.2; x <= 2.2; x += 0.4) for (const z of [-1.65, 1.65]) root.add(C(0.02, 0.02, 0.9, rail, x, 0.45, z, 6));
   for (let z = -1.6; z <= 1.6; z += 0.4) for (const x of [-2.25, 2.25]) root.add(C(0.02, 0.02, 0.9, rail, x, 0.45, z, 6));
   for (const z of [-1.65, 1.65]) root.add(F(4.6, 0.05, 0.05, rail, 0, 0.9, z)); for (const x of [-2.25, 2.25]) root.add(F(0.05, 0.05, 3.3, rail, x, 0.9, 0));
@@ -492,13 +509,26 @@ export function buildRoof(O: THREE.Vector3): Place {
       c.beginPath(); c.arc(128, 0, 37, 0, Math.PI); c.stroke();
       if (x < 0) { c.fillStyle = '#fff'; c.fillRect(126, 36, 5, 193); c.fillRect(149, 82, 28, 11); }
     });
-    const c = M(new THREE.PlaneGeometry(0.67, 0.73, 6, 6), toon(col, fabric, { side: THREE.DoubleSide, alphaTest: 0.45 }), x, 1.48, -1.2, false);
+    const weave = surface('fabric', col, fabric);
+    weave.side = THREE.DoubleSide; weave.alphaTest = 0.45;
+    const c = M(new THREE.PlaneGeometry(0.67, 0.73, 6, 6), weave, x, 1.48, -1.2, false);
     for (const dx of [-0.14, 0.14]) root.add(F(0.028, 0.11, 0.05, toon(0xc1a27e), x + dx, 1.82, -1.2, false));
     root.add(c); return c;
   };
   groundShadows(root, 0, [[-0.5, 0.6, 0.5, 0.5], [0.5, 0.6, 0.5, 0.5], [1.8, 1.2, 0.25, 0.25]]);
   const c1 = cloth(-0.6, 0x3f6fd0), c2 = cloth(0.5, 0xf4ead8);
-  root.add(B(1.2, 1.3, 0.1, toon(0xf6efe4), 0, 0.65, 1.75, 0.02)); root.add(panel(1.0, 1.1, glow(0xffd9a8, 0.95), 0, 0.68, 1.69, Math.PI));
+  root.add(B(1.2, 1.3, 0.1, toon(0xf6efe4), 0, 0.65, 1.75, 0.02));
+  const sill = surface('wood', 0x9b6857);
+  const glass = surface('glass', 0xffdc99);
+  glass.emissive.set(0x85572e);
+  for (const side of [-1, 1]) {
+    const pane = B(1.06, 1.12, .02, glass, 0, .69, 1.75 + side * .064, .006, false);
+    root.add(pane);
+    for (const x of [-.52, 0, .52]) root.add(F(.045, 1.14, .04, sill, x, .69, 1.75 + side * .087, false));
+    for (const y of [.14, .74, 1.24]) root.add(F(1.08, .045, .04, sill, 0, y, 1.75 + side * .087, false));
+  }
+  root.add(B(1.34, .08, .32, sill, 0, 1.32, 1.75, .015, false));
+  terrace(root);
   // 两个坐垫 + 小盆栽 + 一盏小夜灯
   for (const x of [-0.5, 0.5]) root.add(B(0.5, 0.08, 0.5, toon(x < 0 ? 0xf3b6c8 : 0xbcd4f6), x, 0.04, 0.6, 0.04, false));
   root.add(C(0.12, 0.1, 0.22, toon(0xb86b4b), 1.8, 0.11, 1.2, 12)); const leaves = bush(0.18, 0x6aa04e); leaves.position.set(1.8, 0.2, 1.2); tagAll(leaves, false); root.add(leaves);
@@ -535,17 +565,7 @@ export function buildBeach(O: THREE.Vector3): Place {
   for (let i = 0; i < 7; i++) { const r = M(new THREE.DodecahedronGeometry(0.8 + rnd() * 0.9, 0), toon(0x6a6460), (rnd() - 0.5) * 3, 0.2, (rnd() - 0.5) * 3); r.scale.y = 0.6; reef.add(r); }
   reef.add(F(3.2, 0.5, 3.2, toon(0x7a726a), 0, 0.15, 0));
   const water = sea(160, 90, 0x5a8ec4); water.position.set(0, 0.02, 56); root.add(water);
-  // 浪花（岸边的白线，跟潮水一起进退）
-  const wash = paint(512, 128, c => {
-    for (let x = 0; x < 512; x++) {
-      const y = 36 + 15 * Math.sin(x * Math.PI / 128) + 8 * Math.sin(x * Math.PI / 32);
-      c.fillStyle = '#effaffc0'; c.fillRect(x, y, 1, 4 + rnd() * 9);
-      c.fillStyle = '#d0ecf58a'; c.fillRect(x, y + 8, 1, 7 + rnd() * 15);
-      c.fillStyle = '#ffffff96'; c.fillRect(x, y + rnd() * 60, 1 + rnd() * 4, 2);
-    }
-  });
-  wash.wrapS = THREE.RepeatWrapping; wash.repeat.x = 10;
-  const foam = M(new THREE.PlaneGeometry(80, 1.2), new THREE.MeshBasicMaterial({ map: wash, transparent: true, opacity: 0.86, depthWrite: false }), 0, 0.03, 11, false, false); foam.rotation.x = -Math.PI / 2; root.add(foam);
+  const { foam, animate } = shore(root, water);
   const wet = paint(8, 128, c => {
     const grad = c.createLinearGradient(0, 0, 0, 128);
     grad.addColorStop(0, '#76505100'); grad.addColorStop(1, '#76505196');
@@ -576,10 +596,10 @@ export function buildBeach(O: THREE.Vector3): Place {
   wall(root, 33, 0.4, -19.5, 12.4); wall(root, 33, 0.4, 25.5, 12.4); wall(root, 4, 0.4, 6, 28.5); wall(root, 0.4, 16, 4.6, 20); wall(root, 0.4, 16, 7.4, 20);
   const w = (x: number, y: number, z: number) => V(O.x + x, O.y + y, O.z + z);
   return {
-    root, spawn: w(0, 0, -10.6), yaw: 0, profile: 'outdoor', fog: [0xe0aaa0, 40, 140],
+    root, spawn: w(0, 0, -8.5), yaw: 0, profile: 'outdoor', fog: [0xe0aaa0, 40, 140],
     spots: { exit: w(0, 0, -11.2), vending: w(3.2, 0, -10.8), tower: w(-8, 0, 3.4), reef: w(6, 0.4, 24) },
     objs: { water, foam, bar, ...Object.fromEntries(shells.map((s, i) => ['shell' + i, s])) },
-    anim: (dt) => { (water.userData.tex as THREE.Texture).offset.y -= dt * 0.012; },
+    anim: (dt, t) => { animate(t); water.userData.time.value = t; },
   };
 }
 export { figure, stall, lanternString, brickTex, signTex };

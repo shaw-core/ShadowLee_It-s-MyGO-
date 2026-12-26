@@ -4,9 +4,12 @@
 // 所有网格都标 keepMat（不走 homeScene 的调色板替换），默认进碰撞；地贴、灯光、装饰小件标 noCollide
 // ============================================================
 import * as THREE from 'three';
-import { toon, rgeo, canvasTex, rnd, loadInterludeTex } from '../props';
+import { surface } from '../surface';
+import { toon as matte, rgeo, canvasTex, rnd, loadInterludeTex } from '../props';
 
-export { toon, rgeo, canvasTex, rnd };
+export { rgeo, canvasTex, rnd };
+export const toon: typeof matte = (color, map, opts) => map?.userData.wood && !opts
+  ? surface('wood', color, map) : matte(color, map, opts);
 
 export interface Place {
   root: THREE.Group;
@@ -63,7 +66,7 @@ export function groundShadows(root: THREE.Group, y: number, footprints: Footprin
 /** 复用街道模型的外墙、玻璃与路面纹理，保持相同的铺贴尺度。 */
 export function streetSurface(name: 'wall_stucco' | 'window_sunset' | 'asphalt' | 'retaining_wall', repeat: [number, number], color = 0xffffff) {
   const fallback = name === 'asphalt' ? asphaltTex(repeat) : concreteTex(name === 'window_sunset' ? '#9289a2' : '#ece6de', repeat);
-  const mat = toon(color, fallback);
+  const mat = name === 'window_sunset' ? surface('glass', color, fallback) : toon(color, fallback);
   loadInterludeTex('street_' + name, fallback, { repeat, onReady: t => { mat.map = t; } });
   return mat;
 }
@@ -83,7 +86,7 @@ export const point = (root: THREE.Object3D, color: number, intensity: number, di
 
 // ---------------- 程序贴图 ----------------
 const cache = new Map<string, THREE.Texture>();
-const memo = (k: string, f: () => THREE.Texture) => { if (!cache.has(k)) cache.set(k, f()); const t = cache.get(k)!.clone(); t.needsUpdate = true; return t; };
+const memo = (k: string, f: () => THREE.Texture) => { if (!cache.has(k)) cache.set(k, f()); const t = cache.get(k)!.clone(); if (k.startsWith('plank')) t.userData.wood = true; t.needsUpdate = true; return t; };
 const rep = (t: THREE.Texture, r: [number, number]) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(r[0], r[1]); return t; };
 const speckle = (c: CanvasRenderingContext2D, w: number, h: number, n: number, a: number, light = true) => {
   for (let i = 0; i < n; i++) { const g = light ? 255 : 0; c.fillStyle = `rgba(${g},${g},${g},${rnd() * a})`; c.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 2); }
@@ -180,7 +183,7 @@ export function signTex(bg: string, fg: string, kind: 'konbini' | 'fish' | 'disc
 
 // ---------------- 常用道具 ----------------
 export function bench(len = 1.6, color = 0xc49568) {
-  const g = new THREE.Group(); const wood = toon(color, plankTex('#f4e6cf', [1, 0.22])), metal = toon(0x4a4e5a);
+  const g = new THREE.Group(); const wood = toon(color, plankTex('#f4e6cf', [1, 0.22])), metal = surface('metal', 0x4a4e5a);
   for (let i = 0; i < 3; i++) g.add(B(len, 0.04, 0.12, wood, 0, 0.44, -0.14 + i * 0.14, 0.01));
   for (let i = 0; i < 2; i++) { const b = B(len, 0.04, 0.1, wood, 0, 0.62 + i * 0.13, 0.24, 0.01); b.rotation.x = -0.15; g.add(b); }
   for (const x of [-len / 2 + 0.12, len / 2 - 0.12]) { g.add(B(0.05, 0.44, 0.4, metal, x, 0.22, 0)); g.add(B(0.05, 0.4, 0.05, metal, x, 0.62, 0.25)); }

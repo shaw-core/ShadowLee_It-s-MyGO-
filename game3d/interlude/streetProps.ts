@@ -13,6 +13,9 @@
 // 所有网格均标记 userData.keepMat = true，需要碰撞的自动并入 homeScene BVH。
 // ============================================================
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { surface } from './surface';
+import { details, type Detail } from './roomDetails';
 import { toon, rgeo, canvasTex, loadInterludeTex } from './props';
 
 const tag = (o: THREE.Object3D, noCollide = false) => {
@@ -74,7 +77,7 @@ export function makeRedPostbox(): THREE.Group {
 /** 傍晚发光自动贩卖机 + 旁边的空罐回收桶 */
 export function makeVendingMachine(): THREE.Group {
   const g = new THREE.Group();
-  const sideMat = toon(0xf0ece6);
+  const sideMat = surface('metal', 0xf5f0e9);
   const topMat = toon(0x6fa6ee);
   const dark = toon(0x2a2e3c);
 
@@ -108,6 +111,28 @@ export function makeVendingMachine(): THREE.Group {
   const face = new THREE.Mesh(new THREE.PlaneGeometry(0.90, 1.78), frontMat);
   face.position.set(0, 0.94, 0.356); g.add(face);
 
+  // 铝包边、侧面散热格和蓝白色的弧形贴花，过路时也能认出机身。
+  const trim: Detail[] = [];
+  for (const s of [-1, 1]) {
+    trim.push([s * 0.457, 0.94, 0.357, 0.013, 1.76, 0.012, 0x9da9b6]);
+    for (let i = 0; i < 7; i++) trim.push([s * 0.481, 0.15 + i * 0.025, 0, 0.006, 0.009, 0.43, 0x626d80]);
+  }
+  details(g, trim).castShadow = false;
+  const wrap = canvasTex(192, 448, c => {
+    c.fillStyle = '#4f90d3'; c.beginPath(); c.moveTo(0, 352); c.bezierCurveTo(76, 335, 127, 268, 192, 278);
+    c.lineTo(192, 394); c.bezierCurveTo(126, 364, 95, 415, 0, 416); c.fill();
+    c.fillStyle = '#95cce7'; c.beginPath(); c.moveTo(0, 347); c.quadraticCurveTo(94, 305, 192, 272); c.lineTo(192, 236); c.fill();
+    for (const [x, y, r] of [[62, 253, 19], [98, 207, 9], [113, 164, 17], [90, 121, 6]]) {
+      c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+    }
+  });
+  const sticker = toon(0xffffff, wrap, { alphaTest: 0.48 });
+  for (const s of [-1, 1]) {
+    const film = new THREE.Mesh(new THREE.PlaneGeometry(0.65, 1.46), sticker);
+    film.rotation.y = s * Math.PI / 2; film.position.set(0.482 * s, 1.06, 0);
+    film.userData.noCollide = true; g.add(film);
+  }
+
   // 机顶柔和暖白灯箱点光，照亮门前一小片人行道
   const glow = new THREE.PointLight(0xffe2ba, 0.49, 4.5, 2);
   glow.position.set(0, 1.12, 1.24);
@@ -128,7 +153,7 @@ export function makeVendingMachine(): THREE.Group {
 /** 日系傍晚弯臂路灯 */
 export function makeStreetLamp(): THREE.Group {
   const g = new THREE.Group();
-  const poleM = toon(0x3a3e4c);
+  const poleM = surface('metal', 0x636d7b);
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.36, 12), poleM);
   base.position.y = 0.18; g.add(base);
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.065, 4.1, 12), poleM);
@@ -137,7 +162,7 @@ export function makeStreetLamp(): THREE.Group {
   const arm = mkBox(0.95, 0.05, 0.05, poleM, -0.44, 4.24, 0, 0.015);
   arm.rotation.z = -0.08; g.add(arm);
   const hood = mkBox(0.36, 0.07, 0.18, poleM, -0.92, 4.20, 0, 0.02); g.add(hood);
-  // 触发 Bloom 的暖琥珀发光灯罩 + 地面暖光
+  // 暖琥珀发光灯罩 + 地面暖光
   const bulb = new THREE.Mesh(
     new THREE.SphereGeometry(0.11, 12, 8),
     new THREE.MeshBasicMaterial({ color: new THREE.Color(1.56, 1.14, 0.58), toneMapped: false }),
@@ -153,7 +178,7 @@ export function makeStreetTree(scale = 1, hueShift = 0): THREE.Group {
   const g = new THREE.Group();
   const curb = toon(0xb4aea4);
   const soil = toon(0x634b3c);
-  const trunkM = toon(0x6d4f3d);
+  const trunkM = toon(0x805a41);
   // 树池围框
   g.add(mkBox(1.1, 0.18, 1.1, curb, 0, 0.09, 0, 0.03));
   g.add(mkBox(0.92, 0.14, 0.92, soil, 0, 0.12, 0, 0.02));
@@ -177,11 +202,30 @@ export function makeStreetTree(scale = 1, hueShift = 0): THREE.Group {
     [-0.15, 3.35, 0.18, 0.78, cSun],
     [0.42, 3.28, -0.05, 0.62, cSun],
   ];
-  for (const [x, y, z, r, col] of puffs) {
-    const s = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), toon(col));
-    s.position.set(x, y, z); s.scale.set(1.12, 0.86, 1.08);
-    g.add(s);
+  // 七簇原树冠合并绘制，顶面偏暖，背光处偏青。原三角面仍供碰撞使用。
+  const crowns = puffs.map(([x, y, z, r, col]) => {
+    const geo = new THREE.IcosahedronGeometry(r, 2);
+    const p = geo.attributes.position, colors = [];
+    for (let i = 0; i < p.count; i++) {
+      const ny = p.getY(i) / r;
+      const k = 0.83 + 0.35 * ny + 0.14 * Math.sin(8 * p.getX(i)) * Math.sin(9 * p.getZ(i));
+      colors.push(col.r * k, col.g * (k + 0.06), col.b * (1.04 - ny * 0.15));
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    return geo.scale(1.12, 0.86, 1.08).translate(x, y, z);
+  });
+  g.add(new THREE.Mesh(mergeGeometries(crowns), toon(0xffffff, null, { vertexColors: true })));
+
+  // 树冠边上的新叶与树池草丛合成一批，轮廓随树的尺寸错开。
+  const foliage: Detail[] = [];
+  for (let i = 0; i < 36; i++) {
+    const a = 2.4 * i + scale * 7, y = 2.31 + i / 23;
+    const r = 1.1 - 0.76 * (y - 2.95) ** 2;
+    const tint = cDark.clone().lerp(cSun, i / 38).offsetHSL(hueShift, 0, 0.018 * Math.sin(4 * a));
+    foliage.push([r * Math.cos(a), y, 0.9 * r * Math.sin(a), 0.69, 0.37, 0.6, tint.getHex()]);
+    if (i < 12) foliage.push([0.31 * Math.cos(a), 0.205, 0.32 * Math.sin(a), 0.29, 0.2, 0.26, i % 2 ? 0x7ea458 : 0x567742]);
   }
+  details(g, foliage, new THREE.IcosahedronGeometry(0.5, 0));
   g.scale.setScalar(scale);
   return g;
 }
@@ -189,7 +233,7 @@ export function makeStreetTree(scale = 1, hueShift = 0): THREE.Group {
 /** 日式街角公交站牌 + 候车木凳 */
 export function makeBusStop(): THREE.Group {
   const g = new THREE.Group();
-  const metal = toon(0x5a6274);
+  const metal = surface('metal', 0x5a6274);
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.16, 16), toon(0xb8b2a8));
   base.position.y = 0.08; g.add(base);
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.1, 10), metal);
@@ -204,11 +248,22 @@ export function makeBusStop(): THREE.Group {
   });
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.03, 24), [toon(0x3b73c8), new THREE.MeshBasicMaterial({ map: signTex }), new THREE.MeshBasicMaterial({ map: signTex })]);
   disc.rotation.z = Math.PI / 2; disc.position.y = 2.02; g.add(disc);
-  // 时刻表盒
+  // 时刻表盒上只画色条和点阵。
+  const schedule = canvasTex(112, 160, c => {
+    c.fillStyle = '#faf3df'; c.fillRect(0, 0, 112, 160);
+    c.fillStyle = '#4c85ab'; c.fillRect(0, 0, 112, 24);
+    for (let i = 0; i < 8; i++) {
+      c.fillStyle = i % 3 ? '#588ca9' : '#ce6d5a'; c.fillRect(8, 34 + i * 15, 16, 9);
+      c.fillStyle = '#9295a6';
+      for (let j = 0; j < 6; j++) c.fillRect(34 + j * 12, 35 + i * 15, 8, 6);
+    }
+  });
+  const info = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.38), toon(0xffffff, schedule));
+  info.position.set(0.031, 1.32, 0); info.rotation.y = Math.PI / 2; info.userData.noCollide = true; g.add(info);
   g.add(mkBox(0.06, 0.42, 0.28, toon(0xf4efe6), 0, 1.32, 0, 0.01));
   // 候车木凳
   const bench = new THREE.Group(); bench.position.set(0, 0, 1.15);
-  bench.add(mkBox(0.42, 0.05, 1.35, toon(0xc49568), 0, 0.44, 0, 0.015));
+  bench.add(mkBox(0.42, 0.05, 1.35, surface('wood', 0xc49568), 0, 0.44, 0, 0.015));
   for (const z of [-0.52, 0.52]) bench.add(mkBox(0.36, 0.42, 0.06, metal, 0, 0.21, z, 0.01));
   g.add(bench);
   return g;
@@ -252,7 +307,7 @@ export function buildStreetProps(retainingMat: THREE.Material): THREE.Group {
   }
 
   // ---- 2. 草坪西侧边缘低矮日式木栅栏（引导走台阶，视觉上像真实一户建小院）----
-  const woodFence = toon(0x9d7452);
+  const woodFence = surface('wood', 0x9d7452);
   const buildFenceSpan = (z0: number, z1: number) => {
     const len = z1 - z0, zMid = (z0 + z1) / 2;
     const fg = new THREE.Group();
@@ -269,6 +324,37 @@ export function buildStreetProps(retainingMat: THREE.Material): THREE.Group {
   };
   buildFenceSpan(-6.22, 0.28);
   buildFenceSpan(-11.2, -8.18);
+
+  // 玄关旁的包裹取件单、木门包边和拉手。坐标贴合模型凹进 4 cm 的门板。
+  const porch: Detail[] = [
+    [5.95, 2.025, -7.686, 0.063, 2.1, 0.052, 0x765141],
+    [5.95, 2.025, -6.722, 0.063, 2.1, 0.052, 0x765141],
+    [5.95, 3.066, -7.204, 0.063, 0.055, 1.02, 0x765141],
+    [5.944, 1.988, -6.87, 0.032, 0.41, 0.032, 0x68504a],
+    [5.97, 1.807, -6.87, 0.09, 0.031, 0.031, 0x967e69],
+    [5.97, 2.17, -6.87, 0.09, 0.031, 0.031, 0x967e69],
+    [5.965, 2.04, -7.88, 0.021, 0.223, 0.145, 0xffefca],
+    [5.952, 2.144, -7.88, 0.009, 0.048, 0.105, 0x86bfa5],
+    [5.952, 2.057, -7.88, 0.009, 0.012, 0.082, 0xc57e57],
+  ];
+  for (const z of [-8.67, -5.45]) {
+    porch.push([5.66, 0.938, z, 0.37, 0.23, 0.92, 0xa7694b],
+      [5.66, 1.052, z, 0.42, 0.07, 0.98, 0xd48d64]);
+  }
+  details(root, porch);
+  const flowers: Detail[] = [];
+  for (const [x, y, z0, n] of [[5.66, 1.07, -8.99, 4], [5.66, 1.07, -5.77, 4], [4.26, 0.82, -10, 8], [4.26, 0.82, -5.72, 10]]) {
+    for (let i = 0; i < n; i++) {
+      const z = z0 + i * 0.21, h = 0.32 + Math.sin(5 * z) * 0.07;
+      flowers.push([x, y + 0.06, z, 0.46, h, 0.42, i % 2 ? 0x5f8f59 : 0x477757]);
+      for (let j = 0; j < 4; j++) {
+        const a = j * 2.4 + z;
+        flowers.push([x + 0.104 * Math.cos(a), y + h * 0.5 + 0.05, z + 0.08 * Math.sin(a), 0.105, 0.09, 0.12,
+          [0x98acd8, 0xbfafe3, 0xffecd6][(i + j) % 3]]);
+      }
+    }
+  }
+  details(root, flowers, new THREE.IcosahedronGeometry(0.5, 1));
 
   // ---- 3. 昭和红邮筒（台阶南侧草坪边，可按 E 查看）----
   const postbox = makeRedPostbox();
