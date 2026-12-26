@@ -38,6 +38,8 @@ export const GUEST: Record<'kaoru' | 'ludis' | 'rinco' | 'nanting' | 'ling', Lin
 };
 
 /** 咕咕街（诊所、事务所、火葬场）和神社里碰到的人说的话 */
+/** 露蒂丝在侦探事务所的时候 */
+export const LUDIS_OUT = ['诊所今天没什么人，过来坐坐。', '我来看看前台有没有偷懒。', '有人写了差评，我来委托他们找找是谁。……开玩笑的。', '这里的咖啡比我那儿的葡萄糖好喝。'] as const;
 export const WORK: Record<'ludis' | 'ling' | 'nanting' | 'rinco', { first: readonly string[]; talk: readonly string[]; come: readonly string[] }> = {
   ludis: { first: ['新来的病人？……哦，是来玩的。那也坐。'], talk: ['我们诊所全是好评。你看墙上。', '差评？从来没有过。真的没有。', '对面的事务所是我的。后面那家？不认识。', '地下一层是仓库。放了一点……东西。', '腰要是疼，记得来。'], come: ['今天正好没有预约。一会儿见。'] },
   ling: { first: ['请先取号。前面还有……零位。'], talk: ['院长今天心情很好，所以没有手术。', '地下一层不对外开放。门没锁，但是不对外开放。', '夜班很安静。大家都睡在抽屉里。', '锦旗已经挂不下了，新的在走廊排队。'], come: ['好的，我排一下班。……排好了。'] },

@@ -27,5 +27,5 @@ def build():
     [a.add(frame(n, .4, WD), None, at=(-W / 2 + .012, 1.85, z), ry=90) for n, z in (('po_wink', -1.4), ('photo_1', -.1), ('photo_2', 1.1))]; a.add(decal('clock7', .42), None, at=(W / 2 - .008, 2.35, -1.6), ry=-90)
     a.dyn('npc0', mascot(2, .95, True), (-3.0, .46, .95), 90, npc=2)
     a.probe(-2.8, 2.8, -2.4, .1, 0, 1.1); a.probe(-1.2, 2.8, 1.5, 2.4, 0, 1.0); a.probe(-2.6, -1.4, .4, 2.0, 0, 1.0)
-    for n, p in dict(spawn=(-1.9, 0, -.75), exit=(-2.64, 0, -2.55), desk=(.55, 0, .1), nanting=(.55, .5, 1.62), board=(-.95, 0, 2.3), coop=(-2.6, 0, 1.95), files=(2.65, 0, 2.05), seatIn=(-2.45, 0, 0), seat=(-3.0, .46, .1)).items(): a.spot(n, *p)
+    for n, p in dict(spawn=(-1.9, 0, -.75), exit=(-2.64, 0, -2.55), desk=(.55, 0, .1), nanting=(.55, .5, 1.62), ludis=(1.8, 0, 2.25), board=(-.95, 0, 2.3), coop=(-2.6, 0, 1.95), files=(2.85, 0, 2.35), seatIn=(-2.45, 0, 0), seat=(-3.0, .46, .1)).items(): a.spot(n, *p)
     a.meta = dict(refl=[dict(p=(0, 1.6, 0), a=(-3.7, 0, -3.1), b=(3.7, 3.0, 3.1))], exp=dict(dusk=1.12, night=1.12, rain=1.12, festival=1.12)); return a

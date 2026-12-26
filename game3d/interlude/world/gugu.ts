@@ -1,7 +1,7 @@
 // 咕咕街：诊所（和它的地下一层）、侦探事务所、火葬场，还有神社里的秋凛子。
 import * as THREE from 'three';
 import { V, D2R, type World } from './main';
-import { GUGU as T, WORK, CLUES } from './texts';
+import { GUGU as T, WORK, LUDIS_OUT, CLUES } from './texts';
 import { outdoor, saveOutdoor } from '../outdoor/state';
 import { probeLit } from '../gfx/env';
 import { openMenu, C, type Row } from './ui';
@@ -11,25 +11,31 @@ import type { Guest } from '../people';
 import { synthNoise, synthTone } from '../../../core/audio';
 
 type Staff = keyof typeof WORK;
-const AT: Record<Staff, { a: string; spot: string; ry: number; clip: 'Sitting_Idle_Loop' | 'Idle_Loop'; seat?: boolean; r: number }> = {
+interface Post { a: string; spot: string; ry: number; clip: 'Sitting_Idle_Loop' | 'Idle_Loop'; seat?: boolean; r: number }
+const AT: Record<Staff, Post> = {
   ludis: { a: 'clinic', spot: 'ludis', ry: 0, clip: 'Sitting_Idle_Loop', seat: true, r: 2.15 }, ling: { a: 'clinic', spot: 'ling', ry: 0, clip: 'Idle_Loop', r: 2.2 },
   nanting: { a: 'agency', spot: 'nanting', ry: 180, clip: 'Sitting_Idle_Loop', seat: true, r: 1.9 }, rinco: { a: 'town', spot: 'rinco', ry: 25, clip: 'Idle_Loop', r: 1.25 },
 };
+/** 露蒂丝有时不在院长办公室，跑到事务所去了 */
+const LUDIS2: Post = { a: 'agency', spot: 'ludis', ry: 205, clip: 'Idle_Loop', r: 1.7 };
 const chime = (f: number[], g = .05, gap = .09, type: OscillatorType = 'triangle') => f.forEach((x, i) => synthTone(x, .2, type, g, undefined, i * gap));
 
 export function setupGugu(w: World) {
   const o = outdoor(); const away = (k: string) => !!o.visit?.includes(k); const best = (k: string, v: number) => { const g = (o.gugu ??= {}); if (v > (g[k] ?? 0)) { g[k] = v; saveOutdoor(); } };
 
   // ======================================================== 谁在上班
-  async function staff(who: Staff) { const s = AT[who]; if (away(who)) return; await w.home.guest(who); if (w.area !== s.a || away(who) || !w.S[s.spot]) return; const p = w.S[s.spot]; w.home.put(who, { a: s.a, p: [p.x, p.y, p.z], ry: s.ry, clip: s.clip, seat: s.seat }); mood(w, who, 'idle'); }
-  let rinco = false; w.onEnter(id => { rinco = false; for (const who of Object.keys(AT) as Staff[]) if (AT[who].a !== id && !away(who)) w.home.put(who, null); if (id === 'clinic') { void staff('ling'); void staff('ludis'); } if (id === 'agency') void staff('nanting'); });
+  let post = AT.ludis; const at = (who: Staff) => who === 'ludis' ? post : AT[who];
+  async function staff(who: Staff) { const s = at(who); if (away(who)) return; await w.home.guest(who); if (w.area !== s.a || away(who) || !w.S[s.spot]) return; const p = w.S[s.spot]; w.home.put(who, { a: s.a, p: [p.x, p.y, p.z], ry: s.ry, clip: s.clip, seat: s.seat }); mood(w, who, 'idle'); }
+  let rinco = false; w.onEnter(id => { rinco = false; for (const who of Object.keys(AT) as Staff[]) if (at(who).a !== id && !away(who)) w.home.put(who, null);
+    if (!['gugu', 'clinic', 'lab', 'agency', 'crema'].includes(id)) post = o.met?.includes('ludis') && Math.random() < .4 ? LUDIS2 : AT.ludis;   // 离开这条街再回来，才换地方；第一次见面一定在诊所
+    if (id === 'clinic') void staff('ling'); if (id === 'agency') void staff('nanting'); if (id === post.a) void staff('ludis'); });
   w.tick('town', () => { if (!rinco && w.me.y > .9 && w.me.z < -11) { rinco = true; void staff('rinco'); } });   // 爬上石阶才去加载
-  for (const who of Object.keys(AT) as Staff[]) {
-    const s = AT[who], say = (l: readonly string[], sec = 3) => { w.home.sayBy(who, l, sec); mood(w, who, 'happy'); w.later(2.4, () => mood(w, who, 'idle')); }; let hi = false, going = false;
-    w.inter(s.a, () => { const a = actorOf(w, who); return a?.object.visible && !away(who) && w.S[s.spot] ? V(w.S[s.spot].x, w.me.y, w.S[s.spot].z) : null; }, s.r, 'heart', () => {
+  for (const [who, s] of [...Object.entries(AT), ['ludis', LUDIS2]] as [Staff, Post][]) {
+    const say = (l: readonly string[], sec = 3) => { w.home.sayBy(who, l, sec); mood(w, who, 'happy'); w.later(2.4, () => mood(w, who, 'idle')); }; let hi = false, going = false;
+    w.inter(s.a, () => { const a = actorOf(w, who); return a?.object.visible && !away(who) && at(who) === s && w.S[s.spot] ? V(w.S[s.spot].x, w.me.y, w.S[s.spot].z) : null; }, s.r, 'heart', () => {
       const a = actorOf(w, who)!; w.face(a.object.position); if (meet(who) || !hi) { hi = true; saveOutdoor(); w.reach(); say(WORK[who].first); return; }
-      const h = headPos(a), d = V(Math.sin(s.ry * D2R), 0, Math.cos(s.ry * D2R)); w.camTo(h.clone().addScaledVector(d, 1.7).add(V(d.z * .55, .1, -d.x * .55)), h.clone().add(V(0, -.12, 0)), 36, 4);
-      const rows: Row[] = [{ g: 'panda', c: C.LEMON, act: () => { end(); say(WORK[who].talk); } }]; if (who === 'nanting') rows.push({ g: 'lens', c: C.MINT, act: () => { end(); quest(say); } }); if (!w.modal && !w.carry) rows.push({ g: 'house', c: C.CORAL, act: () => { end(); going = true; say(WORK[who].come, 2.8); w.later(3, () => { going = false; leave(who); }); } }, { g: 'close', c: '#c8c0d8', act: () => end() });
+      const h = headPos(a), out = s === LUDIS2, d = out ? w.me.clone().sub(a.object.position).setY(0).normalize() : V(Math.sin(s.ry * D2R), 0, Math.cos(s.ry * D2R)), k = out ? -.95 : .55; w.camTo(h.clone().addScaledVector(d, out ? 1.5 : 1.7).add(V(d.z * k, .1, -d.x * k)), h.clone().add(V(out ? -d.z * .22 : 0, -.12, out ? d.x * .22 : 0)), 36, 4);
+      const rows: Row[] = [{ g: 'panda', c: C.LEMON, act: () => { end(); say(s === LUDIS2 ? LUDIS_OUT : WORK[who].talk); } }]; if (who === 'nanting') rows.push({ g: 'lens', c: C.MINT, act: () => { end(); quest(say); } }); if (!w.modal && !w.carry) rows.push({ g: 'house', c: C.CORAL, act: () => { end(); going = true; say(WORK[who].come, 2.8); w.later(3, () => { going = false; leave(who); }); } }, { g: 'close', c: '#c8c0d8', act: () => end() });
       let close = () => {}; const end = () => { close(); w.later(1.6, () => { if (!w.modal) w.camFree(); }); }; w.cover(c => { close = c; openMenu(w.host, rows, end, s.a === 'clinic' ? 'clinic' : s.a === 'agency' ? 'lens' : 'shrine'); });
     }, () => !w.carry && !going, 1.75);
   }
@@ -74,7 +80,7 @@ export function setupGugu(w: World) {
   w.inter('lab', 'op', 1.3, 'hand', () => { w.cover(close => { const go = (k: 'heart' | 'graft' | 'limb') => () => { close(); game(m => m.surgery(w, k, best)); }; openMenu(w.host, [{ g: 'clinic', label: '心脏摘除', c: '#ff8aa0', act: go('heart') }, { g: 'panda', label: '器官移植', c: C.MINT, act: go('graft') }, { g: 'gear', label: '截肢手术', c: C.LEMON, act: go('limb') }, { g: 'close', c: C.CORAL, act: close }], close, 'clinic'); }); });
 
   // ======================================================== 事务所：委托
-  w.examine('agency', 'board', 1.1, T.board); w.examine('agency', 'files', 1, T.files, () => synthNoise(.2, .05, 400, 1)); w.examine('agency', 'coop', 1.1, T.coop, () => chime([330, 294, 330], .035, .2, 'sine'));
+  w.examine('agency', 'board', 1.1, T.board); w.examine('agency', 'files', .8, T.files, () => synthNoise(.2, .05, 400, 1)); w.examine('agency', 'coop', 1.1, T.coop, () => chime([330, 294, 330], .035, .2, 'sine'));
   w.inter('agency', 'seatIn', .8, 'seat', () => w.sit(w.S.seat.clone(), Math.PI / 2, w.S.seatIn, {}));
   const today = () => new Date().toDateString() + outdoor().mode;
   function quest(say: (l: readonly string[], s?: number) => void) {

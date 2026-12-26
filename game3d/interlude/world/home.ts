@@ -85,7 +85,7 @@ export function setupHome(w: World): HomeCtl {
   const TXT: Record<SkyMode, string> = { dusk: '日历翻回今天：外面是傍晚。', night: '天黑了。路灯和窗户一盏盏亮起来。', rain: '外面下起了雨。出门记得……算了，淋一点也没事。', festival: '日历上圈着的夏日祭就是今晚！街上挂满了灯笼。' };
   w.inter('up', 'calendar', .9, 'note', () => { const ord: SkyMode[] = ['dusk', 'night', 'rain', 'festival'], to = ord[(ord.indexOf(outdoor().mode) + 1) % 4]; w.face(w.S.calendar); void w.setMode(to).then(() => w.card(TXT[to])); });
   w.inter('up', 'walkman', .8, 'phones', () => { w.reach(); window.dispatchEvent(new Event('walkman:open')); w.card('拿起床头的随身听，戴上耳机。（也可以随时按 M）'); });
-  let fig: THREE.Object3D | null = null; w.onEnter(id => { if (id === 'up' && o.pandaFigure && !fig) void import('../doushaAcc').then(m => { fig = m.pandaDoll(.11); fig.traverse(x => { const h = x as THREE.Mesh; if (h.isMesh) probeLit(h, () => w.A); }); if (w.area === 'up') { fig.position.copy(w.S.figure); fig.position.y += .07; w.A!.root.add(fig); } }); });
+  let fig: THREE.Object3D | null = null; w.onEnter(id => { if (id === 'up' && o.pandaFigure && !fig) void import('./bag').then(m => { fig = m.itemDef('fig').mk(); fig.scale.setScalar(.8); fig.rotation.y = -.35; if (w.area === 'up') { fig.position.copy(w.S.figure); w.A!.root.add(fig); } }); });
   // 晾衣台：坐垫上翻照片
   w.inter('roof', 'cushion', .9, 'seat', () => { const list = [...o.photos]; if (o.morsePhoto) list.unshift('hidden'); const cam = { pos: V(-3.6, 1.5, 3.2), look: V(-1.4, .7, .2), fov: 46 }; w.sit(V(-1.8, .1, .85), 20 * D2R, w.S.cushion, { cam, lines: list.length ? ['坐下来，翻翻手机里的照片。'] : isNight() ? ['天上的星星比街上看到的多好多。', '……那颗最亮的，是不是飞机。'] : ['坐在这里能看到整条街的屋顶。', '远处的电车一节一节亮起灯。'] }); if (list.length) w.later(.9, () => void w.town.album(list)); });
   // 猫跟回家以后睡在沙发边
