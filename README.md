@@ -165,6 +165,10 @@ https://shaw-core.github.io/ShadowLee_It-s-MyGO-/
 * Node.js 18 或更高版本
 * npm
 
+### 直接打开
+
+装好 Node.js 后，Windows 双击 `开始玩.bat`，macOS 双击 `开始玩.command`。第一次会自动安装依赖，然后在浏览器里打开游戏。
+
 ### 安装依赖
 
 ```bash
