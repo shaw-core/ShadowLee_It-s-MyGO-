@@ -11,7 +11,7 @@ import { surface } from '../surface';
 import { skyline } from './skyline';
 import { stroll } from './pedestrians';
 import { clawMachine, coinBed, beatPanel } from './arcadeProps';
-import { fitCar, fitConcourse, fitPlatform, fitShops, fitArcade, fitBackstage } from './placeDetails';
+import { fitCar, fitConcourse, fitPlatform, fitShops, fitArcade, fitBackstage, ticketInlays } from './placeDetails';
 
 // 喷漆金属、站台安全玻璃、磨亮的地砖分别响应高光；保留少量间接天光。
 const enamel = surface('metal', 0xe3e9ee);
@@ -126,6 +126,10 @@ export function buildSubway(O: THREE.Vector3): Place {
   wall(root, 0.3, 4.2, -2.1, -3.8, -1); wall(root, 0.3, 4.2, 2.1, -3.8, -1);
   // 站台（y = -2.0）：长 40，宽 5，南边是轨道
   platform(root, 40, -2, false);
+  // 普通站的闸机、售票机和候车区，落在盲道内侧并跟随实际车门间距。
+  const marks: [number, number, number][] = [[-4.55, 0, -10.25], [5.5, 0, -12.1], [-0.1, 0, -9.3], [1.9, 0, -9.3]];
+  for (const x of DOORS) marks.push([x, -2, -0.75]);
+  ticketInlays(root, 'subway', marks);
   for (const sx of [-1, 1]) root.add(F(18, 3.6, 0.2, tileW, sx * 11, -0.2, -5.7));
   // 站台顶板避开楼梯井，立柱不再穿过楼梯中间。
   const ceiling = toon(0xf0f0ee);
@@ -220,6 +224,8 @@ export function buildShotengai(O: THREE.Vector3): Place {
   const windows = streetSurface('window_sunset', [2, 0.5]);
   const timber = surface('wood', 0x8c6456);
   fitShops(root, shops);
+  const rows = new Set(shops.map(s => s.z));
+  ticketInlays(root, 'shops', Array.from(rows, z => [0, 0, z]));
   // 玻璃上的天光与柜内照明分层，陈列架、商品与吊灯在二者之间。
   const display = glowT(paint(512, 320, c => {
     const light = c.createLinearGradient(0, 0, 0, 320);
@@ -257,7 +263,7 @@ export function buildShotengai(O: THREE.Vector3): Place {
     const awning = surface('fabric', 0xffffff, stripeTex(s.bg, '#fff1d6', 10));
     awning.side = THREE.DoubleSide;
     g.add(inWind(M(canvas, awning, 0, 0, 0, false), 'hem'));
-    g.add(panel(3.0, 0.75, glowT(signTex(s.bg, '#ffffff', s.kind), 1.05), 0, 3.85, 0.101, 0));
+    g.add(panel(3.0, 0.75, glowT(signTex(s.bg, '#fff4dc', s.kind, 3 / 0.75), 0.96), 0, 3.85, 0.101, 0));
   }
   // 入口上方与街尾也能看到同一排窗户
   for (const x of [-3.85, 3.85]) root.add(panel(6.8, 3.5, windows, x, 2.75, 18, -Math.sign(x) * Math.PI / 2));
@@ -280,7 +286,8 @@ export function buildShotengai(O: THREE.Vector3): Place {
     groundShadows(person, 0, [[0, 0, 0.38, 0.28]]); root.add(person);
   }
   const st = new THREE.Group(); st.position.set(0, 0, L / 2 - 0.6); root.add(st);
-  st.add(F(Wd, 6, 0.3, toon(0xe8e4dc), 0, 3, 0.4)); st.add(panel(2.4, 2.6, toon(0x1a1a22), 0, 1.3, 0.24, Math.PI)); st.add(panel(2.6, 0.6, glowT(signTex('#2f9e6e', '#fff', 'train'), 1.05), 0, 3.0, 0.24, Math.PI));
+  st.add(F(Wd, 6, 0.3, toon(0xe8e4dc), 0, 3, 0.4)); st.add(panel(2.4, 2.6, toon(0x1a1a22), 0, 1.3, 0.24, Math.PI));
+  st.add(panel(2.6, 0.6, glowT(signTex('#2f9e6e', '#fff4dc', 'train', 2.6 / 0.6), 0.96), 0, 3.0, 0.24, Math.PI));
   root.add(F(Wd, 6, 0.3, toon(0xe8e4dc), 0, 3, -L / 2 - 0.2));
   wall(root, Wd, 0.3, 0, L / 2 - 0.3); wall(root, Wd, 0.3, 0, -L / 2); wall(root, 0.3, L, -Wd / 2 + 0.2, 0); wall(root, 0.3, L, Wd / 2 - 0.2, 0);
   for (let z = -18; z <= 18; z += 9) point(root, 0xffd9a8, 2.2, 10, 0, 3.8, z, z === 0);

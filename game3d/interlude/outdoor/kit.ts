@@ -170,12 +170,37 @@ export const stripeTex = (a: string, b: string, n = 8, r: [number, number] = [1,
 /** 画一张贴图（不缓存） */
 export const paint = (w: number, h: number, f: (c: CanvasRenderingContext2D) => void) => canvasTex(w, h, f);
 
-/** 不带文字的店招：底色 + 图形符号（便利店、鲷鱼烧、唱片…） */
-export function signTex(bg: string, fg: string, kind: 'konbini' | 'fish' | 'disc' | 'claw' | 'capsule' | 'train' | 'note' | 'star' | 'torii' | 'wave' | 'cup' | 'panda') {
+/** 车票上的四尖孔，招牌和地砖共用。颜色由底板决定。 */
+export function ticketStar(c: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  c.save(); c.translate(x, y); c.scale(r, r);
+  c.beginPath(); c.moveTo(0, -1);
+  for (let i = 0; i < 4; i++) {
+    c.lineTo(0.25, -0.25); c.lineTo(1, 0); c.rotate(Math.PI / 2);
+  }
+  c.closePath(); c.fill(); c.restore();
+}
+
+/** 指定票面宽高比时使用斜切版，其他地点保持原来的招牌。 */
+export function signTex(bg: string, fg: string, kind: 'konbini' | 'fish' | 'disc' | 'claw' | 'capsule' | 'train' | 'note' | 'star' | 'torii' | 'wave' | 'cup' | 'panda', ticketAspect = 0) {
   return canvasTex(512, 256, c => {
     const g = c.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, bg); g.addColorStop(1, '#' + new THREE.Color(bg).offsetHSL(0, 0, -0.08).getHexString());
     c.fillStyle = g; c.fillRect(0, 0, 512, 256);
-    c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 8; c.strokeRect(10, 10, 492, 236);
+    if (ticketAspect) {
+      // 把贴图到实体牌匾的横向拉伸算回来，切角在不同开间均为 18°。
+      const scale = 2 / ticketAspect;
+      c.save(); c.transform(1, 0, -Math.tan(Math.PI / 10) * scale, 1, 0, 0);
+      c.fillStyle = '#21192f'; c.fillRect(0, 0, 91, 256); c.fillRect(456, 0, 160, 256);
+      c.fillStyle = '#67e7e4'; c.fillRect(90, 0, 11, 256); c.fillRect(444, 0, 12, 256);
+      c.fillStyle = '#ec3651'; c.fillRect(101, 0, 21, 256);
+      c.restore();
+      c.save(); c.translate(461 - 10 * scale, 150); c.scale(scale, 1);
+      c.fillStyle = '#ec3651'; ticketStar(c, 6, 5, 42);
+      c.fillStyle = '#ffcb59'; ticketStar(c, 0, 0, 42);
+      c.restore();
+      c.translate(256, 0); c.scale(Math.min(0.8, scale * 1.35), 1); c.translate(-256, 0);
+    } else {
+      c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 8; c.strokeRect(10, 10, 492, 236);
+    }
     c.fillStyle = fg; c.strokeStyle = fg; c.lineWidth = 14; c.lineCap = c.lineJoin = 'round';
     const cx = 256, cy = 128;
     switch (kind) {

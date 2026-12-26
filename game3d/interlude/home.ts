@@ -19,7 +19,8 @@ import { Line3 } from 'three';
 import { Actor, loadDousha, loadShitsu } from './cast';
 import { pandaDoll } from './doushaAcc';
 import { toon, box, rgeo, loadProp, rnd, ease, makeGamingChair, makeBox, makeClock, makeTangerines, makeCrown, makeHeadphones, makeLedStrip, canvasTex } from './props';
-import { iconSprite, iconURL, keycap, IconKind } from './icons';
+import { iconSprite, iconURL, IconKind } from './icons';
+import { crossing, hints, showMarker } from './cutPaper';
 import { RhythmLane, ensureStyles, CROWN_SVG } from './stream';
 import { CardGame, COLOR as CARD_COLOR, EMOTE as CARD_EMOTE, ICON as CARD_ICON, COUNTS as CARD_COUNTS } from './cards';
 import { CardTable } from './cardTable';
@@ -508,7 +509,7 @@ export class Villa {
   private buildHud() {
     ensureStyles();
     const h = this.hud = document.createElement('div');
-    h.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:25;font-family:system-ui,sans-serif';
+    h.className = 'sl-hud';
     this.host.appendChild(h);
     const el = (style: string, html = '') => { const d = document.createElement('div'); d.style.cssText = style; d.innerHTML = html; h.appendChild(d); return d; };
     // 直播状态：红点 + 眼睛 + 观众数 / 热度条 / 这场直播的进度环
@@ -519,32 +520,28 @@ export class Villa {
     this.viewersEl = this.liveEl.querySelector('.v')!; this.hypeBar = this.liveEl.querySelector('.h')!; this.clockHand = this.liveEl.querySelector('.m')!;
     this.incCol = el('position:absolute;left:16px;top:70px;display:flex;flex-direction:column;gap:8px');
     // 离开
-    const ex = el('position:absolute;right:14px;top:12px;width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.35);display:grid;place-items:center;cursor:pointer;pointer-events:auto',
+    const ex = el('',
       '<svg viewBox="0 0 20 20" width="16" height="16"><path d="M4 4l12 12M16 4L4 16" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>');
+    ex.className = 'sl-exit';
     ex.addEventListener('click', () => this.hooks.exit());
     // 交互提示：键帽 + 图标，跟着物体走
-    this.promptEl = el('position:absolute;display:none;align-items:center;gap:6px;transform:translate(-50%,-100%);animation:vbob 1.2s infinite;pointer-events:auto;cursor:pointer');
+    this.promptEl = el('display:none'); this.promptEl.className = 'sl-prompt';
     this.promptEl.addEventListener('click', () => this.press());
     // 查看物品的说明（唯一的文字）
-    this.cardEl = el('position:absolute;left:50%;bottom:64px;transform:translateX(-50%);max-width:min(80vw,520px);background:#fbf7ef;color:#4a3b33;padding:10px 18px;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.3);font:16px/1.6 "Klee One","KaiTi",serif;display:none');
+    this.cardEl = el('display:none'); this.cardEl.className = 'sl-note';
     // 小室头上的图标
     this.bubbleEl = document.createElement('img'); this.bubbleEl.style.cssText = 'position:absolute;width:46px;height:46px;transform:translate(-50%,-100%);display:none;filter:drop-shadow(0 2px 4px rgba(0,0,0,.3))'; h.appendChild(this.bubbleEl);
-    this.sayEl = document.createElement('div');
-    this.sayEl.style.cssText = 'position:absolute;transform:translate(-50%,-100%);display:none;max-width:260px;padding:6px 12px;border-radius:14px;background:#fffaf2;color:#4a3b33;font:700 15px/1.45 "Klee One",system-ui;box-shadow:0 3px 10px rgba(0,0,0,.25);white-space:nowrap;pointer-events:none';
-    h.appendChild(this.sayEl);
+    this.sayEl = el('display:none'); this.sayEl.className = 'sl-say';
     // 手上拿着的东西
     this.carryEl = document.createElement('img'); this.carryEl.style.cssText = 'position:absolute;left:50%;bottom:18px;width:44px;transform:translateX(-50%);display:none'; h.appendChild(this.carryEl);
     // 操作说明（键帽 + 小图）
-    this.helpEl = el('position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;opacity:.85;transition:opacity 1s',
-      `<span style="display:flex;gap:3px">${['W', 'A', 'S', 'D'].map(k => keycap(k)).join('')}</span>`
-      + `<span style="display:flex;gap:3px;align-items:center">${keycap('E')}<img src="${iconURL('hand')}" style="width:30px"/></span>`
-      + `<span style="display:flex;gap:3px;align-items:center">${keycap('Shift', 50)}<svg width="26" height="20" viewBox="0 0 26 20"><path d="M2 10h18M14 4l6 6-6 6" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/></svg></span>`);
+    this.helpEl = el('', hints); this.helpEl.className = 'sl-hints';
     this.finder = el('position:absolute;inset:8%;display:none',
       ['left:0;top:0;border-left:4px solid;border-top:4px solid', 'right:0;top:0;border-right:4px solid;border-top:4px solid', 'left:0;bottom:0;border-left:4px solid;border-bottom:4px solid', 'right:0;bottom:0;border-right:4px solid;border-bottom:4px solid']
         .map(s => `<span style="position:absolute;width:40px;height:40px;${s};border-color:rgba(255,255,255,.9)"></span>`).join('')
       + '<span style="position:absolute;left:12px;top:8px;width:12px;height:12px;border-radius:50%;background:#ff4d5e;animation:vpulse 1s infinite"></span>');
     this.flashEl = el('position:absolute;inset:0;background:#fff;display:none;opacity:0;transition:opacity .5s');
-    this.areaFade = el('position:absolute;inset:0;display:grid;place-items:center;background:#1b1622;opacity:0;transition:opacity .22s ease-in-out');
+    this.areaFade = el('', crossing); this.areaFade.className = 'sl-crossing';
     this.lane = new RhythmLane(this.host, { hit: (p, c) => this.onHit(p, c), miss: () => this.onMiss() });
   }
   private showCard(text: string) { this.cardEl.textContent = text; this.cardEl.style.display = ''; this.cardTimer = 3.5; }
@@ -635,6 +632,7 @@ export class Villa {
   private renderScene() {
     if (this.renderPass.scene === this.scene) for (const update of this.feet) update(this.home.bvh);
     this.bouncePass.enabled = this.renderPass.scene === this.scene && !this.cardTable && !this.run;
+    this.grade.uniforms.printTone.value = this.bouncePass.enabled && !this.camOverride ? 1 : 0;
     if (this.bouncePass.enabled) {
       const u = this.bouncePass.uniforms, { near, far, projectionMatrix } = this.camera;
       u.tDepth.value = this.composer.readBuffer.depthTexture;
@@ -815,10 +813,12 @@ export class Villa {
   private transitioning = false;
   private async goArea(id: AreaId, spawn?: THREE.Vector3 | string, yaw?: number, travelMs = 0) {
     if (this.transitioning || this.busy > 0 || id === this.area) return false;
+    this.helpEl.style.opacity = '0';
     this.transitioning = true; this.goal = null; this.keys.clear();
     this.promptEl.style.display = 'none';
     const fade = this.areaFade;
-    fade.style.opacity = '1';
+    fade.classList.toggle('by-rail', travelMs > 0);
+    fade.classList.add('is-crossing');
     synthNoise(0.3, 0.06, 600, 1);
     try {
       // 先让淡出画完再搭建新场景。乘车时，加载和车厢声同时进行。
@@ -826,10 +826,8 @@ export class Villa {
       await new Promise(resolve => setTimeout(resolve, 220));
       if (!this.hud.isConnected) return false;
       if (!this.areas[id]) {
-        fade.innerHTML = '<div style="width:36px;height:36px;border-radius:50%;border:4px solid #ffffff40;border-top-color:#fff;animation:areaSpin .8s linear infinite"></div><style>@keyframes areaSpin{to{transform:rotate(360deg)}}</style>';
         try { this.areas[id] = await loadArea(id); }
         catch (error) { console.warn('间章场景加载失败', id, error); return false; }
-        fade.replaceChildren();
       }
       await arrival;
       if (!this.hud.isConnected) return false;
@@ -857,7 +855,7 @@ export class Villa {
       this.updateCamera(0.1);
       return true;
     } finally {
-      fade.replaceChildren(); fade.style.opacity = '0';
+      fade.classList.remove('is-crossing');
       this.transitioning = false;
     }
   }
@@ -1106,7 +1104,7 @@ export class Villa {
     d.play('Sitting_Enter', { loop: false, fade: 0.2, done: () => d.play('Sitting_Idle_Loop') });
     this.tween(2.0, () => {}, () => {
       this.phase = 'photo'; this.finder.style.display = '';
-      this.promptEl.innerHTML = keycap('E') + `<img src="${iconURL('camera')}" style="width:34px"/>`; this.promptEl.style.left = '50%'; this.promptEl.style.top = '82%'; this.promptEl.style.display = 'flex';
+      showMarker(this.promptEl, 'camera', 50, 82);
     });
     this.camOverride = { pos: V3(7.95, F + 1.15, -4.15), look: V3(9.3, F + 0.85, -4.15) };
     this.helpEl.style.opacity = '0';
@@ -1244,8 +1242,8 @@ export class Villa {
     if (this.phase !== 'photo') {
       if (near) {
         const s = near.pos.clone().add(V3(0, 1.75, 0)).project(this.camera);
-        this.promptEl.innerHTML = keycap('E') + `<img src="${iconURL(near.icon)}" style="width:34px;height:34px"/>`;
-        this.promptEl.style.left = `${(s.x + 1) / 2 * 100}%`; this.promptEl.style.top = `${(1 - s.y) / 2 * 100}%`; this.promptEl.style.display = 'flex';
+        if (s.z > 1 || s.z < -1) this.promptEl.style.display = 'none';
+        else showMarker(this.promptEl, near.icon, (s.x + 1) * 50, (1 - s.y) * 50);
       } else this.promptEl.style.display = 'none';
     }
     if (this.cardTimer > 0) { this.cardTimer -= dt; if (this.cardTimer <= 0) this.cardEl.style.display = 'none'; }

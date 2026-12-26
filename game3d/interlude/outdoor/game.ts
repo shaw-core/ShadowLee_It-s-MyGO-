@@ -4,6 +4,8 @@
 // 屏幕上只出现查看文案风格的短句和极少的图标 UI，不出现系统术语
 // ============================================================
 import * as THREE from 'three';
+import { stopIcon } from '../cutPaper';
+import './destinations.css';
 import { outdoor, saveOutdoor, SkyMode } from './state';
 import { PlaceId, AreaId, UP_ORIGIN, FLOOR as F } from '../homeScene';
 import { DOORS } from './placesFar';
@@ -73,15 +75,8 @@ export class OutdoorGame {
 
   constructor(private v: any) {
     this.ui = document.createElement('div');
-    this.ui.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:30;font-family:inherit';
+    this.ui.className = 'sl-outdoor';
     v.host.appendChild(this.ui);
-    const st = document.createElement('style');
-    st.textContent = `@keyframes odPop{from{transform:translate(-50%,-50%) scale(.85);opacity:0}to{transform:translate(-50%,-50%) scale(1);opacity:1}}
-.od-pill{position:absolute;left:50%;transform:translateX(-50%);background:rgba(255,250,240,.94);color:#4a3b33;border:3px solid #4a3b33;border-radius:14px;padding:6px 14px;font-weight:800;font-size:15px;box-shadow:0 4px 0 #4a3b33}
-.od-meter{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);width:300px;height:22px;border:3px solid #4a3b33;border-radius:12px;background:#fffaf0;overflow:hidden;box-shadow:0 4px 0 #4a3b33}
-.od-meter i{position:absolute;top:0;bottom:0;background:#ffd25a}
-.od-meter b{position:absolute;top:-4px;bottom:-4px;width:6px;background:#e85d4a;border-radius:3px}`;
-    this.ui.appendChild(st);
     this.buildMorse();
   }
 
@@ -440,13 +435,15 @@ export class OutdoorGame {
   private boardTrain() {
     if (!this.ticket && !outdoor().icCard) { this.card('没票……先去售票机买一张。'); return; }
     this.lock = true;
-    const dests: [PlaceId, string, string][] = [['shotengai', '商店街', 'capsule'], ['beach', '海边', 'wave'], ['arcade', '电玩城', 'star'], ['backstage', 'Livehouse', 'note']];
+    const dests: [PlaceId, string, Parameters<typeof stopIcon>[0]][] = [['shotengai', '商店街', 'capsule'], ['beach', '海边', 'wave'], ['arcade', '电玩城', 'star'], ['backstage', 'Livehouse', 'note']];
     const box = document.createElement('div');
-    box.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,528px);display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:16px;pointer-events:auto;animation:odPop .25s';
-    dests.forEach(([id, name], i) => {
+    box.className = 'sl-stops';
+    dests.forEach(([id, name, icon]) => {
       const b = document.createElement('button');
-      b.style.cssText = `height:120px;border-radius:18px;border:4px solid #4a3b33;background:${['#ffd25a', '#7ac8ff', '#ff9ac8', '#b388eb'][i]};color:#4a3b33;font-weight:900;font-size:17px;box-shadow:0 6px 0 #4a3b33;cursor:pointer`;
-      b.textContent = name; b.onclick = () => { this.closeDestinations(); this.ride(id); };
+      b.type = 'button';
+      b.innerHTML = stopIcon(icon) + '<span></span>';
+      b.querySelector('span')!.textContent = name;
+      b.onclick = () => { this.closeDestinations(); this.ride(id); };
       box.appendChild(b);
     });
     this.ui.appendChild(box);
@@ -939,8 +936,8 @@ export class OutdoorGame {
     const notes: number[] = []; let t = 2;
     for (let i = 0; i < 32; i++) { if (Math.random() < 0.78) notes.push(t); t += beat * (Math.random() < 0.25 ? 0.5 : 1); }
     const el = document.createElement('div');
-    el.style.cssText = 'position:absolute;left:50%;bottom:110px;transform:translateX(-50%);width:min(80vw,640px);height:70px;border:4px solid #4a3b33;border-radius:16px;background:rgba(30,20,48,.85);overflow:hidden;box-shadow:0 5px 0 #4a3b33';
-    el.innerHTML = '<div style="position:absolute;left:60px;top:8px;width:50px;height:50px;border-radius:50%;border:4px solid #fff;box-sizing:border-box"></div><div class="lane" style="position:absolute;inset:0"></div><div class="sc" style="position:absolute;right:12px;top:8px;color:#fff;font-weight:900;font-size:16px"></div>';
+    el.className = 'sl-beat';
+    el.innerHTML = '<div class="sl-target"></div><div class="lane"></div><div class="sc"></div>';
     this.ui.appendChild(el);
     const panel = this.v.areas.arcade.place.objs[kind] as BeatPanel;
     this.rhythm = { panel, notes, t: 0, score: 0, combo: 0, el, lane: el.querySelector('.lane') as HTMLDivElement, bpm, hitAt: -1 };
@@ -951,7 +948,7 @@ export class OutdoorGame {
     const r = this.rhythm!; r.t += dt; const W = r.el.clientWidth, SPEED = 260, HIT_X = 85;
     r.panel.beat(r.t * r.bpm * Math.PI / 30);
     let html = '';
-    for (const n of r.notes) { const x = HIT_X + (n - r.t) * SPEED; if (x < -30 || x > W + 30) continue; html += `<div style="position:absolute;left:${x - 22}px;top:13px;width:44px;height:44px;border-radius:50%;background:#e85d4a;border:4px solid #fff;box-sizing:border-box"></div>`; }
+    for (const n of r.notes) { const x = HIT_X + (n - r.t) * SPEED; if (x < -30 || x > W + 30) continue; html += `<i style="left:${x - 22}px"></i>`; }
     r.lane.innerHTML = html;
     (r.el.querySelector('.sc') as HTMLElement).textContent = `${r.score}  ×${r.combo}`;
     // 漏掉的音符

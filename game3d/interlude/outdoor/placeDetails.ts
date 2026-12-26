@@ -1,7 +1,7 @@
 // 室内小件按形状、材质合批，全部只作装饰，不占用过道与摄像机空间。
 import * as THREE from 'three';
 import { surface } from '../surface';
-import { paint, panel, toon, signTex } from './kit';
+import { paint, panel, toon, signTex, ticketStar } from './kit';
 
 export type Part = [w: number, h: number, d: number, color: number, x: number, y: number, z: number, rx?: number, ry?: number, rz?: number];
 const box = new THREE.BoxGeometry();
@@ -42,6 +42,27 @@ function spill(root: THREE.Object3D, patches: Part[]) {
 const flat = -Math.PI / 2;
 const steel = 0x526077;
 
+/** 票形嵌砖。把错开的底色、票孔和斜切边画在同一面上，不叠加发光层。 */
+export function ticketInlays(root: THREE.Group, site: 'shops' | 'subway', centers: [number, number, number][]) {
+  const shops = site === 'shops';
+  const ink = paint(512, 288, c => {
+    c.save();
+    c.transform(1, 0, -Math.tan(Math.PI / 10), 1, 47, 0);
+    c.fillStyle = '#21192f'; c.fillRect(68, 72, 369, 166);
+    c.fillStyle = '#fff4dc'; c.fillRect(55, 58, 370, 166);
+    c.fillStyle = '#21192f'; c.fillRect(55, 58, 136, 166);
+    c.fillStyle = shops ? '#ec3651' : '#67e7e4'; c.fillRect(203, 58, 222, 166);
+    c.fillStyle = shops ? '#67e7e4' : '#ec3651'; c.fillRect(448, 58, 19, 166);
+    c.restore();
+    c.fillStyle = shops ? '#ec3651' : '#67e7e4'; ticketStar(c, 130, 146, 58);
+    c.fillStyle = shops ? '#ffcb59' : '#fff4dc'; ticketStar(c, 123, 139, 58);
+  });
+  const mat = toon(0xffffff, ink, { alphaTest: 0.48, polygonOffset: true, polygonOffsetUnits: -1 });
+  const width = shops ? 1.84 : 1.24;
+  const marks = centers.map<Part>(([x, y, z]) => [width, width * 9 / 16, 1, 0xffffff, x, y + 0.008, z, flat]);
+  batch(root, marks, plane, mat).receiveShadow = true;
+}
+
 /** 进站的方向是 +z。检票灯、立柱和原来的隐形侧栏均与闸机对齐。 */
 export function fitConcourse(root: THREE.Group) {
   const green = 0x308579;
@@ -67,7 +88,7 @@ export function fitConcourse(root: THREE.Group) {
   for (const x of [-0.88, 0.88]) {
     bulbs.push([0.86, 0.035, 0.012, 0x9bffd2, x, 2.94, -8.116]);
   }
-  root.add(panel(0.76, 0.45, new THREE.MeshBasicMaterial({ map: signTex('#268068', '#fffce7', 'train') }), 0, 2.94, -8.12, Math.PI));
+  root.add(panel(0.76, 0.45, new THREE.MeshBasicMaterial({ map: signTex('#268068', '#fff4dc', 'train', 0.76 / 0.45) }), 0, 2.94, -8.12, Math.PI));
   // 站厅和站台地砖接缝处都保留弱反光
   batch(root, trim, box, metal); batch(root, bulbs, box, lit);
   spill(root, [[7, 4, 1, 0xdafaff, 0, 0.009, -10, flat], [5, 3, 1, 0xffedc2, -5.8, 0.009, -11.5, flat],

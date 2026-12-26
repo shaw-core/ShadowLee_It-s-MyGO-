@@ -38,12 +38,12 @@ export function makeMangaPass() {
 export function makeGradePass() {
   return new ShaderPass({
     uniforms: {
-      tDiffuse: { value: null }, vignette: { value: 0.28 }, warmth: { value: 0.035 }, aspect: { value: 16 / 9 },
+      tDiffuse: { value: null }, printTone: { value: 0 }, vignette: { value: 0.28 }, warmth: { value: 0.035 }, aspect: { value: 16 / 9 },
       shockT: { value: 1 }, shockC: { value: new THREE.Vector2(0.5, 0.5) }, shockK: { value: 1 },
     },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
-      uniform sampler2D tDiffuse; uniform float vignette; uniform float warmth; uniform float aspect;
+      uniform sampler2D tDiffuse; uniform float printTone; uniform float vignette; uniform float warmth; uniform float aspect;
       uniform float shockT; uniform vec2 shockC; uniform float shockK; varying vec2 vUv;
       void main(){
         vec2 uv = vUv; float ring = 0.0;
@@ -56,6 +56,16 @@ export function makeGradePass() {
         vec3 c = texture2D(tDiffuse, uv).rgb;
         c += ring * 0.12 * shockK;                                  // 冲击波前沿一圈微亮
         c *= vec3(1.0 + warmth, 1.0, 1.0 - warmth * 1.2);           // 暖调
+        // 以明度分出冷紫阴面和暖色向光面。保留最深、最亮两端和材质内部纹理。
+        if (printTone > 0.) {
+          float luma = dot(c, vec3(.2126, .7152, .0722));
+          float ink = smoothstep(.012, .16, luma) * (1. - smoothstep(.27, .51, luma));
+          float light = smoothstep(.32, .57, luma) * (1. - smoothstep(.64, .86, luma));
+          vec3 chroma = c - luma;
+          c += printTone * (ink * vec3(.006, -.012, .024) + light * vec3(.022, .011, -.008)
+            + chroma * (.09 * ink + .08 * light));
+          c = max(vec3(0.), c);
+        }
         vec2 q = (vUv - 0.5) * vec2(aspect / 1.6, 1.0);
         c *= 1.0 - vignette * smoothstep(0.35, 0.95, length(q));   // 暗角
         gl_FragColor = vec4(c, 1.0);
