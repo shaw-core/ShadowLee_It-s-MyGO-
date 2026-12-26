@@ -21,7 +21,7 @@ export class Player {
 
   surface(x: number, z: number, from: number, far = 60) { const b = this.w.A?.bvh; if (!b) return -1e9; this.ray.origin.set(x, from, z); this.ray.direction.copy(DOWN); const h = b.raycastFirst(this.ray, THREE.DoubleSide); return h && h.distance < far ? from - h.distance : -1e9; }
   /** 脚下什么都没有：场景边缘，不让走过去 */
-  private void(x: number, z: number, y: number) { return this.surface(x, z, y + STEP) < y - 4; }
+  private void(x: number, z: number, y: number) { const f = y - 4; return this.surface(x, z, y + STEP) < f && this.surface(x + .14, z, y + STEP) < f && this.surface(x - .14, z, y + STEP) < f && this.surface(x, z + .14, y + STEP) < f && this.surface(x, z - .14, y + STEP) < f; }
   /** 把人从墙和家具里水平推出来 */
   private push(p: THREE.Vector3) {
     const bvh = this.w.A?.bvh; if (!bvh) return; const s = this.seg;

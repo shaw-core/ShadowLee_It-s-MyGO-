@@ -31,7 +31,7 @@ def counter_items(kind):
     return f
 
 def grounds(a):
-    a.b(49, .2, 3.4, 'asphalt', 0xa8a8b0, .1, -.2, -7.0); a.b(49, .24, 1.3, 'paver', 0xe8dccc, .1, -.2, -4.65); a.b(49, .24, 1.3, 'paver', 0xe8dccc, .1, -.2, -9.35)      # 主街 + 两侧人行带
+    a.b(49, .2, 3.4, 'asphalt', 0xa8a8b0, .1, -.2, -7.0); a.b(49, .24, 1.3, 'paver', 0xe8dccc, .1, -.2, -4.65); a.b(49, .24, 1.3, 'paver', 0xe8dccc, .1, -.2, -9.35); a.b(16.6, .24, .72, 'paver', 0xe8dccc, 12.2, -.2, -3.65); a.b(49, .15, 7.6, 'concrete', 0xd8d0c4, .1, -.18, -6.95, dens=.2)      # 主街 + 两侧人行带
     a.b(5.6, .2, 6, 'asphalt', 0xa8a8b0, -27.2, -.2, -7); a.b(3.5, .2, 19.4, 'cobble', 0xe0d4c4, -11.75, -.2, 5.7); a.b(14.0, .2, 2.4, 'paver', 0xc8b8a8, -3, -.2, 7.6)              # 小巷、里巷
     a.b(2.2, .2, 9, 'concrete', 0xc8c0b4, 2.0, -.2, -14.5); a.b(7.4, .2, 5.4, 'paver', 0xf0e6d8, 14.3, -.196, -12.7)                                                                     # 便利店旁的死巷、地铁口小广场
     a.b(7, .2, 80, 'asphalt', 0xa0a0aa, 28.2, -.24, 0); a.b(1.7, .2, 80, 'paver', 0xe0d8cc, 32.4, -.18, 0); [a.b(.12, .004, 2.2, 'plain', 0xf4f0e4, 28.2, -.042, z, col=False) for z in range(-36, 38, 4)]
@@ -248,7 +248,7 @@ def furniture(a):
 def npcs(a):
     """街上的居民：名字 npcK；walk=[[x,z]…] 会来回走"""
     L = [(4, -15.0, .04, -9.35, 0, None), (14, -14.9, .04, -4.75, 180, None), (3, -7.6, .04, -9.3, 20, None), (11, -2.15, .04, -5.45, 180, None), (18, 12.6, 0, .75, 180, None), (7, 16.6, .02, 10.3, 120, None), (9, 22.9, 0, 2.2, 90, None), (24, 12.4, .004, -10.6, 160, None), (17, -6.75, 0, 7.9, 180, None), (26, -9.0, 0, 7.4, 90, None),
-        (25, 0, .02, 0, 0, [[-20, -8.0], [20, -8.0]]), (23, 0, .02, 0, 0, [[19, -6.0], [-18, -6.0]]), (15, 0, .0, 0, 0, [[-11.2, 10], [-11.2, -5.4], [2, -5.6], [-11.2, -5.4]]), (12, 0, 0, 0, 0, [[9, 2.2], [13, 6], [10, 8.2], [13, 6]])]
+        (25, 0, .02, 0, 0, [[-20, -8.0], [20, -8.0]]), (23, 0, .02, 0, 0, [[19, -7.1], [-18, -7.1]]), (15, 0, .0, 0, 0, [[-11.2, 10], [-11.2, -5.4], [2, -5.6], [-11.2, -5.4]]), (12, 0, 0, 0, 0, [[9, 2.2], [13, 6], [10, 8.2], [13, 6]])]
     for i, (k, x, y, z, r, w) in enumerate(L): a.dyn(f'npc{i}', mascot(k, 1.25), (w[0][0] if w else x, y, w[0][1] if w else z), r, npc=2, **({'walk': w} if w else {}))
     for i, (c, b) in enumerate(((0x9a9aa2, 0xf4f0ea),)): B_, H_, T_ = cat(c, b); a.dyn('catBody', B_, (0, 0, 0)); a.dyn('catHead', H_, (0, .3, .05)); a.dyn('catTail', T_, (0, .08, -.1))
     a.dyn('pandaFigure', plush_panda(.6, 0x3f8cf0), (21.1, 0, 3.7), 170); c = G(); c.add(cyl(.033, .115, 14, bev=.005), 'metal', 0xffffff, (0, -.057, 0), a=.8, col=False); a.dyn('can', c, (-11.0, .06, .2), visible=False)
@@ -256,16 +256,16 @@ def npcs(a):
 def festival(a):
     """夏日祭：摊子和灯笼串（只在那天出现），灯光单独一层"""
     g = G(); 
-    for x, z, n, c, k in ((8.2, -3.0, 'awning_blue', 0x2f7fd8, 0), (17.6, -3.0, 'awning_red', 0xe8483a, 1), (11.4, -9.2, 'awning_green', 0x2f9a68, 2)): g.add(stall(n, c), None, at=(x, .04, z), ry=180 if z > -5 else 0); a.light(x, 2.1, z + (-.9 if z > -5 else .9), 0xffb060, 55, .2, layer='fest')
-    g.b(1.7, .22, .7, 'plain', 0x3f8cf0, 8.2, .88, -3.42, r=.03, col=False); g.b(1.56, .01, .56, 'water', 0x6ac8e0, 8.2, 1.07, -3.42, col=False); g.add(shelf_goods(G(), 2.1, 1.5, 0, ('plush', 'box', 'plush'), 3, d=.3, c=0xe0b880), None, at=(17.6, .04, -2.3), ry=180, col=False); [g.add(lathe([(0, 0), (.05, 0), (.012, .1), (0, .1)], 10, col=False), 'plush', c, (11.0 + i * .24, 1.0, -8.7), rx=180, col=False) for i, c in enumerate((0xffc0d8, 0xc0e8ff, 0xfff0a8))]
+    for x, z, n, c, k in ((8.2, -4.9, 'awning_blue', 0x2f7fd8, 0), (17.6, -4.9, 'awning_red', 0xe8483a, 1), (11.4, -9.2, 'awning_green', 0x2f9a68, 2)): g.add(stall(n, c), None, at=(x, .04, z), ry=180 if z > -6 else 0); a.light(x, 2.1, z + (-.9 if z > -6 else .9), 0xffb060, 55, .2, layer='fest')
+    g.b(1.7, .22, .7, 'plain', 0x3f8cf0, 8.2, .88, -5.32, r=.03, col=False); g.b(1.56, .01, .56, 'water', 0x6ac8e0, 8.2, 1.07, -5.32, col=False); g.add(shelf_goods(G(), 2.1, 1.5, 0, ('plush', 'box', 'plush'), 3, d=.3, c=0xe0b880), None, at=(17.6, .04, -4.2), ry=180, col=False); [g.add(lathe([(0, 0), (.05, 0), (.012, .1), (0, .1)], 10, col=False), 'plush', c, (11.0 + i * .24, 1.0, -8.7), rx=180, col=False) for i, c in enumerate((0xffc0d8, 0xc0e8ff, 0xfff0a8))]
     for x0, z0, x1, z1 in ((-19, -9.6, -9, -4.2), (-9, -9.6, 4, -4.2), (4, -9.6, 18, -4.2), (-19, -4.2, -9, -9.6), (-9, -4.2, 4, -9.6), (4, -4.2, 18, -9.6), (11, -3, 14.6, 6)):
         n = max(4, int(math.hypot(x1 - x0, z1 - z0) / 1.35)); y0 = 5.0
         g.add(wire((x0, y0, z0), (x1, y0, z1), .5), None)
-        for i in range(1, n): t = i / n; g.add(lantern('lantern_r' if i % 2 else 'lantern_w', .15, .32, 4.5), None, at=(x0 + (x1 - x0) * t, y0 - 4 * t * (1 - t) * .5 - .06, z0 + (z1 - z0) * t))
+        for i in range(1, n): t = i / n; g.add(lantern('lantern_r' if i % 2 else 'lantern_w', .15, .32, 3.0 if i % 2 else 1.7), None, at=(x0 + (x1 - x0) * t, y0 - 4 * t * (1 - t) * .5 - .06, z0 + (z1 - z0) * t))
         for i in range(0, n, 3): t = (i + 1) / (n + 1); a.light(x0 + (x1 - x0) * t, y0 - .7, z0 + (z1 - z0) * t, 0xff9a58, 36, .25, layer='fest')
     a.dyn('festival', g, (0, 0, 0), visible=False)
-    f = G(); f.add(sphere(.035, 12, 8, .7), 'plain', 0xff5a3a, sc=(1.5, 1, .8), col=False); f.add(prism([(0, 0), (.05, .03), (.05, -.03)], .004, col=False), 'plain', 0xff8a5a, (-.07, 0, 0), ry=180, col=False); [a.dyn(f'fish{i}', f, (8.2, 1.06, -3.42), visible=False) for i in range(7)]
-    for i in range(3): t = plush_panda(.5, [0xe03a34, 0x3f8cf0, 0xffc83a][i]); a.dyn(f'target{i}', t, (17.0 + i * .6, 1.15, -2.55), 180, visible=False)
+    f = G(); f.add(sphere(.035, 12, 8, .7), 'plain', 0xff5a3a, sc=(1.5, 1, .8), col=False); f.add(prism([(0, 0), (.05, .03), (.05, -.03)], .004, col=False), 'plain', 0xff8a5a, (-.07, 0, 0), ry=180, col=False); [a.dyn(f'fish{i}', f, (8.2, 1.06, -5.32), visible=False) for i in range(7)]
+    for i in range(3): t = plush_panda(.5, [0xe03a34, 0x3f8cf0, 0xffc83a][i]); a.dyn(f'target{i}', t, (17.0 + i * .6, 1.15, -4.45), 180, visible=False)
     a.light(-22.2, YS + 3.4, -18.5, 0xff8a48, 90, .4, layer='fest')
 
 def build():
@@ -275,7 +275,7 @@ def build():
     for w, d, x, z in ((.1, .1, 0, -60), (.2, 11, -14.0 + .3, 12.3), (.2, 6.4, -9.9, 12)): a.block(w, 3, d, x, 0, z)
     a.block(20, 3, .2, 12, 0, 14.3); a.block(.2, 3, 5.6, 21.8, 0, -12.9); a.block(6.0, 3, .2, 14.3, 0, -15.3); a.block(4.2, 3, .2, 22.4, 0, 14.2)
     for r in ((-24, 24, -9.5, -4.5, 0, 1.6), (-13.2, -10.4, -3.5, 14.5, 0, 1.4), (-9.5, 3.5, 6.8, 8.4, 0, 1.3), (4.5, 20, -2.6, 13.5, 0, 1.8), (-8.6, .6, -17.6, -10.6, 0, 1.2), (1.5, 2.6, -18, -10.5, 0, 1.0), (11.2, 17.3, -14.8, -10.6, 0, 1.4), (-30, -13, -29.5, -15.2, YS, 1.7), (-23.6, -20.8, -14.2, -12.6, 2.2, 1.3), (-23.6, -20.8, -12.2, -10.2, .8, 1.3), (-24.6, -19.8, -29.2, -25.8, YS + .62, 1.1), (21.2, 24, -3.5, 14, 0, 1.5)): a.probe(*r)
-    S = dict(spawn=(-13.2, 0, 5), gugu=(-24.2, 0, -7.0), guguOut=(-23.0, 0, -7.0), rinco=(-18.7, YS, -20.9), k_front=(-1.1, 0, -8.9), s_front=(-22.2, 0, -9.0), doorOut=(-13.9, 0, 5), subway=(14.3, 0, -10.9), river=(23.2, 0, -10.0), pandaFigure=(21.15, 0, 2.9), photo=(9.8, 0, -5.4), courier=(-13.9, 0, 4.0), parcelEnd=(-19.7, 0, -8.8), busStop=(23.0, 0, 1.6), goldfish=(8.2, 0, -4.5), shooting=(17.6, 0, -4.5), bin=(-10.6, 0, 1.0), canSpawn=(-11.2, 0, -.9), postbox=(-12.5, 0, .6), vending=(-11.2, 0, -.35), vending2=(-21.4, 0, -5.4),
+    S = dict(spawn=(-13.2, 0, 5), gugu=(-24.2, 0, -7.0), guguOut=(-23.0, 0, -7.0), rinco=(-18.7, YS, -20.9), k_front=(-1.1, 0, -8.9), s_front=(-22.2, 0, -9.0), doorOut=(-13.9, 0, 5), subway=(14.3, 0, -10.9), river=(23.2, 0, -10.0), pandaFigure=(21.15, 0, 2.9), photo=(9.8, 0, -5.4), courier=(-13.9, 0, 4.0), parcelEnd=(-19.7, 0, -8.8), busStop=(23.0, 0, 1.6), goldfish=(8.2, 0, -6.45), shooting=(17.6, 0, -6.45), bin=(-10.6, 0, 1.0), canSpawn=(-11.2, 0, -.9), postbox=(-12.5, 0, .6), vending=(-11.2, 0, -.35), vending2=(-21.4, 0, -5.4),
         k_register=(-1.5, 0, -13.7), k_snack=(-5.6, 0, -14.1), k_drink=(-6.4, 0, -17.2), k_icecream=(-1.75, 0, -16.8), k_bread=(-8.1, 0, -14.2), k_oden=(-1.5, 0, -12.4), k_magazine=(-5.6, 0, -11.3), k_cat=(-3.4, 0, -9.2),
         p_swing=(9.2, 0, 9.6), p_slide=(18.9, 0, 3.6), p_sand=(16.6, 0, 8.6), p_wc=(8.4, 0, 4.4), p_bench=(12.6, 0, .9), s_temizu=(-26.2, YS, -18.6), s_bell=(-22.2, YS + .47, -24.05), s_omikuji=(-17.3, YS, -17.8), s_ema=(-16.4, YS, -22.4), s_tree=(-26.6, YS, -22.0), s_drum=(-23.95, YS + .62, -27.85), s_altar=(-22.2, YS + .62, -27.6), s_mikoshi=(-20.95, YS + .62, -28.0), s_hall=(-22.2, YS + .62, -26.4), s_engawa=(-17.75, YS + .62, -28.2), s_box=(-22.2, YS, -23.9), s_orb=(-24.6, YS, -23.6), s_broom=(-17.2, YS, -25.9), s_nine=(-28.9, YS, -18.0), s_gap=(-14.5, YS, -28.5), s_gourd=(-27.2, YS, -27.1), cat0=(-9.5, 0, 9.0 - .9), cat1=(1.5, 0, -15.8), cat2=(-25.5, YS + .45, -20.3), cat3=(13.0, 0, 11.2), cat4=(-13.3, 0, 13.3), slideTop=(17.8, 1.6, 3.6), slideEnd=(14.7, 0, 3.6))
     [a.spot(k, *v) for k, v in S.items()]
