@@ -3,6 +3,7 @@
 // 每个场景在自己的局部坐标里搭（地面 y = 0），root 放到 ORIGIN；互动点返回世界坐标
 // ============================================================
 import * as THREE from 'three';
+import { breeze } from '../wind';
 import { finishStreet, sandbarEdges } from './surfaceDetail';
 import { shopView, stockShelves } from './shopGoods';
 import { skyline } from './skyline';
@@ -453,7 +454,18 @@ export function buildRoof(O: THREE.Vector3): Place {
     objs: { train, stars },
     anim: (dt, t) => {
       train.position.x += dt * 9; if (train.position.x > 80) train.position.x = -100;
-      for (const [c, k] of [[c1, 0], [c2, 1.3]] as const) { const p = c.geometry.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setZ(i, Math.sin(t * 2.2 + p.getX(i) * 4 + k) * 0.04 * (0.35 - y)); } p.needsUpdate = true; }
+      for (const shirt of [c1, c2]) {
+        const p = shirt.geometry.attributes.position;
+        const gust = breeze(O.x + shirt.position.x, O.z + shirt.position.z, shirt === c1 ? .17 : .32);
+        for (let i = 0; i < p.count; i++) {
+          const x = p.getX(i), drop = .365 - p.getY(i);
+          // 衣夹处不动，布边滞后；褶皱改变法线，背光时也能看出起伏。
+          const pleat = Math.sin(x * 24 + drop * 2.8 + gust) * .028;
+          p.setZ(i, drop * (gust * .14 + pleat + .031 * Math.sin(t * 4.2 + x * 6 - drop * 5)));
+        }
+        p.needsUpdate = true;
+        shirt.geometry.computeVertexNormals();
+      }
     },
   };
 }

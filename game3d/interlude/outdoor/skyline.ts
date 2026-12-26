@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { windTime } from '../wind';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { M, paint, groundShadows } from './kit';
 
@@ -46,11 +47,17 @@ export function skyline(radius: number, n: number, seed = 1, groundCol = 0x8a8f7
   const lights = mat.userData.windowLights = { value: 0 };
   mat.onBeforeCompile = shader => {
     shader.uniforms.uWindowLight = lights;
-    shader.fragmentShader = 'uniform float uWindowLight;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
+    shader.uniforms.townTime = windTime;
+    shader.fragmentShader = 'uniform float uWindowLight, townTime;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
       vec3 facade = texture2D(map, vMapUv).rgb;
       float lit = smoothstep(.24, .52, facade.r - facade.b);
       diffuseColor.rgb *= facade;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .58, .24), lit * uWindowLight);
+      // 只在夜里改变少量房间的灯光。变化按房间成组，过渡约两秒。
+      vec2 cell = floor(vMapUv * 8.);
+      float seed = fract(sin(dot(cell, vec2(11.37, 73.62))) * 4621.);
+      float occupied = smoothstep(-.98, -.89, sin(townTime * (.09 + .037 * seed) + seed * 93.));
+      vec3 room = mix(vec3(.18, .15, .21), vec3(1., .58, .24), .23 + .77 * occupied);
+      diffuseColor.rgb = mix(diffuseColor.rgb, room, lit * uWindowLight);
     `);
   };
   const towers: THREE.BufferGeometry[] = [];

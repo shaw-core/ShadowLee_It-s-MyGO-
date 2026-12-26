@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { outdoor, saveOutdoor, SkyMode } from './state';
 import { PlaceId, AreaId, UP_ORIGIN, FLOOR as F } from '../homeScene';
 import { DOORS } from './placesFar';
+import { breeze, updateWind } from '../wind';
 import type { BeatPanel, ClawMachine } from './arcadeProps';
 import { synthTone, synthNoise } from '../../../core/audio';
 import { score } from '../../../core/score';
@@ -342,6 +343,7 @@ export class OutdoorGame {
   // ============================================================ 每帧
   tick(dt: number) {
     this.t += dt;
+    updateWind(this.t, outdoor().mode);
     const v = this.v, a = this.area;
     const pl = v.areas?.[a]?.place; pl?.anim?.(dt, this.t);
     if (this.stars?.visible) this.stars.position.copy(v.camera.position);
@@ -772,7 +774,12 @@ export class OutdoorGame {
   }
   private tickSwing(dt: number) {
     const s = this.swing; const pl = this.v.areas?.park?.place;
-    if (pl) for (const k of ['seatL', 'seatR'] as const) { const seat = pl.objs[k] as THREE.Object3D; if (!s || seat !== s.seat) seat.rotation.x = Math.sin(this.t * 0.8 + (k === 'seatR' ? 1 : 0)) * 0.04; }
+    if (pl) for (const k of ['seatL', 'seatR'] as const) {
+      const seat = pl.objs[k] as THREE.Object3D;
+      if (seat === s?.seat) continue;
+      const lag = k === 'seatR' ? .54 : .35;
+      seat.rotation.x = breeze(pl.root.position.x - 9, -1, lag) * .044 + Math.sin(this.t * 2.2 + lag * 7) * .012;
+    }
     if (!s) return;
     s.phase += dt * 2.2; s.amp = Math.max(0.1, s.amp - dt * 0.03);
     const ang = Math.sin(s.phase) * s.amp; s.seat.rotation.x = ang;

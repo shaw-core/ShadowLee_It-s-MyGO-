@@ -1,5 +1,6 @@
 // 近景装饰不参与 BVH，按形状与材质合批。尺寸和点位都在各自场景的局部坐标中。
 import * as THREE from 'three';
+import { inWind } from '../wind';
 import { groundCover } from './surfaceDetail';
 import { C, M, decal, glow, groundShadows, paint, rnd, toon } from './kit';
 
@@ -13,13 +14,13 @@ function batch(geometry: THREE.BufferGeometry, cast = true, material: THREE.Mate
     matrices.push(new THREE.Matrix4().makeRotationFromEuler(rotation).scale(new THREE.Vector3(w, h, d)).setPosition(x, y, z));
     colors.push(color);
   };
-  const draw = (root: THREE.Group) => {
+  const draw = (root: THREE.Group, movement?: 'leaves' | 'stems') => {
     if (!colors.length) return;
     const mesh = new THREE.InstancedMesh(geometry, material, colors.length);
     colors.forEach((color, i) => { mesh.setColorAt(i, new THREE.Color(color)); mesh.setMatrixAt(i, matrices[i]); });
     mesh.castShadow = cast; mesh.receiveShadow = true;
     mesh.userData.keepMat = mesh.userData.noCollide = true;
-    root.add(mesh);
+    root.add(movement ? inWind(mesh, movement) : mesh);
   };
   return { put, draw };
 }
@@ -78,7 +79,10 @@ function garden() {
     }
   };
   return { canopy, flowers, leaf: crowns.put, bud: small.put, stem: stems.put, box: wood.put,
-    draw(root: THREE.Group) { for (const layer of [crowns, small, stems, wood, roots]) layer.draw(root); } };
+    draw(root: THREE.Group) {
+      crowns.draw(root, 'leaves'); small.draw(root, 'leaves'); stems.draw(root, 'stems');
+      wood.draw(root); roots.draw(root);
+    } };
 }
 
 export function parkGarden(root: THREE.Group, trees: number[][]) {

@@ -35,6 +35,8 @@ import { makeSky } from './sky';
 import { makeBouncePass } from './bounce';
 import { addLivingDetails } from './roomDetails';
 import { lightArea } from './lighting';
+import { updateBeachTracks } from './outdoor/beachTracks';
+import { breeze, windTime } from './wind';
 import { FollowCamera } from './followCamera';
 import { makeSunShafts, footShadows } from './atmos';
 import { INTERLUDE_SHITSU_BARKS as SB, INTERLUDE_EXAMINE as EX } from '../../story/interlude_barks';
@@ -1200,7 +1202,7 @@ export class Villa {
     }
     this.aimLights(d);
   }
-  /** 太阳跟着角色走（阴影只算附近）；补光从镜头上方打过来；边缘光方向换到视空间 */
+  /** 太阳的阴影范围跟随角色，镜头上方提供微弱补光。 */
   private aimLights(d: THREE.Vector3) {
     this.sun.position.copy(d).add(SUN_OFS); this.sun.target.position.copy(d);
     this.fill.position.copy(this.camera.position).add(V3(0, 1.5, 0)); this.fill.target.position.copy(d);
@@ -1218,15 +1220,19 @@ export class Villa {
     for (const f of this.extraTick) f(dt);
     this.outdoor?.tick(dt);
     this.skyMat.uniforms.time.value += dt;
+    if (this.area === 'beach' && this.home.place) {
+      updateBeachTracks(this.home.place, this.dousha.object.position, this.onGround, windTime.value);
+    }
     this.musicTick();
     if (this.run && this.ship) this.run.fpHit = this.ship.fp;   // 第一视角：判定放在马桶上
     this.dousha.update(dt); this.shitsu.update(dt);
     // 窗帘
     for (const [ci, c] of this.curtains.entries()) {
       const p = c.geometry.attributes.position as THREE.BufferAttribute, base = c.geometry.userData.base as Float32Array;
+      const gust = breeze(c.position.x, c.position.z, .25);
       for (let i = 0; i < p.count; i++) {
         const y = base[i * 3 + 1], low = (1.05 - y) / 2.1;
-        p.setZ(i, base[i * 3 + 2] - this.winOpen * low * (0.35 + Math.sin(performance.now() / 180 + y * 3 + ci) * 0.2));
+        p.setZ(i, base[i * 3 + 2] - this.winOpen * low * (0.31 + gust * 0.18 + Math.sin(windTime.value * 4 + y * 3 + ci) * 0.085));
       }
       p.needsUpdate = true;
     }

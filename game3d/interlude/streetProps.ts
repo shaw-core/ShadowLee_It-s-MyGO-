@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { surface } from './surface';
+import { inWind } from './wind';
 import { details, type Detail } from './roomDetails';
 import { toon, rgeo, canvasTex, loadInterludeTex } from './props';
 
@@ -243,7 +244,7 @@ export function makeStreetTree(scale = 1, hueShift = 0): THREE.Group {
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     return geo.scale(1.12, 0.86, 1.08).translate(x, y, z);
   });
-  g.add(new THREE.Mesh(mergeGeometries(crowns), toon(0xffffff, null, { vertexColors: true })));
+  g.add(inWind(new THREE.Mesh(mergeGeometries(crowns), toon(0xffffff, null, { vertexColors: true })), 'leaves'));
 
   // 树冠边上的新叶与树池草丛合成一批，轮廓随树的尺寸错开。
   const foliage: Detail[] = [], leaves: Detail[] = [];
@@ -257,7 +258,7 @@ export function makeStreetTree(scale = 1, hueShift = 0): THREE.Group {
         size, size * 0.74, size, tint.getHex()]);
     }
   }
-  details(g, leaves, leafSprig());
+  inWind(details(g, leaves, leafSprig()), 'leaves');
   for (let i = 0; i < 36; i++) {
     const a = 2.4 * i + scale * 7, y = 2.31 + i / 23;
     const r = 1.1 - 0.76 * (y - 2.95) ** 2;
@@ -265,7 +266,7 @@ export function makeStreetTree(scale = 1, hueShift = 0): THREE.Group {
     foliage.push([r * Math.cos(a), y, 0.9 * r * Math.sin(a), 0.69, 0.37, 0.6, tint.getHex()]);
     if (i < 12) foliage.push([0.31 * Math.cos(a), 0.205, 0.32 * Math.sin(a), 0.29, 0.2, 0.26, i % 2 ? 0x7ea458 : 0x567742]);
   }
-  details(g, foliage, new THREE.IcosahedronGeometry(0.5, 0));
+  inWind(details(g, foliage, new THREE.IcosahedronGeometry(0.5, 0)), 'leaves');
   g.scale.setScalar(scale);
   return g;
 }

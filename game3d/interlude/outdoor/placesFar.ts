@@ -2,6 +2,7 @@
 // 坐车去的场景：家门口的地铁站（站厅 + 站台 + 列车）、商店街、电玩城、Livehouse 后台、终点站（隐藏）
 // ============================================================
 import * as THREE from 'three';
+import { inWind } from '../wind';
 import {
   Place, M, B, F, C, S, decal, panel, glow, point, tagAll, toon, rnd, paint,
   tileTex, plankTex, concreteTex, stripeTex, signTex, bench, figure, lanternString, stall, shell, groundShadows, streetSurface,
@@ -255,7 +256,7 @@ export function buildShotengai(O: THREE.Vector3): Place {
     g.add(F(3.6, 0.1, 0.1, toon(0x5a4a3a), 0, 2.65, 0));
     const awning = surface('fabric', 0xffffff, stripeTex(s.bg, '#fff1d6', 10));
     awning.side = THREE.DoubleSide;
-    g.add(M(canvas, awning, 0, 0, 0, false));
+    g.add(inWind(M(canvas, awning, 0, 0, 0, false), 'hem'));
     g.add(panel(3.0, 0.75, glowT(signTex(s.bg, '#ffffff', s.kind), 1.05), 0, 3.85, 0.101, 0));
   }
   // 入口上方与街尾也能看到同一排窗户
@@ -340,7 +341,7 @@ export function buildArcade(O: THREE.Vector3): Place {
     }
     c.fillStyle = '#ffecdf90'; c.fillRect(0, 224, 256, 15); c.fillRect(0, 242, 256, 4);
   });
-  const puri = new THREE.Group(); puri.position.set(5, 0, 3.2); root.add(puri); puri.add(B(2.0, 2.4, 1.8, toon(0xff9ac8), 0, 1.2, 0, 0.08)); const curtain = M(new THREE.PlaneGeometry(1.2, 1.8, 32, 1), Object.assign(surface('fabric', 0xffffff, fabric), { side: THREE.DoubleSide }), 0, 1.1, -0.92, false); puri.add(curtain);
+  const puri = new THREE.Group(); puri.position.set(5, 0, 3.2); root.add(puri); puri.add(B(2.0, 2.4, 1.8, toon(0xff9ac8), 0, 1.2, 0, 0.08)); const curtain = M(new THREE.PlaneGeometry(1.2, 1.8, 32, 1), Object.assign(surface('fabric', 0xffffff, fabric), { side: THREE.DoubleSide }), 0, 1.1, -0.92, false); puri.add(inWind(curtain, 'curtain'));
   const folds = curtain.geometry.attributes.position;
   for (let i = 0; i < folds.count; i++) folds.setZ(i, -0.04 * (1 + Math.sin(folds.getX(i) * 8 * Math.PI / 0.6)));
   curtain.geometry.computeVertexNormals();

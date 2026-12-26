@@ -4,6 +4,7 @@
 // 所有网格都标 keepMat（不走 homeScene 的调色板替换），默认进碰撞；地贴、灯光、装饰小件标 noCollide
 // ============================================================
 import * as THREE from 'three';
+import { inWind } from '../wind';
 import { finishStreet } from './surfaceDetail';
 import { surface } from '../surface';
 import { toon as matte, rgeo, canvasTex, rnd, loadInterludeTex } from '../props';
@@ -235,7 +236,7 @@ export function stall(awningA: string, awningB: string, w = 2.2) {
   g.add(B(w, 0.9, 0.5, wood, 0, 0.45, 0.35, 0.02));
   const aw = M(new THREE.PlaneGeometry(w + 0.3, 1.3, 1, 6), toon(0xffffff, stripeTex(awningA, awningB, 8, [2, 1]), { side: THREE.DoubleSide }), 0, 2.35, 0.1, false);
   aw.rotation.x = -Math.PI / 2 + 0.35; const p = aw.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin((p.getY(i) + 0.65) * 2.4) * 0.06); aw.geometry.computeVertexNormals(); g.add(aw);
-  const fr = M(new THREE.PlaneGeometry(w + 0.3, 0.28), toon(0xffffff, stripeTex(awningA, awningB, 8, [2, 1]), { side: THREE.DoubleSide }), 0, 2.02, 0.75, false); g.add(fr);
+  const fr = M(new THREE.PlaneGeometry(w + 0.3, 0.28, 20, 3), toon(0xffffff, stripeTex(awningA, awningB, 8, [2, 1]), { side: THREE.DoubleSide }), 0, 2.02, 0.75, false); g.add(inWind(fr, 'stall'));
   return g;
 }
 /** 可动的人形剪影（远处的路人 / 站台上的人影）——简单的胶囊人 */
