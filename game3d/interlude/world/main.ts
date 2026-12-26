@@ -63,7 +63,7 @@ function autoTier(): Tier {
   if (/RTX|RX [5-9]\d{3}|Radeon Pro|Apple M\d|GTX 1[06-9]|Arc/i.test(gpu) && mem >= 8) return 'high'; if (/Intel|HD Graphics|Mali|Adreno/i.test(gpu)) return /Iris|Xe/i.test(gpu) ? 'medium' : 'low'; return 'medium';
 }
 
-const GUGU_BGM: Record<string, string> = { gugu: 'gugu', clinic: 'gugu', agency: 'gugu', lab: 'gugu_b', crema: 'gugu_b', cell: 'gugu_b' };
+const GUGU_BGM: Record<string, string> = { gugu: 'gugu', clinic: 'pt_clinic', agency: 'pt_detective', lab: 'pt_basement', crema: 'pt_crema', cell: 'gugu_b' };
 export class World {
   stage!: Stage; ui: Ui; wipe: Wipe; tier: Tier = autoTier(); A: AreaScene | null = null; area = ''; player = new Player(this); npcs = new Npcs(this); t = 0;
   dousha!: Actor; shitsu!: Actor; /** 客人：见过面、用到了才加载 */ guests = new Map<Who, Actor>(); /** 除了豆沙以外的人 */ get others() { return [this.shitsu, ...this.guests.values()]; } keys = new Set<string>(); busy = 0; carry: { kind: Carry; obj: THREE.Object3D } | null = null; modal: Modal | null = null; private overlay = 0;
@@ -75,7 +75,7 @@ export class World {
   }
   get me() { return this.dousha.object.position; }
   get going2() { return this.going; }
-  /** 牌桌自己管镜头 */ modalCam: ((c: THREE.PerspectiveCamera, dt: number) => void) | null = null; /** 阁楼唱片机选的曲子 */ houseMusic = 'interlude';
+  /** 牌桌自己管镜头 */ modalCam: ((c: THREE.PerspectiveCamera, dt: number) => void) | null = null; /** 阁楼唱片机选的曲子 */ houseMusic = '';
   get S() { return this.A!.spots; }
   get locked() { return this.going || (!!this.modal && !this.modal.free) || this.overlay > 0; }
   dyn(n: string) { return this.A?.dyn[n] as THREE.Group | undefined; }
@@ -202,7 +202,7 @@ export class World {
   zoneGlyph(): Glyph { const m = outdoor().mode; return this.A?.json.outdoor ? m : AREAS[this.area]?.g ?? 'panda'; }
   private music() {
     let id: string | null | undefined = this.modal?.music; if (id === null) { if (this.bgm !== null) { this.bgm = null; score.scene(null); } return; }
-    if (id === undefined) { const m = outdoor().mode, o = m === 'festival' ? 'festival' : m === 'dusk' ? 'outdoor' : 'night_walk'; id = this.area === 'town' ? this.town.music() ?? o : GUGU_BGM[this.area] ?? this.far.music(this.area) ?? (this.A?.json.outdoor ? o : this.area === 'house' ? this.houseMusic : 'interlude'); } if (id !== this.bgm) { this.bgm = id; score.scene(id || null); }
+    if (id === undefined) { const m = outdoor().mode, o = m === 'festival' ? 'pt_matsuri' : m === 'dusk' ? 'pt_dusk_walk' : 'pt_night'; id = this.area === 'town' ? this.town.music() ?? o : GUGU_BGM[this.area] ?? this.far.music(this.area) ?? (this.A?.json.outdoor ? o : this.area === 'house' ? this.houseMusic || (m === 'dusk' ? 'pt_home' : 'pt_home_night') : 'interlude'); } if (id !== this.bgm) { this.bgm = id; score.scene(id || null); }
   }
   // ======================================================== 对外（测试和 React 用）
   resize() { this.stage.resize(); }

@@ -122,6 +122,6 @@ export function setupTown(w: World): TownCtl {
     const g = gold() ? 1 : 0; if (Math.abs(g - goldK) > .001) { goldK += Math.sign(g - goldK) * Math.min(Math.abs(g - goldK), dt * .5); const G = w.stage.sky.look.grade.gain; w.stage.post.final.mat.uniforms.uGain.value.set(G[0] * (1 + goldK * .13), G[1] * (1 - goldK * .02), G[2] * (1 - goldK * .1)); }
   });
   function zone() { if (w.area !== T) return 'house'; const p = w.me; if (p.x < -12 && p.z < -9.5) return 'shrine'; const L: [string, number, number][] = [['house', -16, 5], ['konbini', -5, -12], ['park', 13, 6], ['river', 23, -11], ['subway', 14.3, -11], ['bus', 23, 1.6]]; let b = 'house', d = 1e9; for (const [k, x, z] of L) { const q = Math.hypot(p.x - x, p.z - z); if (q < d) { d = q; b = k; } } return b; }
-  function music() { const p = w.me; if (p.x < -12 && p.z < -13) return o.mode === 'festival' ? 'festival' : 'shrine'; if (p.x > -9.6 && p.x < 1.2 && p.z < -10.3 && p.z > -18.6) return 'interlude'; return null; }
+  function music() { const p = w.me; if (p.x < -12 && p.z < -13) return o.mode === 'festival' ? 'pt_matsuri' : 'shrine'; if (p.x > -9.6 && p.x < 1.2 && p.z < -10.3 && p.z > -18.6) return 'interlude'; return null; }
   void D2R; return { zone, music, canBark, album, gacha, snap };
 }

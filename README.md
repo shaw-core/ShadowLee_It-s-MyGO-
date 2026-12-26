@@ -55,7 +55,7 @@ https://shaw-core.github.io/ShadowLee_It-s-MyGO-/
 * **家**：地上三层加一层地下影院。客厅、厨房、厕所直播间、卧室、阁楼、晾衣台都能走进去，架子上可以亲手摆放收集来的东西。
 * **小镇**：便利店、公园、神社、河堤和咕咕街都走着去；商店街、海边、电玩城、Livehouse 坐地铁去，车厢里也能走动。天色有傍晚、夜晚、雨天和夏日祭四种。
 * **桌游**：情书对决（2–4 人）、黑白10点半（2–5 人）、熊猫小路、熊猫铭刻。先选游戏，再选和谁一起玩。
-* **厕所大战**：四个难度的弹幕射击，可以换主控和对手。
+* **厕所大战**：弹幕肉鸽。早期合租，只能在厕所里直播，而直播就是和观众打一场弹幕战。每局随机抽章节、关卡和 Boss，路上的选择通向四个结局；四个难度，可以换主控和对手。
 * **电玩城**：三种音乐游戏、赛车、娃娃机、推币机，用的都是随身听里的歌。
 * **乐器**：钢琴、吉他、贝斯、架子鼓和一台真的能调音色的合成器。
 * **熊猫币**：一开始有 50 枚，几乎所有游戏都能赚。
@@ -137,7 +137,7 @@ https://shaw-core.github.io/ShadowLee_It-s-MyGO-/
 | --------- | ------------------- |
 | 掏出随身听     | `M`（或主菜单 / 暂停菜单里的「随身听」） |
 
-每个场景都有自己的原创配乐；想听那几首 8bit 歌，就掏出随身听，场景配乐会自动安静下来。
+每个场景都有自己的配乐；想听那几首 8bit 歌，就掏出随身听，场景配乐会自动安静下来。
 
 音量、画质（流畅 / 均衡 / 精致）、减少晃动、对话速度等可以在「设置」里调整。
 
@@ -240,7 +240,7 @@ npm run preview
 * 新的对话系统：立绘表情、打字机、纸条卡片、回看、自动与快进。
 * 新增《豆沙的手账》、关卡选择、结算页、暂停菜单与设置（音量 / 画质 / 减少晃动 / 对话速度）。
 * 进度改为本地存档，下次打开会从上次的位置继续。
-* 每个场景都有原创配乐（现场合成）；原来的 BGM 变成了一个随身听小道具。
+* 章节里的每个场景都有原创配乐（现场合成）；原来的 BGM 变成了一个随身听小道具。
 * 第二章关卡之间加入 3D 分镜漫画，背景加入整块漂浮的街区。
 * 真结局变成「她们的房间」：通关第一章即可进入（2D），通关第二章后可以切换到 3D。
 
@@ -308,6 +308,41 @@ npm run preview
 * 神社里的一些小彩蛋致敬了上海爱丽丝幻乐团的《东方Project》，配乐是本项目的原创曲，没有使用原曲。
 * 诊所、火葬场和事务所是恶搞设定，与任何真实机构无关。
 * 家里电视和 Livehouse 大屏幕上的视频由哔哩哔哩官方外链播放器播放，内容归原作者所有。
+
+### 间章的背景音乐
+
+以下曲子来自 [PeriTune](https://peritune.com/)（作曲：むつき醒），都是 2026 年 2 月以前发布的版本，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 使用。改动：转成 mp3、统一音量、为了循环在末尾接了开头 3 秒。神社、电玩城、咕咕街、赛车和厕所大战的其余曲子是本项目自己写的。
+
+<details>
+<summary>曲目表</summary>
+
+| 用在哪里 | 曲名 |
+| --- | --- |
+| 家·傍晚 | [Laid Back3](https://peritune.com/blog/2021/04/06/laid_back3/) |
+| 家·夜晚 | [Gentle Theme2](https://peritune.com/blog/2018/11/21/gentle_theme2/) |
+| 傍晚的街上 | [Ramble](https://peritune.com/blog/2015/10/09/ramble/) |
+| 夜路、雨天 | [Recollection](https://peritune.com/blog/2022/05/03/recollection/) |
+| 咕咕诊所 | [NoWay3](https://peritune.com/blog/2018/10/06/noway3/) |
+| 诊所地下 | [Spook4](https://peritune.com/blog/2018/09/28/spook4/) |
+| 咕咕侦探事务所 | [Investigation2](https://peritune.com/blog/2016/01/17/investigation2/) |
+| 咕咕火葬场 | [Puppet](https://peritune.com/blog/2016/08/30/puppet/) |
+| 夏日祭 | [Ohayashi2](https://peritune.com/blog/2020/09/13/ohayashi2/) |
+| 咖啡店 | [Coffee Lounge](https://peritune.com/blog/2016/08/17/coffee_lounge/) |
+| 唱片店 | [Verdure2](https://peritune.com/blog/2016/08/27/verdure2/) |
+| 海边 | [Resort5](https://peritune.com/blog/2021/08/09/resort5/) |
+| 地铁 | [Sparkle](https://peritune.com/blog/2015/08/14/sparkle/) |
+| 商店街 | [RetroRoman City](https://peritune.com/blog/2021/07/20/retroroman_city/) |
+| 终点站 | [RainDrop](https://peritune.com/blog/2022/07/11/raindrop/) |
+| 熊猫小路 | [Hanagoyomi2](https://peritune.com/blog/2021/03/29/hanagoyomi2/) |
+| 熊猫铭刻 | [Michikusa3](https://peritune.com/blog/2019/11/05/michikusa3/) |
+| 黑白10点半 | [TaishoRoman Theme2](https://peritune.com/blog/2020/11/19/taishoroman_theme2/) |
+| 情书对决 | [Afternoon Garden](https://peritune.com/blog/2022/07/16/afternoon_garden/) |
+| 厕所大战 第二层 | [Battle Fun](https://peritune.com/blog/2021/04/13/battle_fun/) |
+| 厕所大战 第二层 Boss | [Thunderclap](https://peritune.com/blog/2021/06/30/thunderclap/) |
+| 厕所大战 最后的 Boss | [BattleField5](https://peritune.com/blog/2020/08/25/battlefield5/) |
+| 厕所大战 最后一层 | [Rapid5](https://peritune.com/blog/2021/03/15/rapid5/) |
+
+</details>
 
 人物体素模型的画法参考了 [@Douglath](https://github.com/Douglath) 的开源 skill [voxel-chibi-character](https://github.com/Douglath/voxel-chibi-character)（代码与文档为 Apache-2.0）。本项目只借鉴其中的画法规则，没有复制该仓库或其角色模型包里的任何角色资产。
 
@@ -392,4 +427,4 @@ Made with React, TypeScript and Three.js.
 - v0.18.0：可玩性样板——第二章切换图层不再让人头晕，改成在线框层待久了才会晕；第一章第 2 话、第二章第 2 关按「一关只讲一件事」重做。说明见 `docs/GAMEPLAY_v0.18.md`。
 - v0.18.1：「七点」不再是开播时间——钟停在豆沙发「马上开播」动态的那一刻；客厅的钟换成熊猫闹钟；手账和弹幕补上直播间的梗与室友姐的日常小事；真结局房间的电脑里可以看概念 MV《折纸的世界-二人的房间》，还多了一个装着豆沙语音和表情包的「沙按钮」；第 6 话弹幕里飘表情包，第二章摸熊猫时豆沙会说话，档案馆的电视墙里藏着两台小电视。
 - v0.18.2：隐藏档案馆里的 Kimo熊 躲进了角落的一台旧电视，敲一下才会现身（「……被你发现了啊。」），世界随之变成黑白的那一层，Kimo熊会回答关于档案馆的问题；入口的「小电视」彩蛋换到更显眼的大屏上。
-- v0.35.0：间章整个重建。家变成地上三层加地下影院，家门口是一座能连着走完的箱庭小镇，新增咕咕街、地铁车厢、店铺室内；画面换成离线烘焙光照加卡通渲染；桌游、厕所大战、电玩城和街上的小游戏都重做了表现。详见 `docs/CHANGELOG.md` 与 `docs/INTERLUDE_DESIGN.md`。
+- v0.35.0：间章整个重建。家变成地上三层加地下影院，厕所大战改成随机章节的多结局肉鸽，家门口是一座能连着走完的箱庭小镇，新增咕咕街、地铁车厢、店铺室内；画面换成离线烘焙光照加卡通渲染；桌游、厕所大战、电玩城和街上的小游戏都重做了表现。详见 `docs/CHANGELOG.md` 与 `docs/INTERLUDE_DESIGN.md`。
