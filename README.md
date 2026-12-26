@@ -11,7 +11,7 @@ https://shaw-core.github.io/ShadowLee_It-s-MyGO-/
 
 建议使用桌面端 Chrome、Edge 或其他现代浏览器，并开启声音以获得完整体验。
 
-当前版本：**v0.18.2**
+当前版本：**v0.36.0**
 
 ---
 
@@ -204,6 +204,17 @@ npm run preview
 
 ## 当前版本特色
 
+### v0.36 系列（间章）
+
+* 更新家具、植被、店面和站台，用不同的光泽表现木料、金属、玻璃与织物。河流与海面会映出周围景物。
+* [场景对照](docs/qa/astra/world/) · [各处入口实景](docs/qa/astra/entries/)
+
+### v0.35 系列（间章）
+
+* 二楼挂历可切换傍晚、夜晚、雨天和夏日祭，窗外天色、客厅和卧室的光影随之变化。
+* 商店街、地铁等 11 个地点增加了材质和环境细节，调整了进出门、上楼和乘车返程的交互。
+* 点开第一张照片后才加载间章，档案馆也改为按需加载。[同机位对照和流程截图](docs/qa/astra/)
+
 ### v0.14.0（大更新）
 
 * 两章全部重做：第一章换成手绘像素美术（七个场景、角色动画、立绘表情），第二章换成精致低模 + 柔光（浮空小岛、云海、天空、泛光后期）。
@@ -217,7 +228,7 @@ npm run preview
 * 第二章关卡之间加入 3D 分镜漫画，背景加入整块漂浮的街区。
 * 真结局变成「她们的房间」：通关第一章即可进入（2D），通关第二章后可以切换到 3D。
 
-完整版本记录可在游戏内的构建历史中查看。
+完整版本记录见 [更新日志](docs/CHANGELOG.md)。
 
 ---
 
@@ -263,6 +274,8 @@ npm run preview
 - This work is based on "[Street_[town]](https://sketchfab.com/3d-models/street-town-f6ffeb1103814fd08f093c21575776e5)" by Comicaroid licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/)
 
 （改动：拼在一起、把房子放进街道里的一块空地、拿掉厕所门板、换成卡通材质并压缩。）间章的卡牌小游戏卡面用的是粉丝站「沙按钮」的表情包（已获二创授权）。
+
+间章里的搪瓷锅、盆栽、台灯、小黄鸭和手柄来自 [Poly Haven](https://polyhaven.com/)（CC0），熊猫玩偶来自 [Mint](https://mint.gg/free-3d-models/plush-panda-toy)（CC0）。详见[道具来源清单](public/interlude/props/LICENSE.txt)。本次场景更新复用项目内的街道贴图，新增的窗格、铺装与阴影由程序绘制。
 
 人物体素模型的画法参考了 [@Douglath](https://github.com/Douglath) 的开源 skill [voxel-chibi-character](https://github.com/Douglath/voxel-chibi-character)（代码与文档为 Apache-2.0）。本项目只借鉴其中的画法规则，没有复制该仓库或其角色模型包里的任何角色资产。未经许可，请勿将本项目整体或其中的原创内容用于商业用途。
 

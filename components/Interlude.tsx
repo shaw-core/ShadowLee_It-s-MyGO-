@@ -5,7 +5,7 @@
 import { openWalkman } from './Walkman';
 import { Headphones } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
-import { Villa } from '../game3d/interlude/home';
+import type { Villa } from '../game3d/interlude/home';
 import { sfx } from '../core/audio';
 
 export const MEMORY_CAPTIONS = [
@@ -86,6 +86,7 @@ const Unfold: React.FC<{ i: number; ready: boolean; onDone: () => void }> = ({ i
 // ---------- 一段回忆 ----------
 export const Memory: React.FC<{ index: number; onExit: () => void }> = ({ index, onExit }) => {
   const host = useRef<HTMLDivElement>(null);
+  const game = useRef<Villa | null>(null);
   const [ready, setReady] = useState(false);
   const [entered, setEntered] = useState(false);
   const [prog, setProg] = useState(0);
@@ -94,19 +95,30 @@ export const Memory: React.FC<{ index: number; onExit: () => void }> = ({ index,
   const exitRef = useRef(onExit); exitRef.current = onExit;
 
   useEffect(() => {
-    const game = new Villa(host.current!, {
-      progress: setProg,
-      photo: url => { sfx('confirm'); markSeen(index); setPhoto(url); },
-      exit: () => exitRef.current(),
-    });
+    // 照片展开时才下载 3D 场景，复用展开动画和原有的加载失败界面。
     let alive = true;
-    game.load().then(() => { if (!alive) return; game.start(); setReady(true); }).catch(e => { console.error(e); setErr(String(e?.message ?? e)); });
-    return () => { alive = false; game.dispose(); };
+    import('../game3d/interlude/home').then(async ({ Villa }) => {
+      if (!alive) return;
+      const instance = new Villa(host.current!, {
+        progress: setProg,
+        photo: url => { sfx('confirm'); markSeen(index); setPhoto(url); },
+        exit: () => exitRef.current(),
+      });
+      try { await instance.load(); } catch (e) { instance.dispose(); throw e; }
+      if (!alive) { instance.dispose(); return; }
+      // 纸片翻开时只显示已就位的一帧，避免后台连续渲染拖慢入场动画。
+      game.current = instance;
+      instance.frame();
+      setReady(true);
+    }).catch(e => {
+      if (alive) { console.error(e); setErr(String(e?.message ?? e)); }
+    });
+    return () => { alive = false; game.current?.dispose(); game.current = null; };
   }, [index]);
 
   return (
     <div className="fixed inset-0 z-50 bg-[#1b1622] overflow-hidden select-none">
-      <div ref={host} className="absolute inset-0" style={{ visibility: entered ? 'visible' : 'hidden' }} />
+      <div ref={host} className="absolute inset-0" style={{ visibility: ready ? 'visible' : 'hidden' }} />
       {/* 随身听：间章里也能随时掏出来（按 M 或点这里） */}
       {entered && (
         <button aria-label="随身听（M）" title="随身听（M）" onPointerDown={e => e.stopPropagation()} onClick={e => { e.currentTarget.blur(); openWalkman(); }}
@@ -114,7 +126,7 @@ export const Memory: React.FC<{ index: number; onExit: () => void }> = ({ index,
           <Headphones size={16} />
         </button>
       )}
-      {!entered && <Unfold i={index} ready={ready} onDone={() => setEntered(true)} />}
+      {!entered && <Unfold i={index} ready={ready} onDone={() => { setEntered(true); game.current?.start(); }} />}
       {!ready && !err && (
         <div className="absolute left-1/2 bottom-12 -translate-x-1/2 z-40 w-64">
           <div className="h-1 bg-white/15 rounded overflow-hidden"><div className="h-full bg-[#f6d7a7] transition-all" style={{ width: `${prog * 100}%` }} /></div>

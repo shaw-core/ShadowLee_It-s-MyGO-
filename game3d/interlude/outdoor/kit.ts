@@ -4,9 +4,12 @@
 // 所有网格都标 keepMat（不走 homeScene 的调色板替换），默认进碰撞；地贴、灯光、装饰小件标 noCollide
 // ============================================================
 import * as THREE from 'three';
-import { toon, rgeo, canvasTex, rnd } from '../props';
+import { surface } from '../surface';
+import { toon as matte, rgeo, canvasTex, rnd, loadInterludeTex } from '../props';
 
-export { toon, rgeo, canvasTex, rnd };
+export { rgeo, canvasTex, rnd };
+export const toon: typeof matte = (color, map, opts) => map?.userData.wood && !opts
+  ? surface('wood', color, map) : matte(color, map, opts);
 
 export interface Place {
   root: THREE.Group;
@@ -38,12 +41,42 @@ export const S = (r: number, m: THREE.Material, x = 0, y = 0, z = 0, collide = f
 export const decal = (w: number, d: number, m: THREE.Material, x: number, y: number, z: number, ry = 0) => {
   const o = M(new THREE.PlaneGeometry(w, d), m, x, y, z, false, false); o.rotation.set(-Math.PI / 2, 0, ry); return o;
 };
+/** 同一层的静态接触阴影合成一次绘制。尺寸为占地宽、深，边缘再各向外淡出约 30cm。 */
+type Footprint = [x: number, z: number, width: number, depth: number];
+let contactMat: THREE.MeshBasicMaterial;
+export function groundShadows(root: THREE.Group, y: number, footprints: Footprint[]) {
+  contactMat ??= new THREE.MeshBasicMaterial({
+    map: canvasTex(128, 128, c => {
+      // 从里到外逐层晕开，窄边在桌脚和墙根留下一圈柔和的暗部
+      for (let i = 0; i < 22; i++) {
+        const pad = 5 + i * 1.25;
+        c.fillStyle = 'rgba(36,24,49,0.033)';
+        c.beginPath(); c.roundRect(pad, pad, 128 - 2 * pad, 128 - 2 * pad, 28); c.fill();
+      }
+    }),
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetUnits: -2,
+  });
+  const batch = new THREE.InstancedMesh(new THREE.PlaneGeometry().rotateX(-Math.PI / 2), contactMat, footprints.length);
+  const m = new THREE.Matrix4();
+  footprints.forEach(([x, z, w, d], i) => batch.setMatrixAt(i, m.makeScale(w * 1.28 + 0.6, 1, d * 1.28 + 0.6).setPosition(x, y + 0.003, z)));
+  batch.userData.keepMat = batch.userData.noCollide = true;
+  root.add(batch);
+}
+
+/** 复用街道模型的外墙、玻璃与路面纹理，保持相同的铺贴尺度。 */
+export function streetSurface(name: 'wall_stucco' | 'window_sunset' | 'asphalt' | 'retaining_wall', repeat: [number, number], color = 0xffffff) {
+  const fallback = name === 'asphalt' ? asphaltTex(repeat) : concreteTex(name === 'window_sunset' ? '#9289a2' : '#ece6de', repeat);
+  const mat = name === 'window_sunset' ? surface('glass', color, fallback) : toon(color, fallback);
+  loadInterludeTex('street_' + name, fallback, { repeat, onReady: t => { mat.map = t; } });
+  return mat;
+}
+
 /** 竖直贴片（招牌、海报，贴在墙前 1cm） */
 export const panel = (w: number, h: number, m: THREE.Material, x: number, y: number, z: number, ry = 0) => {
   const o = M(new THREE.PlaneGeometry(w, h), m, x, y, z, false, false); o.rotation.y = ry; return o;
 };
 /** HDR 发光色（toneMapped false，亮度 >1 才会被辉光点亮） */
-export const glow = (hex: number, k = 1.6) => { const c = new THREE.Color(hex).multiplyScalar(k); return new THREE.MeshBasicMaterial({ color: c, toneMapped: false }); };
+export const glow = (hex: number, k = 1.6) => { const c = new THREE.Color(hex).multiplyScalar(k > 1.25 ? 1.25 + (k - 1.25) * 0.35 : k); return new THREE.MeshBasicMaterial({ color: c, toneMapped: false }); };
 export const glowTex = (t: THREE.Texture, k = 1.3) => new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(k, k, k), toneMapped: false, transparent: true });
 export const point = (root: THREE.Object3D, color: number, intensity: number, dist: number, x: number, y: number, z: number, shadow = false) => {
   const l = new THREE.PointLight(color, intensity, dist, 2); l.position.set(x, y, z);
@@ -53,7 +86,7 @@ export const point = (root: THREE.Object3D, color: number, intensity: number, di
 
 // ---------------- 程序贴图 ----------------
 const cache = new Map<string, THREE.Texture>();
-const memo = (k: string, f: () => THREE.Texture) => { if (!cache.has(k)) cache.set(k, f()); const t = cache.get(k)!.clone(); t.needsUpdate = true; return t; };
+const memo = (k: string, f: () => THREE.Texture) => { if (!cache.has(k)) cache.set(k, f()); const t = cache.get(k)!.clone(); if (k.startsWith('plank')) t.userData.wood = true; t.needsUpdate = true; return t; };
 const rep = (t: THREE.Texture, r: [number, number]) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(r[0], r[1]); return t; };
 const speckle = (c: CanvasRenderingContext2D, w: number, h: number, n: number, a: number, light = true) => {
   for (let i = 0; i < n; i++) { const g = light ? 255 : 0; c.fillStyle = `rgba(${g},${g},${g},${rnd() * a})`; c.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 2); }
@@ -63,8 +96,14 @@ export const tileTex = (base: string, grout: string, n = 4, r: [number, number] 
   c.fillStyle = grout; c.fillRect(0, 0, 512, 512); const s = 512 / n;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const col = new THREE.Color(base).offsetHSL(0, 0, (rnd() - 0.5) * jitter / 255);
-    c.fillStyle = '#' + col.getHexString(); c.fillRect(x * s + 3, y * s + 3, s - 6, s - 6);
-    c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect(x * s + 3, y * s + 3, s - 6, 4);
+    // 窄缝、釉面边缘和同一块砖内的漫反射渐变
+    const l = x * s + 1, t = y * s + 1;
+    const enamel = c.createLinearGradient(l, t, l + s * 0.45, t + s);
+    enamel.addColorStop(0, '#' + col.getHexString());
+    enamel.addColorStop(1, '#' + col.multiplyScalar(0.9).getHexString());
+    c.fillStyle = enamel; c.fillRect(l, t, s - 2, s - 2);
+    c.fillStyle = 'rgba(255,255,255,0.28)'; c.fillRect(l, t, s - 2, 1.5);
+    c.fillStyle = 'rgba(81,57,76,0.12)'; c.fillRect(l, t + s - 3, s - 2, 1);
   }
   speckle(c, 512, 512, 1500, 0.06);
 })), r);
@@ -89,7 +128,12 @@ export const plankTex = (base = '#b88a5e', r: [number, number] = [1, 1], vertica
 })), r);
 export const concreteTex = (base = '#bdb7ae', r: [number, number] = [1, 1]) => rep(memo('conc' + base, () => canvasTex(512, 512, c => {
   c.fillStyle = base; c.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 90; i++) { c.fillStyle = `rgba(${rnd() < 0.5 ? 255 : 60},${rnd() < 0.5 ? 255 : 60},${rnd() < 0.5 ? 255 : 60},0.03)`; c.beginPath(); c.arc(rnd() * 512, rnd() * 512, 10 + rnd() * 50, 0, 7); c.fill(); }
+  for (let i = 0; i < 90; i++) {
+    const x = rnd() * 512, y = rnd() * 512, radius = 15 + rnd() * 65;
+    const grain = c.createRadialGradient(x, y, 0, x, y, radius);
+    grain.addColorStop(0, rnd() < 0.5 ? '#fff8ea19' : '#453f5013'); grain.addColorStop(1, '#ffffff00');
+    c.fillStyle = grain; c.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
+  }
   speckle(c, 512, 512, 6000, 0.12, false); speckle(c, 512, 512, 3000, 0.1);
 })), r);
 export const sandTex = (r: [number, number] = [1, 1]) => rep(memo('sand', () => canvasTex(512, 512, c => {
@@ -139,7 +183,7 @@ export function signTex(bg: string, fg: string, kind: 'konbini' | 'fish' | 'disc
 
 // ---------------- 常用道具 ----------------
 export function bench(len = 1.6, color = 0xc49568) {
-  const g = new THREE.Group(); const wood = toon(color), metal = toon(0x4a4e5a);
+  const g = new THREE.Group(); const wood = toon(color, plankTex('#f4e6cf', [1, 0.22])), metal = surface('metal', 0x4a4e5a);
   for (let i = 0; i < 3; i++) g.add(B(len, 0.04, 0.12, wood, 0, 0.44, -0.14 + i * 0.14, 0.01));
   for (let i = 0; i < 2; i++) { const b = B(len, 0.04, 0.1, wood, 0, 0.62 + i * 0.13, 0.24, 0.01); b.rotation.x = -0.15; g.add(b); }
   for (const x of [-len / 2 + 0.12, len / 2 - 0.12]) { g.add(B(0.05, 0.44, 0.4, metal, x, 0.22, 0)); g.add(B(0.05, 0.4, 0.05, metal, x, 0.62, 0.25)); }
@@ -152,7 +196,14 @@ export function bush(r = 0.5, color = 0x5f9a4e) {
 }
 export function lantern(color = 0xff5a4a) {
   const g = new THREE.Group();
-  const body = M(new THREE.SphereGeometry(0.16, 16, 12), glow(color, 1.5), 0, 0, 0, false, false); body.scale.y = 1.3; g.add(body);
+  const paper = glow(color, 1.25);
+  paper.map = memo('lantern', () => canvasTex(8, 128, c => {
+    const shade = c.createLinearGradient(0, 0, 0, 128);
+    shade.addColorStop(0, '#976452'); shade.addColorStop(0.45, '#fffadf'); shade.addColorStop(1, '#b97159');
+    c.fillStyle = shade; c.fillRect(0, 0, 8, 128);
+    c.fillStyle = '#66392860'; for (let i = 0; i < 128; i += 8) c.fillRect(0, i, 8, 1.5);
+  }));
+  const body = M(new THREE.SphereGeometry(0.16, 16, 12), paper, 0, 0, 0, false, false); body.scale.y = 1.3; g.add(body);
   for (const y of [-0.2, 0.2]) g.add(C(0.07, 0.07, 0.04, toon(0x2a2228), 0, y, 0, 10, false));
   return g;
 }

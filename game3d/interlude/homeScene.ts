@@ -14,7 +14,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshBVH } from 'three-mesh-bvh';
-import { buildBedroom } from './bedroom';
+import { buildBedroom, type Bedroom } from './bedroom';
+import { shadeBaked, wetAsphalt } from './lighting';
 import type { Place } from './outdoor/kit';
 import { buildKonbini, buildPark, buildRiver, buildShrine, buildRoof, buildBeach } from './outdoor/placesNear';
 import { buildSubway, buildShotengai, buildArcade, buildBackstage, buildTerminus } from './outdoor/placesFar';
@@ -39,7 +40,17 @@ const PALETTE: Record<string, number> = {
 };
 const GLASS = /glass|window|Window/;
 
-export interface HomeScene { root: THREE.Group; bvh: MeshBVH; collider: THREE.Mesh; place?: Place; extras?: StreetExtras; }
+export interface HomeScene {
+  root: THREE.Group;
+  bvh: MeshBVH;
+  cameraBvh: MeshBVH;
+  collider: THREE.Mesh;
+  place?: Place;
+  extras?: StreetExtras;
+  bedroom?: Bedroom;
+  dimming: THREE.IUniform<number>;
+  rain: THREE.IUniform<boolean>;
+}
 /** 场景分区：家里（只有房子）、外面（街道 + 房子外观）、二楼（精装卧室）——用到哪个才加载哪个 */
 export type PlaceId = 'konbini' | 'park' | 'river' | 'shrine' | 'roof' | 'subway' | 'shotengai' | 'beach' | 'arcade' | 'backstage' | 'terminus';
 export type AreaId = 'house' | 'street' | 'up' | PlaceId;
@@ -179,12 +190,14 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
   const files = id in AREA_FILES ? AREA_FILES[id as keyof typeof AREA_FILES] : [];
   const parts = await Promise.all(files.map(f => loader.loadAsync(BASE + f)));
   const lm = files.includes('house.glb') ? await lightmap() : null;
-  let place: Place | undefined, extras: StreetExtras | undefined;
+  let place: Place | undefined, extras: StreetExtras | undefined, bedroom: Bedroom | undefined;
+  const dimming = { value: 0 }, rain = { value: false };
   const root = new THREE.Group();
   parts.forEach((g, i) => { if (files[i] === 'house.glb') g.scene.userData.house = true; root.add(g.scene); });
   if (id === 'up') {
     root.position.copy(UP_ORIGIN);
-    root.add((await buildBedroom()).root);
+    bedroom = await buildBedroom();
+    root.add(bedroom.root);
   }
   if (id in PLACE_BUILD) { place = PLACE_BUILD[id as PlaceId](PLACE_ORIGIN[id as PlaceId]); root.add(place.root); }
   if (id === 'street') { extras = buildStreetExtras(); root.add(extras.root); }
@@ -213,6 +226,8 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
   });
 
   if (id === 'street') {
+    wetAsphalt(asphaltMat, rain);
+    streetWinMat.userData.townWindow = true;
     loadInterludeTex('street_asphalt', asphaltMat.map!, {
       onReady: t => { asphaltMat.map = t; asphaltMat.needsUpdate = true; },
     });
@@ -246,16 +261,7 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
     if (baked.has(name)) return baked.get(name)!;
     const m = new THREE.MeshBasicMaterial({ color: PALETTE[name] ?? 0xcfc8be, lightMap: lm, lightMapIntensity: LM_RANGE * Math.PI * LM_EXPOSURE * lmScale });
     if (name === 'floor-wood') Object.assign(m, { map: floorTexLm, color: new THREE.Color(0xffffff), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    m.onBeforeCompile = sh => {
-      sh.fragmentShader = sh.fragmentShader.replace(
-        '#include <aomap_fragment>',
-        `#ifdef USE_LIGHTMAP
-          reflectedLight.indirectDiffuse = max( reflectedLight.indirectDiffuse, vec3( 0.11, 0.10, 0.13 ) );
-        #endif
-        #include <aomap_fragment>`,
-      );
-    };
-    m.customProgramCacheKey = () => 'bakedLmFloor';
+    shadeBaked(m, dimming);
     baked.set(name, m); return m;
   };
   const toonFor = (name: string) => {
@@ -272,6 +278,7 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
     mats.set(key, m); return m;
   };
   const geos: THREE.BufferGeometry[] = [];
+  const boundaries: THREE.BufferGeometry[] = [];
   const extra: [THREE.Object3D, THREE.Object3D][] = [];
   const stuccoInitMap = (mats.get('stucco_tex_holder') as THREE.MeshBasicMaterial | undefined)?.map ?? null;
 
@@ -283,7 +290,9 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
       for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld); wp[i * 3] = v.x; wp[i * 3 + 1] = v.y; wp[i * 3 + 2] = v.z; }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(wp, 3));
       if (mesh.geometry.index) g.setIndex(mesh.geometry.index.clone());
-      geos.push(g.index ? g.toNonIndexed() : g); return;
+      // 天台、参道、河岸等地的隐形边界只拦人物，让镜头可以退到栏杆外。
+      const target = place?.profile === 'outdoor' && mesh.material instanceof THREE.Material && !mesh.material.visible ? boundaries : geos;
+      target.push(g.index ? g.toNonIndexed() : g); return;
     }
     let inHouse = false; for (let q: THREE.Object3D | null = mesh; q; q = q.parent) if (q.userData.house) { inHouse = true; break; }
     const isBaked = !!lm && inHouse && !!mesh.geometry.attributes.uv;
@@ -350,6 +359,7 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
     const groundTex = asphaltFallback();
     groundTex.repeat.set(90, 90);
     const groundMat = new THREE.MeshToonMaterial({ map: groundTex, color: 0xb8b2bc, gradientMap: gradient() });
+    wetAsphalt(groundMat, rain);
     loadInterludeTex('street_asphalt', groundTex, {
       repeat: [90, 90],
       onReady: t => { groundMat.map = t; groundMat.needsUpdate = true; },
@@ -358,9 +368,10 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.025; ground.receiveShadow = true; root.add(ground);
     const gp = new THREE.BufferGeometry(); gp.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-180, -0.025, -180, -180, -0.025, 180, 180, -0.025, 180, -180, -0.025, -180, 180, -0.025, 180, 180, -0.025, -180]), 3)); geos.push(gp);
   }
-  const merged = BufferGeometryUtils.mergeGeometries(geos, false)!;
+  const merged = BufferGeometryUtils.mergeGeometries(geos.concat(boundaries), false)!;
   const bvh = new MeshBVH(merged);
+  const cameraBvh = boundaries.length ? new MeshBVH(BufferGeometryUtils.mergeGeometries(geos)!) : bvh;
   merged.boundsTree = bvh as any;
   const collider = new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ visible: false }));
-  return { root, bvh, collider, place, extras };
+  return { root, bvh, cameraBvh, collider, place, extras, bedroom, dimming, rain };
 }

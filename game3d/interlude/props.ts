@@ -301,7 +301,7 @@ export function makeGamingChair() {
   // 人体工学靠背（略微后倾且向 +z 多让出 7cm，豆沙长发从靠背前面垂下不再穿模）
   const back = new THREE.Group(); back.position.set(0, 0.50, 0.30); back.rotation.x = 0.16;
   back.add(mesh(rgeo(0.42, 0.66, 0.07, 0.03), pink, 0, 0.34, 0));
-  back.add(mesh(rgeo(0.24, 0.54, 0.078, 0.025), cream, 0, 0.34, -0.004));
+  back.add(mesh(rgeo(0.24, 0.54, 0.078, 0.025), cream, 0, 0.34, -0.001));
   for (const s of [-1, 1]) {
     const bw = mesh(rgeo(0.075, 0.56, 0.11, 0.028), pinkDark, s * 0.215, 0.33, -0.025);
     bw.rotation.y = -s * 0.32; back.add(bw);

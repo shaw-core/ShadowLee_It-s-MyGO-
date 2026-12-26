@@ -5,7 +5,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { outdoor, saveOutdoor, SkyMode } from './state';
-import { PLACE_ORIGIN, PlaceId, AreaId, UP_ORIGIN, FLOOR as F } from '../homeScene';
+import { PlaceId, AreaId, UP_ORIGIN, FLOOR as F } from '../homeScene';
 import { DOORS } from './placesFar';
 import { synthTone, synthNoise } from '../../../core/audio';
 import { score } from '../../../core/score';
@@ -91,11 +91,10 @@ export class OutdoorGame {
   private card(s: string) { this.v.showCard(s); }
   private act() { this.v.oneShot('Interact', 0.7); }
   private near(p: THREE.Vector3, r: number) { return Math.hypot(this.me.x - p.x, this.me.z - p.z) < r && Math.abs(this.me.y - p.y) < 1.2; }
-  private go(id: AreaId) {
-    const pl = this.v.areas?.[id]?.place;
-    if (pl) { this.v.goArea(id, pl.spawn.clone(), pl.yaw); return; }
-    // 还没加载过：先按约定的落脚点去（每个场景 spawn 都在 ORIGIN 附近的同一相对位置）
-    const sp = SPAWN[id as PlaceId]; if (sp) this.v.goArea(id, PLACE_ORIGIN[id as PlaceId].clone().add(sp[0]), sp[1]);
+  private go(id: PlaceId) { return this.v.goArea(id); }
+  private depart(travel: () => void, delay: number) {
+    this.lock = true;
+    this.later(() => { this.lock = false; travel(); }, delay);
   }
   private pill(text: string, top = 90, ms = 2200) {
     const d = document.createElement('div'); d.className = 'od-pill'; d.style.top = top + 'px'; d.textContent = text; this.ui.appendChild(d);
@@ -110,12 +109,14 @@ export class OutdoorGame {
   // ============================================================ 注册互动
   setup() {
     const v = this.v, o = outdoor();
-    const inArea = (a: AreaId) => () => this.area === a && !this.lock && !v.carry;
-    const placeSpot = (id: PlaceId, k: string) => () => v.areas?.[id]?.place?.spots[k] as THREE.Vector3 | undefined;
     const reg = (a: AreaId, posF: () => THREE.Vector3 | undefined, r: number, icon: string, ok: () => boolean, fn: () => void) => {
-      const pos = new THREE.Vector3(0, -999, 0);
-      v.extraTick.push(() => { if (this.area === a) { const p = posF(); if (p) pos.copy(p); } });
-      v.inter(pos, r, icon, () => inArea(a)() && ok(), fn);
+      const pos = new THREE.Vector3();
+      v.inter(pos, r, icon, () => {
+        if (this.area !== a || this.lock || v.carry || !ok()) return false;
+        // 贝壳被捡走、猫跑掉或易拉罐正在滚动时，不再沿用上一次的位置。
+        const p = posF(); if (!p) return false;
+        pos.copy(p); return true;
+      }, fn);
     };
     const X = (a: AreaId) => (k: string) => () => (a === 'street' ? v.areas?.street?.extras?.spots[k] : v.areas?.[a]?.place?.spots[k]) as THREE.Vector3 | undefined;
 
@@ -239,9 +240,9 @@ export class OutdoorGame {
 
     // ---------------- 卧室：日历切换天色 + 窗户爬出去 ----------------
     v.inter(UP_ORIGIN.clone().add(V(-2.0, 0, -7.1)), 0.9, 'note', () => this.area === 'up', () => this.cycleMode());
-    v.inter(UP_ORIGIN.clone().add(V(0.1, 0, -4.3)), 0.7, 'window', () => this.area === 'up' && !v.carry, () => { this.card('推开窗户，从这里可以爬到屋顶的晾衣台。'); setTimeout(() => this.go('roof'), 700); });
+    v.inter(UP_ORIGIN.clone().add(V(-0.4, 0, -4.3)), 0.7, 'window', () => this.area === 'up' && !v.carry, () => { this.card('推开窗户，从这里可以爬到屋顶的晾衣台。'); this.depart(() => this.go('roof'), 700); });
     // 床头柜上的随身听：按 E 打开随身听面板（和游戏里按 M 一样）
-    v.inter(UP_ORIGIN.clone().add(V(1.55, 0, -4.15)), 0.8, 'phones', () => this.area === 'up' && !v.carry, () => { this.act(); window.dispatchEvent(new Event('walkman:open')); this.card('拿起床头的随身听，戴上耳机。（也可以随时按 M）'); });
+    v.inter(UP_ORIGIN.clone().add(V(1.7, 0, -6.4)), 0.8, 'phones', () => this.area === 'up' && !v.carry, () => { this.act(); window.dispatchEvent(new Event('walkman:open')); this.card('拿起床头的随身听，戴上耳机。（也可以随时按 M）'); });
     void o;
   }
 
@@ -249,10 +250,10 @@ export class OutdoorGame {
   private cycleMode() {
     const order: SkyMode[] = ['dusk', 'night', 'rain', 'festival'];
     const o = outdoor(); o.mode = order[(order.indexOf(o.mode) + 1) % order.length]; saveOutdoor();
+    this.v.refreshLighting();
     this.card(({ dusk: '日历翻回今天：外面是傍晚。', night: '天黑了。路灯和窗户一盏盏亮起来。', rain: '外面下起了雨。出门记得……算了，淋一点也没事。', festival: '日历上圈着的夏日祭就是今晚！街上挂满了灯笼。' } as Record<SkyMode, string>)[o.mode]);
     this.act(); synthTone(784, 0.08, 'triangle', 0.05);
   }
-  /** home.ts 的 applyAreaLights 之后调用：按场景类型和天色调整灯光、雾、天空 */
   private timers: ReturnType<typeof setTimeout>[] = [];
   private later(f: () => void, ms: number) { this.timers.push(setTimeout(f, ms)); }
   /** 换场景时把进行中的小游戏收掉 */
@@ -263,37 +264,13 @@ export class OutdoorGame {
     this.meter(false); this.skip = null; if (this.swing) { this.swing.seat.rotation.x = 0; this.swing = null; }
     this.lock = false;
   }
+  dispose() { this.cleanup(); this.ui.remove(); }
   applyArea(id: AreaId) {
     this.cleanup();
     const v = this.v, mode = outdoor().mode;
-    const pl = v.areas?.[id]?.place;
     const outdoorArea = OUTDOOR_AREAS.includes(id);
-    const skyMat = v.skyMat as THREE.MeshBasicMaterial | undefined;
-    if (skyMat) skyMat.color.setRGB(1, 1, 1);
-    if (pl?.profile === 'indoor') {
-      v.hemi.intensity = 0.3; v.fill.intensity = 0.45; v.sun.intensity = 0;
-    } else if (pl) {
-      v.hemi.intensity = 0.5; v.fill.intensity = 0.55; v.sun.intensity = 1.4;
-    }
-    if (pl?.fog) v.scene.fog = new THREE.Fog(pl.fog[0], pl.fog[1], pl.fog[2]);
-    // 天色
-    if (outdoorArea && mode !== 'dusk') {
-      const night = mode === 'night' || mode === 'festival';
-      if (night) { v.hemi.intensity = 0.22; v.hemi.color.set(0x7080c0); v.sun.intensity = 0.35; v.sun.color.set(0x9ab0ff); v.fill.intensity = 0.5; v.scene.fog = new THREE.Fog(0x1c2036, 16, 70); skyMat?.color.setRGB(0.1, 0.12, 0.28); }
-      else { v.hemi.intensity = 0.5; v.hemi.color.set(0xc0c8d8); v.sun.intensity = 0.45; v.sun.color.set(0xd0d8e8); v.fill.intensity = 0.55; v.scene.fog = new THREE.Fog(0x8e96a4, 10, 48); skyMat?.color.setRGB(0.55, 0.58, 0.64); }
-    } else { v.hemi.color.set(0xd8e0ff); v.sun.color.set(0xffd8b4); }
-    // 整体曝光：夜里压暗（路灯、窗户、灯笼这些 HDR 高光照样会发光）
-    if (v.baseExposure === undefined) v.baseExposure = v.renderer.toneMappingExposure;
-    v.renderer.toneMappingExposure = v.baseExposure * (outdoorArea ? ({ dusk: 1, night: 0.62, festival: 0.7, rain: 0.86 } as Record<SkyMode, number>)[mode] : 1);
-    // 场景里跟天色有关的东西
     const night = isNight();
     const root: THREE.Object3D | undefined = v.areas?.[id]?.root;
-    root?.traverse((o2: THREE.Object3D) => {
-      const l = o2 as THREE.PointLight;
-      if (l.isPointLight && outdoorArea) { if (l.userData.base === undefined) l.userData.base = l.intensity; l.intensity = l.userData.base * (night ? 2.2 : mode === 'rain' ? 1.4 : 1); }
-      const m = (o2 as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
-      if (m && m.userData?.night) m.color.setRGB(night ? 0.62 : mode === 'rain' ? 0.8 : 1, night ? 0.6 : mode === 'rain' ? 0.82 : 1, night ? 0.78 : mode === 'rain' ? 0.88 : 1);
-    });
     const ex = v.areas?.street?.extras; if (ex) ex.festival.visible = mode === 'festival';
     const ff = v.areas?.river?.place?.objs.ff; if (ff) ff.visible = night;
     const stars = v.areas?.roof?.place?.objs.stars; if (stars) stars.visible = night && mode !== 'rain';
@@ -301,7 +278,7 @@ export class OutdoorGame {
     // 捡回来的熊猫摆件放在卧室书架顶上
     if (id === 'up' && outdoor().pandaFigure && root && !root.userData.pandaFig) {
       const f = (v.areas.street?.extras?.objs.pandaFigure as THREE.Object3D | undefined)?.clone() ?? new THREE.Mesh(new THREE.SphereGeometry(0.1), new THREE.MeshToonMaterial({ color: 0xffffff }));
-      f.visible = true; f.position.copy(UP_ORIGIN).add(V(1.4, 1.72, -8.42)); f.scale.setScalar(0.8); root.add(f); root.userData.pandaFig = true;
+      f.visible = true; f.position.set(1.4, 1.72, -8.42); f.scale.setScalar(0.8); root.add(f); root.userData.pandaFig = true;
     }
     // 雨：跟着镜头的雨丝
     if (outdoorArea && mode === 'rain') this.ensureRain(); else if (this.rain) this.rain.visible = false;
@@ -317,8 +294,8 @@ export class OutdoorGame {
   private ensureRain() {
     if (!this.rain) {
       const n = 1400, p = new Float32Array(n * 6);
-      for (let i = 0; i < n; i++) { const x = (Math.random() - 0.5) * 30, y = Math.random() * 14, z = (Math.random() - 0.5) * 30; p.set([x, y, z, x + 0.03, y - 0.45, z], i * 6); }
-      this.rain = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p, 3)), new THREE.LineBasicMaterial({ color: 0xcad6e6, transparent: true, opacity: 0.45 }));
+      for (let i = 0; i < n; i++) { const x = (Math.random() - 0.5) * 30, y = Math.random() * 14, z = (Math.random() - 0.5) * 30; p.set([x, y, z, x + 0.075, y - 0.31, z], i * 6); }
+      this.rain = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p, 3)), new THREE.LineBasicMaterial({ color: 0xc5dfff, transparent: true, opacity: 0.29, depthWrite: false }));
       this.rain.frustumCulled = false; this.v.scene.add(this.rain);
     }
     this.rain.visible = true;
@@ -351,7 +328,7 @@ export class OutdoorGame {
     const v = this.v, a = this.area;
     const pl = v.areas?.[a]?.place; pl?.anim?.(dt, this.t);
     if (this.stars?.visible) this.stars.position.copy(v.camera.position);
-    if (this.rain?.visible) { this.rain.position.set(v.camera.position.x, 0, v.camera.position.z); const p = this.rain.geometry.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i += 2) { let y = p.getY(i) - dt * 14; if (y < 0) y += 14; p.setY(i, y); p.setY(i + 1, y - 0.45); } p.needsUpdate = true; }
+    if (this.rain?.visible) { this.rain.position.set(v.camera.position.x, 0, v.camera.position.z); const p = this.rain.geometry.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i += 2) { let y = p.getY(i) - dt * 14; if (y < 0) y += 14; p.setY(i, y); p.setY(i + 1, y - 0.31); } p.needsUpdate = true; }
     if (a === 'street') this.tickStreet(dt);
     if (a === 'subway') this.tickTrain(dt);
     if (a === 'beach') this.tickBeach(dt);
@@ -418,7 +395,7 @@ export class OutdoorGame {
   private rideBus() {
     this.bus.st = 'going'; this.bus.t = 5;
     this.card('赶上了！刷卡上车，坐到商店街。'); synthTone(880, 0.08, 'square', 0.05);
-    setTimeout(() => this.go('shotengai'), 900);
+    this.depart(() => this.go('shotengai'), 900);
   }
 
   // ---------------- 地铁 ----------------
@@ -432,7 +409,7 @@ export class OutdoorGame {
     };
     if (s.st === 'away') { train.position.x = -60; head.intensity = 0; doorOpen(0); if (s.t <= 0) { s.st = 'arriving'; s.t = 5; synthNoise(2.5, 0.05, 300, 1); } }
     if (s.st === 'arriving') { const k = 1 - Math.max(0, s.t) / 5; train.position.x = -60 * Math.pow(1 - k, 2.2); head.intensity = 3; if (s.t <= 0) { s.st = 'open'; s.t = 12; synthTone(988, 0.15, 'sine', 0.05); synthTone(784, 0.2, 'sine', 0.05, undefined, 0.18); } }
-    if (s.st === 'open') { doorOpen(Math.min(1, (12 - s.t) * 2, s.t * 2)); if (s.t <= 0) { s.st = 'leaving'; s.t = 4; doorOpen(0); synthNoise(2, 0.05, 260, 1); } }
+    if (s.st === 'open') { train.position.x = 0; doorOpen(Math.min(1, (12 - s.t) * 2, s.t * 2)); if (s.t <= 0) { s.st = 'leaving'; s.t = 4; doorOpen(0); synthNoise(2, 0.05, 260, 1); } }
     if (s.st === 'leaving') { const k = 1 - Math.max(0, s.t) / 4; train.position.x = 60 * k * k; if (s.t <= 0) { s.st = 'away'; s.t = 9; } }
   }
   private buyTicket() {
@@ -446,37 +423,60 @@ export class OutdoorGame {
     this.lock = true;
     const dests: [PlaceId, string, string][] = [['shotengai', '商店街', 'capsule'], ['beach', '海边', 'wave'], ['arcade', '电玩城', 'star'], ['backstage', 'Livehouse', 'note']];
     const box = document.createElement('div');
-    box.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;gap:16px;pointer-events:auto;animation:odPop .25s';
+    box.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,528px);display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:16px;pointer-events:auto;animation:odPop .25s';
     dests.forEach(([id, name], i) => {
       const b = document.createElement('button');
-      b.style.cssText = `width:120px;height:120px;border-radius:18px;border:4px solid #4a3b33;background:${['#ffd25a', '#7ac8ff', '#ff9ac8', '#b388eb'][i]};color:#4a3b33;font-weight:900;font-size:17px;box-shadow:0 6px 0 #4a3b33;cursor:pointer`;
-      b.textContent = name; b.onclick = () => { box.remove(); this.ride(id); };
+      b.style.cssText = `height:120px;border-radius:18px;border:4px solid #4a3b33;background:${['#ffd25a', '#7ac8ff', '#ff9ac8', '#b388eb'][i]};color:#4a3b33;font-weight:900;font-size:17px;box-shadow:0 6px 0 #4a3b33;cursor:pointer`;
+      b.textContent = name; b.onclick = () => { this.closeDestinations(); this.ride(id); };
       box.appendChild(b);
     });
     this.ui.appendChild(box);
-    const esc = (e: KeyboardEvent) => { if (e.code === 'Escape') { box.remove(); this.lock = false; removeEventListener('keydown', esc); } };
-    addEventListener('keydown', esc);
+    this.destinations = box;
+    box.querySelector('button')?.focus();
+  }
+  private destinations: HTMLDivElement | null = null;
+  private closeDestinations() {
+    this.destinations?.remove(); this.destinations = null; this.lock = false;
+  }
+  /** 选站时让按钮接收方向键和确认键，Esc 仅收起选站框。 */
+  menuKey(e: KeyboardEvent) {
+    if (this.polaroid) {
+      if (['KeyE', 'Space', 'Enter', 'Escape'].includes(e.code)) {
+        e.preventDefault();
+        if (!e.repeat) this.polaroid.click();
+      }
+      return true;
+    }
+    if (!this.destinations) return false;
+    if (e.code === 'Escape') { e.preventDefault(); this.closeDestinations(); }
+    else if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') {
+      const buttons = Array.from(this.destinations.querySelectorAll('button'));
+      const index = buttons.findIndex(b => b === document.activeElement);
+      buttons[(index + (e.code === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length].focus();
+      e.preventDefault();
+    }
+    return true;
   }
   /** 坐车：一段黑屏 + 车厢声；有时候会坐过站 */
-  private ride(to: PlaceId) {
+  private async ride(to: PlaceId) {
     const o = outdoor();
-    this.ticket = false; this.lock = false;
-    o.rides++;
-    const sleep = (!o.terminusSeen && o.rides >= 4) || Math.random() < 0.12;
+    const sleep = (!o.terminusSeen && o.rides + 1 >= 4) || Math.random() < 0.12;
     const dest: PlaceId = sleep ? 'terminus' : to;
-    if (o.rides === 3 && !o.icCard) { o.icCard = true; setTimeout(() => this.card('坐满三站，站务员送了一张熊猫交通卡！以后坐车都不用买票了。'), 2600); }
-    saveOutdoor();
-    const f = this.v.flashEl as HTMLDivElement; f.style.background = '#14121a'; f.style.display = ''; f.style.opacity = '1'; f.style.transition = 'opacity .5s';
     for (let i = 0; i < 6; i++) synthNoise(0.5, 0.035, 220 + (i % 2) * 60, 1, i * 0.45);
-    if (sleep) setTimeout(() => this.pill('……车厢晃啊晃，眼皮越来越重……', 200, 2200), 600);
-    setTimeout(() => { this.go(dest); }, sleep ? 2600 : 1600);
+    if (sleep) this.later(() => this.pill('……车厢晃啊晃，眼皮越来越重……', 200, 2200), 600);
+    // 成功到站才核销车票，加载失败可以原地重试。
+    if (!await this.v.goArea(dest, undefined, undefined, sleep ? 2600 : 1600)) return;
+    this.ticket = false; o.rides++;
+    if (o.rides === 3 && !o.icCard) { o.icCard = true; this.card('坐满三站，站务员送了一张熊猫交通卡！以后坐车都不用买票了。'); }
+    saveOutdoor();
   }
   /** 从远处回家：坐车回到家门口那站 */
-  private rideHome() {
-    const f = this.v.flashEl as HTMLDivElement; f.style.background = '#14121a'; f.style.display = ''; f.style.opacity = '1';
+  private async rideHome() {
     for (let i = 0; i < 4; i++) synthNoise(0.5, 0.035, 240, 1, i * 0.45);
-    this.train.st = 'open'; this.train.t = 10;
-    setTimeout(() => { const pl = this.v.areas?.subway?.place; const p = pl ? pl.spots.arrive.clone() : PLACE_ORIGIN.subway.clone().add(V(2.25, -2, -1)); this.v.goArea('subway', p, Math.PI); }, 1300);
+    if (await this.v.goArea('subway', 'arrive', Math.PI, 1300)) {
+      this.train.st = 'open'; this.train.t = 10;
+      this.tickTrain(0);
+    }
   }
   private backToStreet(from: PlaceId) {
     const exits: Partial<Record<PlaceId, [THREE.Vector3, number]>> = {
@@ -498,7 +498,7 @@ export class OutdoorGame {
     }
     void dt;
   }
-  private leaveTerminus() { this.card('坐反方向的车回去吧。'); setTimeout(() => this.rideHome(), 700); const pl = this.v.areas?.terminus?.place; if (pl) (pl.objs.tv as THREE.Object3D).visible = true; }
+  private leaveTerminus() { this.card('坐反方向的车回去吧。'); this.depart(() => this.rideHome(), 700); const pl = this.v.areas?.terminus?.place; if (pl) (pl.objs.tv as THREE.Object3D).visible = true; }
   private flashScreen() { const f = this.v.flashEl as HTMLDivElement; f.style.background = '#fff'; f.style.display = ''; f.style.opacity = '0.8'; setTimeout(() => { f.style.opacity = '0'; }, 80); setTimeout(() => { f.style.display = 'none'; }, 600); }
 
   // ---------------- 贩卖机扭蛋 + 踢罐 ----------------
@@ -606,7 +606,8 @@ export class OutdoorGame {
     }
   }
   /** 隐藏合照：用高清立绘拼一张拍立得 */
-  private hiddenPhoto() {
+  private hiddenPhoto(then?: () => void) {
+    this.lock = true;
     const c = document.createElement('canvas'); c.width = 640; c.height = 480; const g = c.getContext('2d')!;
     const grd = g.createLinearGradient(0, 0, 0, 480); grd.addColorStop(0, '#6a6fb8'); grd.addColorStop(0.6, '#f2a7a0'); grd.addColorStop(1, '#ffd59a'); g.fillStyle = grd; g.fillRect(0, 0, 640, 480);
     const base = (import.meta as any).env.BASE_URL + 'portraits_hd/';
@@ -614,18 +615,20 @@ export class OutdoorGame {
     Promise.all([load('dousha_smile'), load('novus_smile')]).then(([a, b]) => {
       if (b) g.drawImage(b, 300, 40, 300 * b.width / b.height, 440);
       if (a) g.drawImage(a, 20, 40, 300 * a.width / a.height, 440);
-      this.showPolaroid(c.toDataURL('image/jpeg', 0.85));
+      if (this.ui.isConnected) this.showPolaroid(c.toDataURL('image/jpeg', 0.85), then);
     });
   }
+  private polaroid: HTMLDivElement | null = null;
   private showPolaroid(src: string, then?: () => void) {
     this.lock = true;
     const d = document.createElement('div');
     d.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-2deg);background:#fffdf8;padding:14px 14px 56px;box-shadow:0 12px 30px rgba(0,0,0,.4);pointer-events:auto;animation:odPop .3s;cursor:pointer';
     const im = document.createElement('img'); im.src = src; im.style.cssText = 'display:block;width:min(56vw,520px)'; d.appendChild(im);
     this.ui.appendChild(d);
-    const close = () => { d.remove(); this.lock = false; removeEventListener('keydown', key); then?.(); };
-    const key = (e: KeyboardEvent) => { if (['KeyE', 'Space', 'Enter', 'Escape'].includes(e.code)) { e.stopPropagation(); close(); } };
-    setTimeout(() => { d.onclick = close; addEventListener('keydown', key, { capture: true }); }, 400);
+    this.polaroid = d;
+    this.later(() => {
+      d.onclick = () => { d.remove(); this.polaroid = null; this.lock = false; then?.(); };
+    }, 400);
   }
 
   // ---------------- 夕阳拍照点 ----------------
@@ -644,7 +647,7 @@ export class OutdoorGame {
     const c = document.createElement('canvas'); c.width = 480; c.height = Math.round(480 * src.height / src.width); c.getContext('2d')!.drawImage(src, 0, 0, c.width, c.height);
     const url = c.toDataURL('image/jpeg', 0.72);
     const o = outdoor(); o.photos.push(url); if (o.photos.length > 6) o.photos.shift(); saveOutdoor();
-    this.card(text); setTimeout(() => this.showPolaroid(url), 300);
+    this.card(text); this.lock = true; this.later(() => this.showPolaroid(url), 300);
   }
   /** 晾衣台的坐垫：翻看拍过的照片 */
   private slideshow() {
@@ -652,10 +655,9 @@ export class OutdoorGame {
     const list = [...o.photos]; if (o.morsePhoto) list.unshift('__hidden');
     if (!list.length) { this.sitLines(isNight() ? ['天上的星星比街上看到的多好多。', '……那颗最亮的，是不是飞机。'] : ['坐在这里能看到整条街的屋顶。', '远处的电车一节一节亮起灯。']); return; }
     let i = 0;
-    const next = () => { if (i >= list.length) { this.card('……原来已经拍了这么多了。'); return; } const s = list[i++]; if (s === '__hidden') this.hiddenPhotoThen(next); else this.showPolaroid(s, next); };
-    this.card('坐下来，翻翻手机里的照片。'); setTimeout(next, 500);
+    const next = () => { if (i >= list.length) { this.card('……原来已经拍了这么多了。'); return; } const s = list[i++]; if (s === '__hidden') this.hiddenPhoto(next); else this.showPolaroid(s, next); };
+    this.card('坐下来，翻翻手机里的照片。'); this.lock = true; this.later(next, 500);
   }
-  private hiddenPhotoThen(then: () => void) { const keep = this.showPolaroid.bind(this); this.showPolaroid = (src: string) => { this.showPolaroid = keep; keep(src, then); }; this.hiddenPhoto(); }
 
   // ---------------- 快递冲刺 ----------------
   private startDash() {
@@ -951,7 +953,18 @@ export class OutdoorGame {
   }
   private tickStage(dt: number) {
     const pl = this.v.areas?.backstage?.place; if (!pl) return;
-    const on = this.stageShow > 0; if (on) { this.stageShow -= dt; if (this.stageShow <= 0) { this.lock = false; this.v.camOverride = null; this.v.dousha.play('Idle_Loop'); } }
+    const on = this.stageShow > 0;
+    if (on) {
+      this.stageShow -= dt;
+      if (this.stageShow <= 0) {
+        // 舞台与侧门之间没有可步行的地面。演出结束，回到后台一侧。
+        this.lock = false; this.v.camOverride = null;
+        const actor = this.v.dousha;
+        actor.object.rotation.y = 0; actor.play('Idle_Loop');
+        const door = pl.spots.stageDoor;
+        this.v.tp(door.x, door.y, door.z + 1.4, Math.PI);
+      }
+    }
     const crowd = pl.objs.crowd as THREE.Points; (crowd.material as THREE.PointsMaterial).opacity += ((on ? 1 : 0.25) - (crowd.material as THREE.PointsMaterial).opacity) * dt * 2;
     for (let i = 0; i < 6; i++) { const b = pl.objs['beam' + i] as THREE.Mesh; (b.material as THREE.MeshBasicMaterial).opacity = on ? 0.32 + Math.sin(this.t * 3 + i) * 0.1 : 0; b.rotation.z = Math.sin(this.t * 1.3 + i) * 0.35; }
     pl.root.traverse((o: THREE.Object3D) => { if (o.name === 'stageSpot') (o as THREE.SpotLight).intensity = on ? 9 : 0; });
@@ -959,10 +972,6 @@ export class OutdoorGame {
   }
 }
 
-const SPAWN: Partial<Record<PlaceId, [THREE.Vector3, number]>> = {
-  konbini: [V(-2.9, 0, 2.6), Math.PI], park: [V(0, 0, 15.8), Math.PI], river: [V(-6, 2.4, -12), 0], shrine: [V(0, 0, 10.2), Math.PI], roof: [V(0, 0, 1.1), Math.PI],
-  subway: [V(-6, 0, -10.0), 0], shotengai: [V(0, 0, 19.8), Math.PI], beach: [V(0, 0, -10.6), 0], arcade: [V(6, 0, -3.6), Math.PI], backstage: [V(0, 0, 11.8), Math.PI], terminus: [V(-6, 0, -1.4), Math.PI],
-};
 const isNight = () => outdoor().mode === 'night' || outdoor().mode === 'festival';
 function patchSave(p: Partial<ReturnType<typeof outdoor>>) { Object.assign(outdoor(), p); saveOutdoor(); }
 export { MODE_NAME, F };
