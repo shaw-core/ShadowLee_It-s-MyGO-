@@ -58,7 +58,7 @@ export function ticketInlays(root: THREE.Group, site: 'shops' | 'subway', center
     c.fillStyle = shops ? '#ffcb59' : '#fff4dc'; ticketStar(c, 123, 139, 58);
   });
   const mat = toon(0xffffff, ink, { alphaTest: 0.48, polygonOffset: true, polygonOffsetUnits: -1 });
-  const width = shops ? 1.84 : 1.24;
+  const width = shops ? .86 : 1.24;
   const marks = centers.map<Part>(([x, y, z]) => [width, width * 9 / 16, 1, 0xffffff, x, y + 0.008, z, flat]);
   batch(root, marks, plane, mat).receiveShadow = true;
 }
@@ -245,6 +245,7 @@ export function fitShops(root: THREE.Group, shops: Shop[]) {
       joinery.push([0.32, 0.057, 3.4, oak, side * 3.47, h, z]);
       bulbs.push([0.01, 0.012, 3.34, 0xffcc89, side * 3.31, h + 0.009, z]);
       for (let i = 0; i < 7; i++) {
+        if ((kind === 'claw' || kind === 'panda') && (i + Math.floor(h * 8)) % 5 === 0) continue;
         const x = side * 3.44, at = z + (i - 3) * 0.44;
         const tint = [0xffe4bd, color, 0x88aca8, 0xd89776][(i + Math.round(h * 7)) % 4];
         if (kind === 'disc' || kind === 'note') {

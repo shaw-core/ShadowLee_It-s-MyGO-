@@ -9,6 +9,7 @@ import {
 } from './kit';
 import { surface } from '../surface';
 import { skyline } from './skyline';
+import { shopLane, displayGlass } from './shopLane';
 import { stroll } from './pedestrians';
 import { clawMachine, coinBed, beatPanel } from './arcadeProps';
 import { fitCar, fitConcourse, fitPlatform, fitShops, fitArcade, fitBackstage, ticketInlays } from './placeDetails';
@@ -224,8 +225,8 @@ export function buildShotengai(O: THREE.Vector3): Place {
   const windows = streetSurface('window_sunset', [2, 0.5]);
   const timber = surface('wood', 0x8c6456);
   fitShops(root, shops);
-  const rows = new Set(shops.map(s => s.z));
-  ticketInlays(root, 'shops', Array.from(rows, z => [0, 0, z]));
+  const animateLane = shopLane(root);
+  ticketInlays(root, 'shops', shops.map(s => [s.side * 1.92, 0, s.z + 2.38]));
   // 玻璃上的天光与柜内照明分层，陈列架、商品与吊灯在二者之间。
   const display = glowT(paint(512, 320, c => {
     const light = c.createLinearGradient(0, 0, 0, 320);
@@ -242,18 +243,14 @@ export function buildShotengai(O: THREE.Vector3): Place {
       c.fillStyle = '#fff0d332'; c.fillRect(i + 3, 0, 2, 320);
     }
   }), 0.74);
-  const reflection = new THREE.MeshBasicMaterial({
-    transparent: true, depthWrite: false, map: paint(256, 192, c => {
-      c.fillStyle = '#fff8e223'; c.transform(1, 0, -0.45, 1, 0, 0);
-      for (const x of [50, 150, 192, 290]) c.fillRect(x, 0, x === 192 ? 10 : 32, 192);
-    }),
-  });
+  const leftGlass = displayGlass(shops.filter(s => s.side > 0).map(s => s.bg));
+  const rightGlass = displayGlass(shops.filter(s => s.side < 0).map(s => s.bg));
   for (const [i, s] of shops.entries()) {
     const x = s.side * (Wd / 2 + 0.1), ry = s.side < 0 ? Math.PI / 2 : -Math.PI / 2;
     const g = new THREE.Group(); g.position.set(x, 0, s.z); g.rotation.y = ry; root.add(g);
     g.add(F(7.6, 7, 0.3, stucco[i % 4], 0, 3.5, -0.2));
     g.add(panel(3.4, 2.2, display, 0, 1.5, -0.035));
-    g.add(panel(3.4, 2.14, reflection, 0, 1.49, 0.345));
+    g.add(panel(3.4, 2.14, s.side < 0 ? leftGlass : rightGlass, 0, 1.49, 0.345));
     g.add(panel(6.7, 1.1, windows, 0, 5.35, -0.03));
     g.add(F(7.6, 0.15, 0.28, timber, 0, 4.65, 0.07, false));
     g.add(F(7.6, 0.35, 0.2, timber, 0, 0.18, 0.04, false));
@@ -276,22 +273,22 @@ export function buildShotengai(O: THREE.Vector3): Place {
   const gacha = new THREE.Group(); gacha.position.set(2.8, 0, -6); gacha.rotation.y = -Math.PI / 2; root.add(gacha);
   for (let i = 0; i < 6; i++) for (let lv = 0; lv < 2; lv++) { const x = -1.5 + i * 0.6, y = 0.55 + lv * 0.95; gacha.add(B(0.55, 0.9, 0.5, toon([0xff6b8a, 0xffd25a, 0x6fb7ff, 0x7fd08a][(i + lv) % 4]), x, y, 0, 0.04)); gacha.add(M(new THREE.SphereGeometry(0.2, 12, 10), cover, x, y + 0.12, 0.2, false, false)); }
   const taiyaki = stall('#e85d4a', '#fff4e8', 2.6); taiyaki.position.set(2.4, 0, -14); taiyaki.rotation.y = -Math.PI / 2; tagAll(taiyaki); root.add(taiyaki);
-  for (let i = 0; i < 6; i++) { const f = M(new THREE.SphereGeometry(0.08, 10, 8), toon(0xc98a3a), 2.1 + (i % 3) * 0.12, 0.96, -14.3 + Math.floor(i / 3) * 0.3, false); f.scale.set(1.6, 0.5, 1); taiyaki.parent!.add(f); }
   const steam: THREE.Mesh[] = []; for (let i = 0; i < 4; i++) { const s = S(0.1, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.2, depthWrite: false }), 2.2, 1.1, -14); root.add(s); steam.push(s); }
   const crates = new THREE.Group(); crates.position.set(-2.8, 0, -6); root.add(crates);
-  for (let i = 0; i < 3; i++) { crates.add(B(0.6, 0.5, 0.6, surface('wood', 0xb98b5e), 0, 0.25, -1 + i * 0.7, 0.02)); for (let k = 0; k < 6; k++) crates.add(panel(0.5, 0.5, toon([0x222, 0xe85d4a, 0x3a78d6, 0xffd25a][(i + k) % 4]), 0.0, 0.45, -1.2 + i * 0.7 + k * 0.06, Math.PI / 2)); }
+  for (let i = 0; i < 3; i++) crates.add(B(0.6, 0.5, 0.6, surface('wood', 0xb98b5e), 0, 0.25, -1 + i * 0.7, 0.02));
   const shoppers = [stroll(0x6a6e86, 0, -1.5, 0, 6, false), stroll(0x8a6a5a, 1, 1.8, 0, -2, false),
     stroll(0x5a7a6a, 2, 0.6, 0, 14, false), stroll(0xa06a8a, 3, -2.1, 0, -9, false)];
   for (const { person } of shoppers) {
     groundShadows(person, 0, [[0, 0, 0.38, 0.28]]); root.add(person);
   }
   const st = new THREE.Group(); st.position.set(0, 0, L / 2 - 0.6); root.add(st);
-  st.add(F(Wd, 6, 0.3, toon(0xe8e4dc), 0, 3, 0.4)); st.add(panel(2.4, 2.6, toon(0x1a1a22), 0, 1.3, 0.24, Math.PI));
+  st.add(F(Wd, 6, 0.3, toon(0xe8e4dc), 0, 3, 0.4));
   st.add(panel(2.6, 0.6, glowT(signTex('#2f9e6e', '#fff4dc', 'train', 2.6 / 0.6), 0.96), 0, 3.0, 0.24, Math.PI));
   root.add(F(Wd, 6, 0.3, toon(0xe8e4dc), 0, 3, -L / 2 - 0.2));
   wall(root, Wd, 0.3, 0, L / 2 - 0.3); wall(root, Wd, 0.3, 0, -L / 2); wall(root, 0.3, L, -Wd / 2 + 0.2, 0); wall(root, 0.3, L, Wd / 2 - 0.2, 0);
   for (let z = -18; z <= 18; z += 9) point(root, 0xffd9a8, 2.2, 10, 0, 3.8, z, z === 0);
-  root.add(skyline(46, 26, 0.9, 0x8a8478));
+  // 最近一排楼的转角须在长廊末端之外，不能从背后穿进车站入口。
+  root.add(skyline(68, 26, 0.9, 0x8a8478));
   for (const sx of [-1, 1]) root.add(F(14, 9, L + 4, toon(0xd9cfc2), sx * (Wd / 2 + 7.4), 4.5, 0, false));   // 两侧店铺后面的楼体
   const w = (x: number, y: number, z: number) => V(O.x + x, O.y + y, O.z + z);
   return {
@@ -299,6 +296,7 @@ export function buildShotengai(O: THREE.Vector3): Place {
     spots: { exit: w(0, 0, L / 2 - 1.4), claw1: w(-1.85, 0, -15.5), claw2: w(-1.85, 0, -12.5), taiyaki: w(1.5, 0, -14), gacha: w(1.9, 0, -6), records: w(-2.0, 0, -6), cafe: w(-2.6, 0, 2), panda: w(2.6, 0, 2) },
     objs: { crane1: c1, crane2: c2 },
     anim: (dt, t) => {
+      animateLane(t);
       c1.tick(dt); c2.tick(dt);
       shoppers.forEach(walker => walker.tick(t));
       steam.forEach((s, i) => { const k = (t * 0.35 + i / 4) % 1; s.position.y = 1.1 + k * 0.7; (s.material as THREE.MeshBasicMaterial).opacity = 0.22 * (1 - k); s.scale.setScalar(0.5 + k); });

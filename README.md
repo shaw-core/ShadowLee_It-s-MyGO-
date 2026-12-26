@@ -21,7 +21,7 @@ https://shaw-core.github.io/ShadowLee_It-s-MyGO-/
 
 建议使用桌面端 Chrome、Edge 或其他现代浏览器，并开启声音以获得完整体验。
 
-当前版本：**v0.44.0**
+当前版本：**v0.45.0**
 
 ---
 
@@ -213,6 +213,11 @@ npm run preview
 ---
 
 ## 当前版本特色
+
+### 间章场景重制
+
+* 商店街补齐二楼阳台、檐下灯箱、投影和店内陈列。唱片封面、对街倒影、铺装和摊位细节由代码原创绘制。
+* [重制计划与实测](docs/ASTRA_ART_PLAN.md) · [同机位改动前](docs/qa/astra/art/before/) · [改动后](docs/qa/astra/art/after/)
 
 ### v0.44（间章视觉）
 
