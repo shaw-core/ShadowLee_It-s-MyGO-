@@ -31,7 +31,7 @@ const SPARK = hdr(0xfff2c8, 1.8), TRAIL = hdr(0x7fb8ff, 1.3, .2), TRAILM = hdr(0
 const THEME: Record<string, { m: Motif; a: number; b: number; c: number; n: number }> = {
   shitsu: { m: 'cat', a: 0x1c0b1c, b: 0x5c1f38, c: 0xffb45c, n: 5 }, kaoru: { m: 'clover', a: 0x0b1850, b: 0x2a55ad, c: 0xffb0dc, n: 8 }, dousha: { m: 'star', a: 0x101a48, b: 0x3048a4, c: 0xffd25a, n: 5 }, ludis: { m: 'pill', a: 0x180f36, b: 0x523494, c: 0xff8fc0, n: 6 },
   rinco: { m: 'maple', a: 0x300c18, b: 0x94301f, c: 0xffc24a, n: 6 }, nanting: { m: 'lens', a: 0x0e162c, b: 0x2a4680, c: 0xffd9a0, n: 7 }, ling: { m: 'ticket', a: 0x0c262a, b: 0x267672, c: 0xe8fff8, n: 8 }, kimo: { m: 'paw', a: 0x1c0a30, b: 0x64203f, c: 0xffd25a, n: 7 }, fan: { m: 'paw', a: 0x10123e, b: 0x30307e, c: 0xff8fc8, n: 5 },
-  pumpkin: { m: 'leaf', a: 0x2a1408, b: 0x8a4316, c: 0xffc46a, n: 6 }, jelly: { m: 'wave', a: 0x0e1c4a, b: 0x3a6ab8, c: 0xffb8e0, n: 8 }, drip: { m: 'pill', a: 0x1a1440, b: 0x5a4aa8, c: 0xd8c8ff, n: 6 }, cat: { m: 'flake', a: 0x141e42, b: 0x3c62a4, c: 0xffffff, n: 6 }, foam: { m: 'foam', a: 0x14122e, b: 0x3e3878, c: 0xb8b0ff, n: 4 },
+  pumpkin: { m: 'leaf', a: 0x2a1408, b: 0x8a4316, c: 0xffc46a, n: 6 }, jelly: { m: 'wave', a: 0x0e1c4a, b: 0x3a6ab8, c: 0xffb8e0, n: 8 }, drip: { m: 'pill', a: 0x1a1440, b: 0x5a4aa8, c: 0xd8c8ff, n: 6 }, cat: { m: 'flake', a: 0x141e42, b: 0x3c62a4, c: 0xffffff, n: 6 }, foam: { m: 'foam', a: 0x2a2468, b: 0x6a5cc8, c: 0xd8d0ff, n: 4 },
 };
 const FAN_COL = [0xff5a8a, 0x4f7cff, 0xffa02e, 0x2fbf8f, 0xa35cff, 0xffd25a];
 

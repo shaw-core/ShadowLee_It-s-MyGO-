@@ -34,7 +34,7 @@ const CSS = `
 .dm-n>b{position:absolute;left:-33px;top:-30px;width:66px;height:60px;display:grid;place-items:center;background:var(--c);clip-path:polygon(9px 0,100% 3px,calc(100% - 9px) 100%,0 calc(100% - 3px));transition:transform .13s}
 .dm-n>b>img{width:40px;filter:drop-shadow(2px 2px 0 rgba(28,21,48,.35))}
 .dm-n>span{position:absolute;left:-70px;width:140px;top:34px;text-align:center;font:900 13px/1.2 "Klee One",system-ui;text-shadow:0 1px 3px #000,0 0 2px #000}
-.dm-n.off{opacity:.42}.dm-n.off>b{background:#6a6290}.dm-n.was>b{background:${C.LEMON}}.dm-n.at>b{outline:4px solid ${C.CREAM}}
+.dm-n.off{opacity:.68}.dm-n.off>b{background:#8a80b8}.dm-n.was>b{background:${C.LEMON}}.dm-n.at>b{outline:4px solid ${C.CREAM}}
 .dm-n.go{cursor:pointer;z-index:2}.dm-n.go>b{animation:dmGo 1s infinite alternate}.dm-n.go:hover>b{transform:scale(1.18) rotate(-4deg);animation:none}
 .dm-n.boss>b{left:-46px;top:-43px;width:92px;height:86px}.dm-n.boss>b>img{width:58px}.dm-n.boss>span{top:48px;font-size:15px}
 @keyframes dmGo{0%{transform:scale(1);filter:drop-shadow(0 0 0 #fff0)}100%{transform:scale(1.1);filter:drop-shadow(0 0 9px #fff9)}}
