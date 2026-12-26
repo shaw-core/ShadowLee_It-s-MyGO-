@@ -360,6 +360,7 @@ function reweightSkirtFront(m: THREE.SkinnedMesh) {
 const HAIR = (n: string) => n.includes('_HAIR');
 const THIGH_R = 0.082;
 /** 每帧要更新的膝盖胶囊（buildShitsu 注册，character().update 里调用） */
+const LAP = 0.14; // 坐下时前片根部往腿上收多少（再多腿面会穿出来）
 const lapUpdaters = new Map<VRM, () => void>();
 export const updateLap = (vrm: VRM) => lapUpdaters.get(vrm)?.();
 export interface ShitsuFiles { base: string; hair: string; skirt: string; legs: string; }
@@ -394,7 +395,8 @@ export async function buildShitsu(base: string, files: ShitsuFiles = SAMPLE_FILE
   recolor(body, n => n.includes('EyeIris'), 'ssEye', keepHighlight(tint([90, 45, 15], [240, 175, 90], 1.1)));
   // 去掉黑丝：腿部那两列贴图换成 S 的光腿（按肤色匹配）
   const legSrc = await loadVRM(base + files.legs);
-  const LEG = (u: number, v: number) => (u < 0.236 || u > 0.764) && v > 0.49;
+  // 接缝在 u=0.238 / 0.762，往外多换一点，缩小显示时才不会渗出黑丝的颜色
+  const LEG = (u: number, v: number) => v > 0.6 ? u < 0.25 || u > 0.75 : v > 0.49 && (u < 0.2395 || u > 0.7605);
   // 指甲：A 原本画了蓝色美甲，手指尖那两列也换成 S 的素指甲
   const NAIL = (u: number, v: number) => v > 0.785 && ((u > 0.308 && u < 0.378) || (u > 0.622 && u < 0.692));
   patchFrom(body, legSrc, n => n.includes('Body_00_SKIN'), (u, v) => LEG(u, v) || NAIL(u, v), (u, v) => (u < 0.2 || u > 0.8) && v > 0.05 && v < 0.4);
@@ -451,12 +453,15 @@ export async function buildShitsu(base: string, files: ShitsuFiles = SAMPLE_FILE
     const col = new VRMSpringBoneCollider(lap); lu.add(col); thigh.push(col);
     const a1 = new THREE.Vector3(), a2 = new THREE.Vector3(), hp = new THREE.Vector3(), kp = new THREE.Vector3();
     const hip = body.scene.getObjectByName('J_Bip_C_Hips')!;
+    // 前片的根挂在大腿骨上、离腿有一掌远：站着是自然的蓬度，坐下就成了浮在腿上的伞，所以坐下时把根往腿上收
+    const front: { o: THREE.Object3D; p: THREE.Vector3 }[] = []; body.scene.traverse(o => { if (/_SkirtFront_01$/.test(o.name)) front.push({ o, p: o.position.clone() }); }); let lapK = 0;
     lapUpdaters.set(body, () => {
       // 右腿中段换算到左大腿的局部坐标
       rk.getWorldPosition(a1); ru.getWorldPosition(a2); a2.lerp(a1, 0.4); lu.worldToLocal(a2); lap.tail.copy(a2);
       // 只在坐着（膝盖抬到快和胯一样高）时起作用，走路时不顶裙子
       hip.getWorldPosition(hp); lk.getWorldPosition(kp);
-      lap.radius = kp.y > hp.y - 0.2 ? 0.085 : 0.0001;
+      const sit = THREE.MathUtils.smoothstep(kp.y - hp.y, -0.26, -0.12); lap.radius = sit > 0.4 ? 0.085 : 0.0001; lapK += (sit - lapK) * 0.15;
+      for (const { o, p } of front) o.position.set(p.x, p.y, p.z * (1 - LAP * lapK));
     });
   }
   const thighGroup = { colliders: thigh, name: 'ssThigh' };

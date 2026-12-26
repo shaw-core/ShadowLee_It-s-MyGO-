@@ -65,7 +65,7 @@ const _q = new THREE.Quaternion();
 /** 每个人的仪态：豆沙蹦蹦跳跳、小室文静、薰活泼爱背着手 */
 export const STYLE: Record<Who, Style> = {
   dousha: { gap: .038, toe: 8, open: 19, rest: ['side'], lively: 1.2, bounce: 1.2, front: .19, swing: .5, lapz: .4 },
-  shitsu: { gap: .036, toe: 3, open: 8, rest: ['front', 'hold', 'side'], lively: .7, bounce: .8, front: .135 },
+  shitsu: { gap: .036, toe: 3, open: 8, rest: ['front', 'hold', 'side'], lively: .7, bounce: .8, front: .135, lap: .018, lapz: .52 },
   kaoru: { gap: .038, toe: 6, open: 15, rest: ['back', 'side', 'front'], lively: 1.3, bounce: 1.1, front: .18 },
   // 院长端着、秋凛子规矩、南町站没站相、病院坂灵飘忽
   ludis: { gap: .034, toe: 5, open: 9, rest: ['hold', 'front', 'back'], lively: .6, bounce: .7, front: .16 },
