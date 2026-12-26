@@ -607,7 +607,7 @@ export class StreamRun {
     const { ov, title: head } = panel(this.root, '商店');
     const row = div(ov, ''); row.className = 'dk-row';
     const draw = () => {
-      head.innerHTML = `商店　<span style="color:#ffd25a">礼物 ${this.gifts}</span>`;
+      head.innerHTML = `商店　<span style="color:#d8264a">礼物 ${this.gifts}</span>`;
       row.innerHTML = '';
       for (const s of stock) {
         const can = !s.sold && this.gifts >= s.price;

@@ -36,6 +36,7 @@ const CSS = `
 .cm-r{position:absolute;inset:0;display:grid;place-items:center;background:rgba(28,21,48,.86);z-index:3;animation:cmF .2s}.cm-r>div{background:${C.CREAM};color:${C.INK};padding:24px 34px;max-width:min(94vw,640px);max-height:84vh;overflow:auto;font:15px/1.6 "Klee One",system-ui;clip-path:polygon(12px 0,100% 7px,calc(100% - 10px) 100%,0 calc(100% - 8px))}
 .cm-r td,.cm-r th{padding:5px 10px;text-align:center;white-space:nowrap}.cm-r tr+tr{border-top:1px solid #d9cfe0}
 @keyframes cmF{0%{opacity:0}}@keyframes cmS{0%{transform:scale(1.8) rotate(6deg);opacity:0}}@keyframes cmI{0%{transform:translateX(-110%)}}
+@media (max-height:680px){.cm-t,.cm-l,.cm-b{zoom:.8}}@media (max-height:460px){.cm-t,.cm-l,.cm-b{zoom:.56}}
 @media (max-width:760px){.cm-i{height:70px;gap:10px}.cm-i b{font-size:20px}.cm-i small{font-size:11px}.cm-i>i{width:62px}.cm-l{top:22%;gap:9px}}
 `;
 const MAN = (on: boolean) => `<svg viewBox="0 0 20 24" width="13" height="16"><circle cx="10" cy="6" r="5" fill="currentColor" opacity="${on ? 1 : .35}"/><path d="M1 24c0-8 3-11 9-11s9 3 9 11z" fill="currentColor" opacity="${on ? 1 : .35}"/></svg>`;

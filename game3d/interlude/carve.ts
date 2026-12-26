@@ -333,6 +333,8 @@ export class CarveGame {
   }
 
   // ---------------- 战斗 ----------------
+  /** 看牌时显示的攻击力。还在后排排队的卡不在场上，没有旁边的加成 */
+  private shownAtk(u: Unit) { const row = u.mine ? this.me : this.her, i = row.indexOf(u); return i < 0 ? u.atk : this.attackOf(row, i); }
   private attackOf(row: (Unit | null)[], i: number) { const u = row[i]!; let a = u.atk; for (const j of [i - 1, i + 1]) if (row[j]?.def.sigils.includes('lead')) a++; return a; }
   private async strike(attRow: (Unit | null)[], defRow: (Unit | null)[], i: number, sign: 1 | -1) {
     const u = attRow[i]; if (!u) return;
@@ -436,7 +438,7 @@ export class CarveGame {
         if (d) {
           const u = all.find(x => x.obj.getObjectByName('card') === hit);
           const cost = d.blood ? `献祭 ${d.blood}` : d.bamboo ? `竹子 ${d.bamboo}` : '免费';
-          this.tip.innerHTML = `<b>${d.name}</b>　攻 ${u ? this.attackOf(u.mine ? this.me : this.her, (u.mine ? this.me : this.her).indexOf(u)) : d.atk} · 血 ${u ? u.hp : d.hp} · ${cost}${d.sigils.length ? '<br>' + d.sigils.map(s => `<b>${SIGIL[s].name}</b>：${SIGIL[s].text}`).join('<br>') : ''}${this.queue.includes(u ?? null) && u ? '<br><span style="opacity:.7">排队中：下回合上场</span>' : ''}`;
+          this.tip.innerHTML = `<b>${d.name}</b>　攻 ${u ? this.shownAtk(u) : d.atk} · 血 ${u ? u.hp : d.hp} · ${cost}${d.sigils.length ? '<br>' + d.sigils.map(s => `<b>${SIGIL[s].name}</b>：${SIGIL[s].text}`).join('<br>') : ''}${this.queue.includes(u ?? null) && u ? '<br><span style="opacity:.7">排队中：下回合上场</span>' : ''}`;
           this.tip.style.display = '';
         } else if (hit && this.bell.children.includes(hit)) { this.tip.innerHTML = '摇铃：结束回合，开打'; this.tip.style.display = ''; }
         else if (hit && this.deckObj.children.includes(hit)) { this.tip.innerHTML = `主牌堆：还剩 ${this.deck.length} 张`; this.tip.style.display = ''; }

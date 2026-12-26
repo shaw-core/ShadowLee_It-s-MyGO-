@@ -7,7 +7,7 @@ const CSS = `
 .dk *{box-sizing:border-box}
 .dk-pan{position:absolute;inset:0;z-index:10;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;overflow:auto;padding:18px;background:radial-gradient(circle,rgba(255,79,109,.32) 1.6px,transparent 2px) 0 0/11px 11px,linear-gradient(112deg,rgba(28,21,48,.94) 0 34%,rgba(47,30,92,.82) 34% 67%,rgba(28,21,48,.9) 67%);animation:vfade .18s}
 .dk-pan>.t{display:flex;align-items:center;font:900 clamp(24px,3.4vw,40px)/1 "Klee One",system-ui;letter-spacing:.04em;color:${C.INK};background:${C.LEMON};padding:12px 34px 13px 30px;clip-path:polygon(14px 0,100% 5px,calc(100% - 16px) 100%,0 calc(100% - 4px));transform:rotate(-2deg);animation:dkSlam .26s both}
-.dk-row{display:flex;gap:20px;flex-wrap:wrap;justify-content:center;max-width:94vw}
+.dk-row{display:flex;gap:20px;flex-wrap:wrap;justify-content:center;max-width:100%}
 .dk-card{position:relative;width:172px;min-height:224px;padding:16px 13px 13px;display:flex;flex-direction:column;align-items:center;gap:7px;cursor:pointer;color:${C.INK};background:${C.CREAM};clip-path:polygon(10px 0,100% 6px,calc(100% - 8px) 100%,0 calc(100% - 9px));transition:transform .12s,background .12s;animation:dkCard .3s both}
 .dk-card::before{content:"";position:absolute;left:0;right:0;top:0;height:46px;background:var(--c);clip-path:polygon(0 0,100% 0,100% 62%,0 100%);z-index:0}
 .dk-card>*{position:relative;z-index:1}
@@ -71,6 +71,8 @@ const CSS = `
 @keyframes dkPic{0%{translate:-60vw 0}16%{translate:0 0}84%{translate:2vw 0}100%{translate:80vw 0}}
 @keyframes dkNm{0%{translate:70vw 0}18%{translate:0 0}84%{translate:-2vw 0}100%{translate:-90vw 0;opacity:0}}
 @keyframes dkCutOut{0%,86%{opacity:1}100%{opacity:0}}
+/* 矮窗口、手机横屏：整张面板等比缩小，标题和按钮都留在画面里 */
+@media (max-height:760px){.dk-pan{zoom:.86}}@media (max-height:640px){.dk-pan{zoom:.76}}@media (max-height:540px){.dk-pan{zoom:.66}}@media (max-height:460px){.dk-pan{zoom:.6}.dk-menu{zoom:.74}}
 @media (max-width:760px){.dk-card{width:142px;min-height:190px;font-size:12px}.dk-boss .tm{font-size:22px;min-width:36px}.dk-spell{font-size:13px;top:104px}.dk-slot{width:50px;height:46px}.dk-slot img{width:28px!important}}
 `;
 export function dkStyles() { if (document.getElementById('dk-css')) return; const s = document.createElement('style'); s.id = 'dk-css'; s.textContent = CSS; document.head.appendChild(s); }
