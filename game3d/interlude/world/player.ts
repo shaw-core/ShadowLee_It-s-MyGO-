@@ -56,6 +56,6 @@ export class Player {
       if (b) for (const [u, v] of [[0, 0], [.16, .1], [-.16, .1], [.16, -.1], [-.16, -.1]]) { this.ray.origin.copy(look).addScaledVector(rx, u * .3); this.ray.origin.y += v * .3; this.t.copy(look).addScaledVector(dir, this.dist).addScaledVector(rx, u); this.t.y += v; this.ray.direction.copy(this.t).sub(this.ray.origin); const L = this.ray.direction.length(); this.ray.direction.divideScalar(L); const h = b.raycastFirst(this.ray, THREE.DoubleSide); if (h && h.distance < L) m = Math.min(m, Math.max(.28, h.distance / L * this.dist - .14)); }
       this.cur += (m - this.cur) * (this.snapCam ? 1 : 1 - Math.exp(-dt * (m < this.cur ? 22 : 3.6))); pos = look.clone().addScaledVector(dir, this.cur); look.addScaledVector(rx, .0); k = 1 - Math.exp(-dt * 16); this.near = this.cur < .62;
     }
-    if (this.snapCam) { k = 1; this.snapCam = false; cam.fov = fov; } cam.position.lerp(pos, k); this.look.lerp(look, k); if (Math.abs(cam.fov - fov) > .01) { cam.fov += (fov - cam.fov) * Math.min(1, k * 1.2); cam.updateProjectionMatrix(); } cam.lookAt(this.look);
+    if (this.snapCam) { k = 1; this.snapCam = false; cam.fov = fov; cam.updateProjectionMatrix(); } cam.position.lerp(pos, k); this.look.lerp(look, k); if (Math.abs(cam.fov - fov) > .01) { cam.fov += (fov - cam.fov) * Math.min(1, k * 1.2); cam.updateProjectionMatrix(); } cam.lookAt(this.look);
   }
 }

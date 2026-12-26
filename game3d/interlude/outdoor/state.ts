@@ -29,6 +29,7 @@ export interface OutdoorSave {
   shelf?: Record<string, string>;                     // 家里展示架：格子 → 物品 id
   emas?: { n: number; art: number }[];                // 亲手挂在老树上的绘马
   songs?: Record<string, { s: number; r: string }>;   // 音游：机台:曲:难度 → 最高分和评级
+  songOff?: number;                                   // 音游对拍（毫秒）
   race?: Record<string, number>;                      // 赛车：赛道 → 最快一圈（毫秒）
   bili?: { fav: { id: string; t: string }[]; rec: { id: string; t: string }[] };
   eggs?: string[];                                    // 神社里看过的小东西
