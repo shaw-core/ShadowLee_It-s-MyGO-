@@ -14,7 +14,7 @@ def eye_tex(c, S=512):
     return Image.fromarray(np.dstack([np.clip(col, 0, 255), np.where(r < .985, 255, 0)]).astype(np.uint8), 'RGBA')
 class Person:
     def __init__(s, skin='#fff1e6', scalp='#e9a9bf', eye=None, lash='#4a2f3a', brow='#c98aa0', face=None, blush='#ff9d94', seed=1):
-        s.b = Body(PUB + 'shitsu_base.vrm'); s.out = Out(); s.groups = []; s.cloth = []; s.atlas = Atlas(2048); s.skin, s.scalp, s.eyec, s.lash, s.brow, s.f, s.blush = skin, scalp, eye, lash, brow, {**dict(ew=1.12, eh=1.26, ey=.0, tilt=0., jaw=.97, chin=1., head=1.0), **(face or {})}, blush
+        s.blushk = .30; s.b = Body(PUB + 'shitsu_base.vrm'); s.out = Out(); s.groups = []; s.cloth = []; s.atlas = Atlas(2048); s.skin, s.scalp, s.eyec, s.lash, s.brow, s.f, s.blush = skin, scalp, eye, lash, brow, {**dict(ew=1.12, eh=1.26, ey=.0, tilt=0., jaw=.97, chin=1., head=1.0), **(face or {})}, blush
     def warp(s, P):
         """换一张脸：放大眼睛、调眼角、收下巴，让每个人都不像"""
         P = P.copy(); f = s.f
@@ -29,14 +29,14 @@ class Person:
             if 'Iris' in n:
                 sg = np.sign(P0[:, 0]); L = P0[sg > 0]; lo, hi = L.min(0), L.max(0); x0 = np.where(sg > 0, lo[0], -hi[0]); q['T'] = np.stack([(P0[:, 0] - x0) / (hi[0] - lo[0]), (hi[1] - P0[:, 1]) / (hi[1] - lo[1])], 1); im = np.array(eye_tex(s.eyec), np.float32); al = 'mask'; size = 512
                 q['P'][:, 2] += .0004
-            elif 'Eyeline' in n: l = im[..., :3].mean(-1, keepdims=True) / 255; im[..., :3] = hexc(s.lash) * (.55 + l * .9); im[..., 3] = np.clip(im[..., 3] * 1.25, 0, 255); al = 'mask'; size = 1024
-            elif 'Brow' in n: l = im[..., :3].mean(-1, keepdims=True) / 255; im[..., :3] = hexc(s.brow) * (.7 + l * .45); al = 'mask'; size = 512
+            elif 'Eyeline' in n: l = im[..., :3].mean(-1, keepdims=True) / 255; im[..., :3] = hexc(s.lash) * (.55 + l * .9); im[..., 3] = np.clip(im[..., 3] * 1.25, 0, 255); al = 'blend'; size = 1024
+            elif 'Brow' in n: l = im[..., :3].mean(-1, keepdims=True) / 255; im[..., :3] = hexc(s.brow) * (.7 + l * .45); al = 'blend'; size = 512
             elif 'EyeWhite' in n: im[..., :3] = im[..., :3] * .5 + np.array([246, 240, 246]) * .5; size = 256
             elif 'Mouth' in n: size = 256
             elif 'Face_00_SKIN' in n:
                 # 头皮上画的黑发换成发色，肤色整体换成这个人的
                 l = im[..., :3].mean(-1); H, W = l.shape; m = np.zeros((H, W), bool); m[:int(H * .63)] = l[:int(H * .63)] < 135; yy, xx = np.mgrid[0:H, 0:W]; mid = (np.abs(xx / W - .5) < .3) & (yy / H > .43); m &= ~mid; M = np.array(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.GaussianBlur(2)), np.float32)[..., None] / 255; base = np.array([252, 240, 222.]); im[..., :3] = im[..., :3] * hexc(s.skin) / base; im[..., :3] = im[..., :3] * (1 - M) + hexc(s.scalp) * M
-                for cx in (.335, .665): w = np.exp(-(((xx / W - cx) / .062) ** 2 + ((yy / H - .665) / .036) ** 2)); im[..., :3] = lerp(im[..., :3], hexc(s.blush), (w * .30)[..., None])
+                for cx in (.335, .665): w = np.exp(-(((xx / W - cx) / .062) ** 2 + ((yy / H - .665) / .036) ** 2)); im[..., :3] = lerp(im[..., :3], hexc(s.blush), (w * s.blushk)[..., None])
                 size = 1024; im[..., 3] = np.where(im[..., 3] > 100, 255, im[..., 3])
             parts.append((q, s.out.material(n.replace('N00_000_00_', ''), Image.fromarray(np.clip(im, 0, 255).astype(np.uint8), 'RGBA'), al, size, 90)))
         s.groups.append(('Face', parts))
@@ -208,4 +208,5 @@ _sky2 = {}
 def sky2(A):
     if id(A) not in _sky2: _sky2[id(A)] = A.cell(48, 256, lambda u, v: ramp(v, [(0, '#a8d4f2'), (.55, '#d3ecfb'), (1, '#f8cde0')]))
     return _sky2[id(A)]
-if __name__ == '__main__': d = sys.argv[2] if len(sys.argv) > 2 else '/tmp'; globals()[sys.argv[1]](os.path.join(d, 'alt_' + sys.argv[1] + '.glb'))
+if __name__ == '__main__':
+    d = sys.argv[2] if len(sys.argv) > 2 else '/tmp'; import people2; {**globals(), **vars(people2)}[sys.argv[1]](os.path.join(d, 'alt_' + sys.argv[1] + '.glb'))

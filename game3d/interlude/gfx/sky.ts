@@ -43,7 +43,7 @@ void main(){ vec3 d = normalize(vD); vec3 c = skyGrad(d); float h = d.y; vec2 uv
   if (h > .0) { float v = 1. - pow(h, .62) * 1.04; vec4 k = texture2D(uCloud, vec2(uv.x * 2. + uScroll, v)); vec4 k2 = texture2D(uCloud, vec2(uv.x * 3. - uScroll * .6 + .37, v * .9 + .05)); float fade = smoothstep(.03, .14, h) * smoothstep(1., .62, h);
     float a = sat(k.r * uSkyP.x) * fade; vec3 cc = mix(uCDark, uCLit, k.g * (.75 + .25 * sat(s))); cc += uFogSun * pow(sat(s), 4.) * (1. - k.r * .5) * .9; c = mix(c, cc, k2.b * .4 * fade * min(uSkyP.x, 1.)); c = mix(c, mix(cc, c, .12 + .35 * smoothstep(.3, .05, h)), a);
     if (uSkyP.x > 1.2) c = mix(c, mix(uCDark, uCLit, k2.g * .6 + .2), .55 * smoothstep(.0, .3, h)); }
-  gl_FragColor = vec4(c, 1.); }`;
+  gl_FragColor = vec4(c * mix(1., .1, uPoolK), 1.); }`;
 
 export class Sky {
   mesh: THREE.Mesh; look = LOOKS.dusk; private rt: THREE.WebGLRenderTarget | null = null; u: Record<string, THREE.IUniform>;

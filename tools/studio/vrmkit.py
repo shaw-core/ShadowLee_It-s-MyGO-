@@ -61,9 +61,13 @@ class Out:
         while len(s.b) % 4: s.b.append(0)
         s.v.append(dict(buffer=0, byteOffset=len(s.b), byteLength=len(d), **({'target': target} if target else {}))); s.b += d; return len(s.v) - 1
     def accs(s, A, ty, ct, target=None, mm=False): A = np.ascontiguousarray(A); s.a.append(dict(bufferView=s.put(A.tobytes(), target), componentType=ct, count=len(A), type=ty, **(dict(min=[float(x) for x in A.min(0)], max=[float(x) for x in A.max(0)]) if mm else {}))); return len(s.a) - 1
-    def material(s, name, im, alpha=None, size=None, q=88, double=True):
-        if size and max(im.size) != size: im = im.resize((size, size * im.size[1] // im.size[0]), Image.LANCZOS)
-        f = io.BytesIO(); im.save(f, 'WEBP', quality=q, method=6, exact=True); s.img.append(dict(bufferView=s.put(f.getvalue()), mimeType='image/webp')); s.tex.append(dict(extensions=dict(EXT_texture_webp=dict(source=len(s.img) - 1)), sampler=0)); m = dict(name=name, pbrMetallicRoughness=dict(baseColorTexture=dict(index=len(s.tex) - 1), metallicFactor=0, roughnessFactor=1), doubleSided=double)
+    def material(s, name, im, alpha=None, size=None, q=88, double=True, cache=None):
+        hit = getattr(s, 'cached', {}).get(cache) if cache else None
+        if size and hit is None and max(im.size) != size: im = im.resize((size, size * im.size[1] // im.size[0]), Image.LANCZOS)
+        if hit is None:
+            f = io.BytesIO(); im.save(f, 'WEBP', quality=q, method=6, exact=True); s.img.append(dict(bufferView=s.put(f.getvalue()), mimeType='image/webp')); s.tex.append(dict(extensions=dict(EXT_texture_webp=dict(source=len(s.img) - 1)), sampler=0)); hit = len(s.tex) - 1
+            if cache: s.cached = {**getattr(s, 'cached', {}), cache: hit}
+        m = dict(name=name, pbrMetallicRoughness=dict(baseColorTexture=dict(index=hit), metallicFactor=0, roughnessFactor=1), doubleSided=double)
         if alpha == 'mask': m.update(alphaMode='MASK', alphaCutoff=.5)
         if alpha == 'blend': m.update(alphaMode='BLEND')
         s.mats.append(m); return len(s.mats) - 1

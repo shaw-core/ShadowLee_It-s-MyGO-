@@ -39,6 +39,7 @@ export class Motion {
   private cur = new Pose(); private want = new Pose(); private tmp = new Pose(); private t = Math.random() * 50; private ph = 0; private v = 0; private last = v3(1e9); private wLoco = 0; private wRun = 0;
   clip = 'Idle_Loop'; private one = ''; private oneT = 0; private done: (() => void) | null = null; private hold = false; private fade = 0; private fadeT = 0; private from = new Pose(); private fresh = true;
   private stance = 0; private stT = 3; private side = 1; private fid = -1; private fidT = 0; private nextFid = 4; private speed = 1; private look = v3(); /** 眼睛和头朝哪看（角色坐标的左右、上下弧度） */ aim: { yaw: number; pit: number } | null = null; /** 椅面离脚底多高，不填就按小腿长 */ seat: number | null = null; /** 没有真实移动时假装在走（预览用） */ fake = 0;
+  /** 手要去的地方（角色坐标，米）：k 是多大程度听它的。牌桌上拿牌、伸手、撑桌子都靠它 */ goal: { p: THREE.Vector3; h: THREE.Vector3; e: THREE.Vector3; c: number; t: number; k: number }[] | null = null;
   /** 每帧能改一把姿势 */ extra: ((p: Pose, dt: number) => void) | null = null;
 
   constructor(private obj: THREE.Object3D, body: THREE.Object3D, map: Record<string, string>, public st: Style) {
@@ -155,20 +156,20 @@ export class Motion {
       // 角色坐标 → 骨头自己的局部旋转
       const pq = _q.copy(e.par ? b[e.par].D : _id).multiply(e.pq).invert(); e.o.quaternion.copy(pq).multiply(e.D).multiply(e.q); }
     b.pelvis.o.position.copy(b.pelvis.w).applyMatrix4(this.hipPar);
-    for (const f of this.fingers) { const c = P.arm[f.s].c; f.o.quaternion.copy(_q.setFromAxisAngle(f.ax, c * f.k)).multiply(f.r); }
+    for (const f of this.fingers) { const g = this.goal?.[f.s], c0 = P.arm[f.s].c, c = g ? c0 + (g.c - c0) * g.k : c0; f.o.quaternion.copy(_q.setFromAxisAngle(f.ax, c * f.k)).multiply(f.r); }
   }
   private sol = [0, 1].map(() => ({ l: qt(), h: qt() })); private lol = [0, 1].map(() => ({ l: qt(), h: qt() }));
   private arm(P: Pose, i: number) {
     const s = SIDE[i], sg = i ? -1 : 1, b = this.b, U = b['upperarm_' + s], F = b['lowerarm_' + s], H = b['hand_' + s], M = b['middle_01_' + s], A = P.arm[i], T = b[SP.find(k => k === 'spine_03' && b[k]) ?? 'spine_02'].D; const base = _q3.copy(U.D); // 继承锁骨
-    _d.set(A.p.x * sg, A.p.y, A.p.z).applyQuaternion(T).multiplyScalar(this.La); _e.set(A.e.x * sg, A.e.y, A.e.z).applyQuaternion(T); const r1 = _r1.copy(F.p).sub(U.p), r2 = _r2.copy(H.p).sub(F.p), l1 = r1.length(), l2 = r2.length(); two(l1, l2, _d, _e, _m); aim(U.D, base, r1, _m); const fd = _f.copy(_d).sub(_m); aim(this.sol[i].l, U.D, r2, fd); const ax = _n.copy(fd).normalize(); this.sol[i].l.premultiply(_q.setFromAxisAngle(ax, -sg * A.t * .5)); _h.set(A.h.x * sg, A.h.y, A.h.z).applyQuaternion(T).normalize(); const r3 = _r3.copy(M ? M.p : H.p).sub(H.p); if (r3.lengthSq() < 1e-8) r3.copy(r2);
+    _d.set(A.p.x * sg, A.p.y, A.p.z).applyQuaternion(T).multiplyScalar(this.La); _e.set(A.e.x * sg, A.e.y, A.e.z).applyQuaternion(T); const G = this.goal?.[i], tw = G ? A.t + (G.t - A.t) * G.k : A.t; if (G && G.k > 0) { _d.lerp(_g.copy(G.p).sub(U.w), G.k); _e.lerp(_g.set(G.e.x * sg, G.e.y, G.e.z), G.k); } const r1 = _r1.copy(F.p).sub(U.p), r2 = _r2.copy(H.p).sub(F.p), l1 = r1.length(), l2 = r2.length(); two(l1, l2, _d, _e, _m); aim(U.D, base, r1, _m); const fd = _f.copy(_d).sub(_m); aim(this.sol[i].l, U.D, r2, fd); const ax = _n.copy(fd).normalize(); this.sol[i].l.premultiply(_q.setFromAxisAngle(ax, -sg * tw * .5)); _h.set(A.h.x * sg, A.h.y, A.h.z).applyQuaternion(T).normalize(); if (G && G.k > 0) _h.lerp(_g.set(G.h.x * sg, G.h.y, G.h.z), G.k).normalize(); const r3 = _r3.copy(M ? M.p : H.p).sub(H.p); if (r3.lengthSq() < 1e-8) r3.copy(r2);
     // 手腕最多折 65°
-    const dot = clamp(_h.dot(ax), -1, 1), ang = Math.acos(dot); if (ang > 1.13) _h.lerp(ax, 1 - 1.13 / ang).normalize(); aim(this.sol[i].h, this.sol[i].l, r3, _h); this.sol[i].h.premultiply(_q.setFromAxisAngle(_h, -sg * A.t * .5));
+    const dot = clamp(_h.dot(ax), -1, 1), ang = Math.acos(dot); if (ang > 1.13) _h.lerp(ax, 1 - 1.13 / ang).normalize(); aim(this.sol[i].h, this.sol[i].l, r3, _h); this.sol[i].h.premultiply(_q.setFromAxisAngle(_h, -sg * tw * .5));
   }
   private leg(P: Pose, i: number) {
     const s = SIDE[i], sg = i ? -1 : 1, b = this.b, U = b['thigh_' + s], F = b['calf_' + s], H = b['foot_' + s], L = P.leg[i], base = _q3.copy(U.D); _d.copy(L.p).sub(U.w); _e.set(-sg * L.knee * .35, 0, 1); const r1 = _r1.copy(F.p).sub(U.p), r2 = _r2.copy(H.p).sub(F.p); two(r1.length(), r2.length(), _d, _e, _m); aim(U.D, base, r1, _m); U.D.premultiply(_q.setFromAxisAngle(_n.copy(_m).normalize(), -L.yaw * .55)); aim(this.lol[i].l, U.D, r2, _f.copy(_d).sub(_m)); this.lol[i].h.setFromAxisAngle(Y, L.yaw).multiply(_q.setFromAxisAngle(X, L.pit)); void H; void this.legX; void this.hold;
   }
 }
-const _id = qt(), _q = qt(), _q2 = qt(), _q3 = qt(), _v = v3(), _a = v3(), _b = v3(), _c = v3(), _d = v3(), _e = v3(), _f = v3(), _m = v3(), _n = v3(), _h = v3(), _r1 = v3(), _r2 = v3(), _r3 = v3(), _u = v3(), _w = v3(), _eu = new THREE.Euler();
+const _g = v3(), _id = qt(), _q = qt(), _q2 = qt(), _q3 = qt(), _v = v3(), _a = v3(), _b = v3(), _c = v3(), _d = v3(), _e = v3(), _f = v3(), _m = v3(), _n = v3(), _h = v3(), _r1 = v3(), _r2 = v3(), _r3 = v3(), _u = v3(), _w = v3(), _eu = new THREE.Euler();
 const eul = (q: THREE.Quaternion, r: THREE.Vector3) => q.setFromEuler(_eu.set(r.x, r.y, r.z, 'YXZ'));
 /** out = 把 base 坐标里的 rest 方向 r 转到 to 的世界旋转 */
 function aim(out: THREE.Quaternion, base: THREE.Quaternion, r: THREE.Vector3, to: THREE.Vector3) { _u.copy(r).normalize().applyQuaternion(base); _w.copy(to).normalize(); _q2.setFromUnitVectors(_u, _w); const bb = _q4.copy(base); out.copy(_q2).multiply(bb); }

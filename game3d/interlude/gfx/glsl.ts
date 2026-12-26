@@ -8,6 +8,11 @@ uniform highp sampler2DShadow uShadowC; uniform mat4 uShadowCM; uniform float uS
 uniform vec4 uBlob[4];
 uniform samplerCube uEnv; uniform vec3 uBoxA, uBoxB, uBoxP; uniform float uBoxK;
 float sat(float x){ return clamp(x, 0., 1.); }
+/** 牌桌时刻：屋里的灯压下去，只留桌子上面一盏吊灯。uPool = 灯的位置，uPoolK = 0…1 */
+uniform vec4 uPool; uniform vec3 uPoolC; uniform float uPoolK;
+vec3 poolDark(vec3 wp){ return mix(vec3(1.), mix(vec3(.17, .16, .22), vec3(.036, .046, .092), smoothstep(.5, 3.4, length(wp.xz - uPool.xz))), uPoolK); }
+float poolAtt(vec3 wp){ vec3 L = uPool.xyz - wp; float l2 = dot(L, L); return (smoothstep(.34, .78, L.y * inversesqrt(l2)) * .95 + .05) * 1.75 / (.55 + l2); }
+vec3 poolLamp(vec3 wp, vec3 n){ if (uPoolK <= 0.) return vec3(0.); return uPoolC * uPoolK * poolAtt(wp) * sat(dot(n, normalize(uPool.xyz - wp)) * .85 + .15); }
 vec4 safe(vec3 c, float a){ return vec4(clamp(c, vec3(0.), vec3(48.)), a); }
 float lum(vec3 c){ return dot(c, vec3(.2126, .7152, .0722)); }
 float hash12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -114,7 +119,7 @@ void main(){
   alb = t.rgb * tint;
 #endif
 #if defined(EMIT)
-  vec3 e = alb * vC.a * 16. * uEmitK; gl_FragColor = safe(fogged(e, vW), 1.); return;
+  vec3 e = alb * vC.a * 16. * uEmitK * mix(1., distance(vW, uPool.xyz) < .7 ? .8 : .13, uPoolK); if (uPoolK > 0.) e = mix(e, e * .45 / (1. + e * 2.4), uPoolK * step(.7, distance(vW, uPool.xyz))); gl_FragColor = safe(fogged(e, vW), 1.); return;
 #endif
 #ifdef NRM
   vec3 nt = texture2D(uNrm, uv).rgb; vec2 m = (nt.rg * 2. - 1.); rough = nt.b; n = bump(ng, uv, m);
@@ -156,7 +161,7 @@ void main(){
 #ifdef LEAF
   float wrap = sat(dot(n, uSunDir) * .6 + .4); vec3 dif = alb * (irr + uSunCol * sh * wrap * .75);
   float tr = pow(sat(dot(V, -uSunDir)), 3.); dif += alb * vec3(1.05, 1.15, .55) * uSunCol * sh * (.18 + tr * 1.1);
-  gl_FragColor = safe(fogged(dif, vW), 1.); return;
+  gl_FragColor = safe(fogged(dif * poolDark(vW), vW), 1.); return;
 #endif
   vec3 dir = uSunCol * nl * sh; vec3 col = alb * (1. - metal) * (irr * ao + dir);
 #ifdef CLOTH
@@ -174,10 +179,11 @@ void main(){
   col += er * (f0 * ab.x + ab.y) * so;
   col += uSunCol * sh * ggx(n, V, uSunDir, max(rough, .08)) * (f0 + (1. - f0) * pow(1. - nv, 5.) * .5) * PI * .5;
 #ifdef GLASS
-  float fr = .05 + .95 * pow(1. - nv, 5.); col = er * fr + uSunCol * sh * ggx(n, V, uSunDir, .06) * .1; gl_FragColor = safe(fogged(col + tint * .012 * uSkyCol, vW), min(1., fr * .9 + .06)); return;
+  float fr = .05 + .95 * pow(1. - nv, 5.); col = er * fr + uSunCol * sh * ggx(n, V, uSunDir, .06) * .1; gl_FragColor = safe(fogged((col + tint * .012 * uSkyCol) * poolDark(vW), vW), min(1., fr * .9 + .06)); return;
 #endif
 #ifdef MIRROR
   col = envRefl(vW, R, .0) * .92;
 #endif
+  if (uPoolK > 0.) { vec3 Lp = normalize(uPool.xyz - vW); col = col * poolDark(vW) + (alb * (1. - metal) + f0 * .35) * poolLamp(vW, n) + uPoolC * uPoolK * poolAtt(vW) * ggx(n, V, Lp, max(rough, .12)) * f0 * 1.6; }
   gl_FragColor = safe(fogged(col, vW), 1.);
 }`;

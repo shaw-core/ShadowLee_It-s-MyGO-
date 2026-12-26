@@ -81,6 +81,21 @@ void main(){
   c += rim * rs * (uSunCol * sv * .22 + uKeyCol * .55 + amb * .25) * (a * .6 + .4);
   c += rim * amb * a * .35;
 #endif
+  // 牌桌时刻：脸被头顶偏前的吊灯照亮，背后一圈冷光把人从黑里托出来
+  if (uPoolK > 0.) { vec3 Lp = normalize(uPool.xyz - vW); float q = dot(n, Lp), at = min(poolAtt(vW), 1.35);
+#ifdef SKIN
+    vec3 lo = vec3(.50, .27, .27); float w = smoothstep(-.42, .20, q);
+#else
+    vec3 lo = vec3(.24, .17, .24); float w = smoothstep(-.18, .24, q);
+#endif
+    float near = sat(at * 1.7 - .12); vec3 pc = a * (vec3(.085, .07, .14) * mix(.4, 1., near) + uPoolC * at * .94 * mix(lo, vec3(1.), w)); pc += rim * smoothstep(-.25, .6, dot(n, normalize(vec3(n.x, .35, n.z)))) * smoothstep(.1, -.5, dot(n, normalize(vec3(Lp.x, 0., Lp.z)))) * vec3(.10, .16, .42) * 1.5 * near;
+#ifdef HAIR
+    { vec3 T = normalize(uUp - n * dot(uUp, n)); float th = dot(T, normalize(V + Lp)) + vnoise(vec2(vUv.x * 90., 1.)) * .10 - .06; pc += uPoolC * at * a * (pow(max(0., 1. - th * th), 60.) * .75) * w; }
+#endif
+#ifdef EYE
+    pc = a * mix(vec3(lum(uPoolC)), uPoolC, .4) * mix(.14, .95, near);
+#endif
+    c = mix(c, pc, uPoolK); }
   c = mix(c, vec3(1.6), uFlash * .6);
   #ifdef SHEER
   gl_FragColor = vec4(safe(fogged(c, vW), 1.).rgb, t.a);

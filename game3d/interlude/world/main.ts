@@ -18,6 +18,7 @@ import { openWalkman } from '../../../components/Walkman';
 import { Ui, openMenu, openMap, el, C, type Row, type Place } from './ui';
 import { Wipe } from './wipe';
 import type { Glyph } from './glyph';
+import type { Who } from '../people';
 import { Player } from './player';
 import { Npcs } from './npc';
 import { setupHome, type HomeCtl } from './home';
@@ -59,7 +60,7 @@ function autoTier(): Tier {
 
 export class World {
   stage!: Stage; ui: Ui; wipe: Wipe; tier: Tier = autoTier(); A: AreaScene | null = null; area = ''; player = new Player(this); npcs = new Npcs(this); t = 0;
-  dousha!: Actor; shitsu!: Actor; /** 海月薰：放出来以后才加载 */ kaoru: Actor | null = null; keys = new Set<string>(); busy = 0; carry: { kind: Carry; obj: THREE.Object3D } | null = null; modal: Modal | null = null; private overlay = 0;
+  dousha!: Actor; shitsu!: Actor; /** 客人：见过面、用到了才加载 */ guests = new Map<Who, Actor>(); /** 除了豆沙以外的人 */ get others() { return [this.shitsu, ...this.guests.values()]; } keys = new Set<string>(); busy = 0; carry: { kind: Carry; obj: THREE.Object3D } | null = null; modal: Modal | null = null; private overlay = 0;
   private inters: Inter[] = []; private ticks: { a: string; f: (dt: number) => void }[] = []; private tweens: { t: number; d: number; f: (k: number) => void; end?: () => void }[] = []; private timers: { t: number; f: () => void }[] = []; private cache = new Map<string, Promise<AreaScene>>(); private order: string[] = [];
   private raf = 0; private last = 0; private unbind = () => {}; private going = false; private bgm: string | null = null; private quiet = 0; private slow = 0; private frames = 0; private dead = false; private calmT = 0; private preT = 5;
   home!: HomeCtl; town!: TownCtl; far!: FarCtl; crown!: THREE.Object3D; phones!: THREE.Object3D; private enterCbs: ((id: string) => void)[] = []; noRender = false;
@@ -87,7 +88,7 @@ export class World {
     this.A = a; this.area = a.json.id; this.order = [...this.order.filter(x => x !== this.area), this.area]; this.stage.setArea(a, outdoor().mode); const p = typeof spot === 'string' ? a.spots[spot] ?? a.spots.spawn : spot; this.player.over = null; this.npcs.setArea(a); this.preT = 5;
     this.player.place(p, ry, camYaw); this.enterCbs.forEach(f => f(this.area)); this.casters(); this.lights(1, true); this.ui.setMode(this.zoneGlyph()); this.evict();
   }
-  casters() { this.stage.casters = [this.dousha, this.shitsu, this.kaoru].filter(x => x && x.object.visible && x.object.parent === this.stage.scene).map(x => x!.object); }
+  casters() { this.stage.casters = [this.dousha, ...this.others].filter(x => x && x.object.visible && x.object.parent === this.stage.scene).map(x => x!.object); }
   onEnter(f: (id: string) => void) { this.enterCbs.push(f); }
   /** 走进另一个地方：色带盖上 → 换场景 → 从熊猫头的洞里露出来 */
   async go(id: string, spot: string | THREE.Vector3 = 'spawn', o: { ry?: number; g?: Glyph; door?: boolean; before?: () => void; camYaw?: number } = {}) {
@@ -153,7 +154,7 @@ export class World {
   bag() { if (this.modal || this.going || this.overlay) return; this.cover(close => { void import('./bag').then(m => m.openBag(this, close)); }); }
   private quality() { this.cover(close => { const t: [Tier, string][] = [['high', '★★★'], ['medium', '★★'], ['low', '★']]; openMenu(this.host, t.map(([k, s]) => ({ g: 'gear' as Glyph, label: s, c: k === this.tier ? C.MINT : C.LEMON, act: () => { close(); void this.setTier(k); } })), close, 'gear'); }); }
   /** 换画质：整个渲染器重建，人物和位置留着 */
-  async setTier(t: Tier) { localStorage.setItem(TIERKEY, t); if (t === this.tier) return; await this.fade('gear', async () => { const at = this.me.clone(), ry = this.player.heading, id = this.area; const old = this.stage; for (const a of [this.dousha, this.shitsu, this.kaoru]) a?.object.removeFromParent(); for (const p of this.cache.values()) void p.then(a => a.dispose()); this.cache.clear(); this.order = []; this.A = null; old.dispose(); this.tier = t; this.unbind(); this.stage = new Stage(this.host, t); this.host.prepend(this.stage.renderer.domElement); this.bind(); for (const a of [this.dousha, this.shitsu, this.kaoru]) if (a) this.stage.scene.add(a.object); this.enter(await this.getArea(id), at, ry); }); }
+  async setTier(t: Tier) { localStorage.setItem(TIERKEY, t); if (t === this.tier) return; await this.fade('gear', async () => { const at = this.me.clone(), ry = this.player.heading, id = this.area; const old = this.stage; for (const a of [this.dousha, ...this.others]) a.object.removeFromParent(); for (const p of this.cache.values()) void p.then(a => a.dispose()); this.cache.clear(); this.order = []; this.A = null; old.dispose(); this.tier = t; this.unbind(); this.stage = new Stage(this.host, t); this.host.prepend(this.stage.renderer.domElement); this.bind(); for (const a of [this.dousha, ...this.others]) this.stage.scene.add(a.object); this.enter(await this.getArea(id), at, ry); }); }
 
   // ======================================================== 输入
   private bind() {
@@ -177,12 +178,14 @@ export class World {
   frame(n = 1) { for (let i = 0; i < n; i++) this.step(1 / 30); }
   fastForward(sec: number) { this.noRender = true; for (let t = 0; t < sec; t += 1 / 30) this.step(1 / 30); this.noRender = false; }
   private lights(dt: number, snap = false) {
-    const b = U.uBlob.value as THREE.Vector4[]; [this.dousha, this.shitsu, this.kaoru].forEach((a, i) => { if (!a || !a.object.visible || a.object.parent !== this.stage.scene) { b[i].w = 0; return; } const p = a.object.position; updateCharLight(a.light, this.A, V(p.x, p.y + .2, p.z), dt, snap); b[i].set(p.x, i === 0 ? this.player.at.y : p.y, p.z, .27); }); b[3].w = 0;
+    // 脚边的软影只有 4 份：留给豆沙和离她最近的三个人
+    const b = U.uBlob.value as THREE.Vector4[], m = this.player.at; for (const v of b) v.w = 0; const on = [this.dousha, ...this.others].filter(a => a.object.visible && a.object.parent === this.stage.scene); for (const a of on) { const p = a.object.position; updateCharLight(a.light, this.A, V(p.x, p.y + .2, p.z), dt, snap); }
+    on.sort((x, y) => x === this.dousha ? -1 : y === this.dousha ? 1 : x.object.position.distanceToSquared(m) - y.object.position.distanceToSquared(m)); on.slice(0, b.length).forEach((a, i) => { const p = a.object.position; b[i].set(p.x, a === this.dousha ? this.player.at.y : p.y, p.z, .27); });
   }
   step(dt: number) {
     this.t += dt; for (const w of [...this.tweens]) { w.t += dt; const k = Math.min(1, w.t / w.d); w.f(k); if (k >= 1) { this.tweens.splice(this.tweens.indexOf(w), 1); w.end?.(); } } for (const x of [...this.timers]) if ((x.t -= dt) <= 0) { this.timers.splice(this.timers.indexOf(x), 1); x.f(); }
     this.busy = Math.max(0, this.busy - dt); this.modal?.update?.(dt); const view = this.modal?.view?.() ?? null; if (!view) { this.npcs.tick(dt); this.player.move(dt); for (const t of this.ticks) if (t.a === this.area || t.a === '*') t.f(dt); } else for (const t of this.ticks) if (t.a === '*') t.f(dt);
-    this.music(); this.dousha.update(dt); if (!view) for (const a of [this.shitsu, this.kaoru]) if (a?.object.visible) a.update(dt); if (!view) { if (this.modalCam) this.modalCam(this.stage.camera, dt); else this.player.camera(dt); } this.dousha.object.visible = view ? true : !this.player.near && !this.home.hidden && !this.modal?.solo; this.lights(dt);
+    this.music(); this.dousha.update(dt); if (!view) for (const a of this.others) if (a.object.visible) a.update(dt); if (!view) { if (this.modalCam) this.modalCam(this.stage.camera, dt); else this.player.camera(dt); } this.dousha.object.visible = view ? true : !this.player.near && !this.home.hidden && !this.modal?.solo; this.lights(dt);
     const it = this.nearest(), q = it?.p(); if (it && q) { const s = this.project(V(q.x, q.y + it.h, q.z)); this.ui.showPrompt(typeof it.icon === 'function' ? it.icon() : it.icon, s?.x ?? .5, s?.y ?? .5); } else this.ui.showPrompt(null);
     this.ui.update(dt, this.home.bubbleAt(), this.player.moving); if ((this.preT -= dt) < 0 && !this.going) { this.preT = 1e9; if (this.tier !== 'low') for (const n of (NEAR[this.area] ?? []).slice(0, 1)) if (!this.cache.has(n)) void this.getArea(n).then(() => this.evict(), () => {}); }
     if (this.noRender) return; if (this.modal?.calm && !this.wipe.busy) { this.calmT -= dt; if (this.calmT > 0) return; this.calmT = .1; } if (view) this.stage.render(dt, this.me, 3.2, view.scene, view.cam); else { this.stage.camera.updateMatrixWorld(); this.stage.render(dt, V(this.me.x, this.me.y + .8, this.me.z)); }

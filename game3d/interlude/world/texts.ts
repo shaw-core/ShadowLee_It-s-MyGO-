@@ -27,3 +27,12 @@ export const KAORU = {
   orange: ['好甜！', '再来一瓣。'],
   cardWin: ['嘿嘿，我赢了。', '承让承让。'], cardLose: ['再来一局嘛。', '……刚才手滑了。'],
 } as const;
+type Lines = { home: readonly string[]; orange: readonly string[]; cardWin: readonly string[]; cardLose: readonly string[] };
+/** 来家里的人说的话 */
+export const GUEST: Record<'kaoru' | 'ludis' | 'rinco' | 'nanting' | 'ling', Lines> = {
+  kaoru: KAORU,
+  ludis: { home: ['沙发不错。最近腰怎么样？来我那儿看看？', '今天休诊。……火葬场？那家不是我的。', '病历我带来了，随便翻翻。'], orange: ['谢谢。维生素 C，很好。', '剥得真干净，手很稳嘛。'], cardWin: ['治好了。……我是说，我赢了。', '承让。费用就不收了。'], cardLose: ['这局不写进病历。', '再来一局。这是医嘱。'] },
+  rinco: { home: ['神社今天有人帮忙看着。', '这里好暖和，都不想回去扫地了。', '要不要抽一签？'], orange: ['是供品吗？……开玩笑的，谢谢。', '好甜。'], cardWin: ['今天运气不错。', '神明有在看哦。'], cardLose: ['签上明明写的是大吉……', '再来一局好不好？'] },
+  nanting: { home: ['嘘，我在观察。', '你家的拖鞋少了一只。需要委托吗？', '茶不错，算进调查经费。'], orange: ['证物我收下了。', '橘子一瓣不少。清白。'], cardWin: ['牌都写在你脸上了。', '破案。'], cardLose: ['线索不足。', '……这案子我还会再查的。'] },
+  ling: { home: ['请坐，叫到号会通知你。', '这里没有消毒水的味道，有点不习惯。', '……刚才走廊那头有人吗？'], orange: ['好凉。谢谢。', '橙色的……和药片一样。'], cardWin: ['下一位。', '轮到我赢了。'], cardLose: ['那我重新排队。', '没关系，我很会等。'] },
+};

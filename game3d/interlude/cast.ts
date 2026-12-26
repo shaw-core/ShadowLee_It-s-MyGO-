@@ -4,8 +4,10 @@
 //  - 小室：VRoid 官方样例拼出来的（见 vrmchars.ts）。
 // 几个人用同一套卡通着色（toonify）；动作按各自的骨架现算（见 motion.ts）。
 // ============================================================
+import type { Who } from './people';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import {
   VRM, VRMSpringBoneManager, VRMSpringBoneJoint, VRMSpringBoneCollider, VRMSpringBoneColliderShapeSphere,
 } from '@pixiv/three-vrm';
@@ -15,7 +17,7 @@ import { buildShitsu, makeBlinker, updateLap } from './vrmchars';
 import { charMaterial, newCharLight, type CharLight } from './gfx/toon';
 
 const BASE = import.meta.env.BASE_URL + 'interlude/';
-const gltf = new GLTFLoader();
+const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
 // ---------- 统一画风：角色着色（见 gfx/toon.ts） ----------
 function isFace(mesh: THREE.Mesh) {
@@ -61,10 +63,15 @@ export type Clip = 'Idle_Loop' | 'Idle_Talking_Loop' | 'Walk_Loop' | 'Jog_Fwd_Lo
 
 const _q = new THREE.Quaternion();
 /** 每个人的仪态：豆沙蹦蹦跳跳、小室文静、薰活泼爱背着手 */
-export const STYLE: Record<'dousha' | 'shitsu' | 'kaoru', Style> = {
+export const STYLE: Record<Who, Style> = {
   dousha: { gap: .038, toe: 8, open: 19, rest: ['side'], lively: 1.2, bounce: 1.2, front: .19, swing: .5, lapz: .4 },
   shitsu: { gap: .036, toe: 3, open: 8, rest: ['front', 'hold', 'side'], lively: .7, bounce: .8, front: .135 },
   kaoru: { gap: .038, toe: 6, open: 15, rest: ['back', 'side', 'front'], lively: 1.3, bounce: 1.1, front: .18 },
+  // 院长端着、秋凛子规矩、南町站没站相、病院坂灵飘忽
+  ludis: { gap: .034, toe: 5, open: 9, rest: ['hold', 'front', 'back'], lively: .6, bounce: .7, front: .16 },
+  rinco: { gap: .034, toe: 2, open: 7, rest: ['front', 'hold'], lively: .75, bounce: .85, front: .15 },
+  nanting: { gap: .04, toe: 7, open: 14, rest: ['side', 'back', 'hold'], lively: 1, bounce: 1, front: .17 },
+  ling: { gap: .034, toe: 3, open: 8, rest: ['side', 'front'], lively: .45, bounce: .6, front: .15 },
 };
 export class Actor {
   /** 放进场景、可以移动/旋转的外层 */
@@ -203,8 +210,9 @@ const ALT_RULES: Rule[] = [
   [/^S_coat|^S_skirt/, { stiffness: 3.4, gravityPower: 0.12, dragForce: 0.75, hitRadius: 0.03 }, true],
 ];
 export async function loadAlt(file: string, style: Style): Promise<Actor> {
-  const g = await gltf.loadAsync(BASE + file), body = g.scene, light = newCharLight(); toonifyTree(body, light);
-  const actor = new Actor(body, UE_TO_VROID, style); actor.light = light; actor.headBone = body.getObjectByName('J_Bip_C_Head') ?? null; actor.captureHead();
+  const buf = await fetch(BASE + file).then(r => r.ok ? r.arrayBuffer() : null); if (!buf || new DataView(buf).getUint32(0, true) !== 0x46546c67) throw new Error('没有 ' + file); // 开发服务器找不到文件时会给首页
+  const g = await gltf.parseAsync(buf, BASE), body = g.scene, light = newCharLight(); toonifyTree(body, light); const mmd = !!body.getObjectByName('Hips');
+  const actor = new Actor(body, mmd ? UE_TO_DOUSHA : UE_TO_VROID, style); actor.light = light; actor.headBone = body.getObjectByName(mmd ? 'Head' : 'J_Bip_C_Head') ?? null; actor.captureHead();
   actor.springs = springs(body, ALT_RULES).mgr; actor.setFaceMeshes(faceMeshes(body)); actor.face = { 口角上げ: .5 }; blinker(actor); actor.play('Idle_Loop', { fade: 0 }); return actor;
 }
 

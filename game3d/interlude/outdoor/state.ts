@@ -33,6 +33,8 @@ export interface OutdoorSave {
   bili?: { fav: { id: string; t: string }[]; rec: { id: string; t: string }[] };
   eggs?: string[];                                    // 神社里看过的小东西
   kaoru?: boolean;                                    // 海月薰放出来了
+  met?: string[];                                     // 见过面的客人
+  visit?: string[];                                   // 今天请到家里来的人（换一天就回去）
   driver?: string; rival?: string;                    // 厕所大战：谁开船、对手是谁
   tableMe?: string; tableOpp?: string[];              // 桌游：自己和对手
   synth?: Record<string, any>;                        // 合成器自己存的音色

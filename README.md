@@ -257,6 +257,8 @@ npm run preview
 
 间章里小室的 3D 模型由 VRoid Studio 官方样例模型（AvatarSample A / J / Y / S，© pixiv，条款允许改造与再分发）拼接改色而成。人物动作来自 Quaternius 的 [Universal Animation Library 1 / 2](https://quaternius.com/)（CC0）。
 
+公开版里海月薰、露蒂丝、秋凛子、南町、病院坂灵的 3D 人物是本项目自己做的替身：身体和脸型用的是 VRoid Studio 官方样例模型（© pixiv，条款允许改造与再分发），头发、眼睛、服装和配件由 `tools/studio/people.py`、`people2.py` 生成，不含任何原模型的数据。角色形象归 psplive 及各自的权利人所有。原模型未获授权前不会放进本仓库。
+
 间章的房子和街道来自 Comicaroid（[@yuuuusukeeee](https://sketchfab.com/yuuuusukeeee)）的漫画背景模型，CC BY 4.0：
 - This work is based on "[House_[1F interior]](https://sketchfab.com/3d-models/house-1f-interior-160df5b536274da5805ed969aea8afc2)" by yuuuusukeeee licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/)
 - This work is based on "[House_[exterior]](https://sketchfab.com/3d-models/house-exterior-7023194f8bb44f398329005a2848c8ae)" by yuuuusukeeee licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/)

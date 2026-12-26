@@ -19,6 +19,7 @@ export const U: Record<string, THREE.IUniform> = {
   uTime: { value: 0 }, uWet: { value: 0 }, uLampK: { value: 1 }, uFestK: { value: 0 }, uEnvK: { value: 0 }, uEmitK: { value: 1 }, uWind: { value: 1 },
   uShadow: { value: dummyDepth() }, uShadowM: { value: new THREE.Matrix4() }, uShadowTx: { value: 1 / 2048 }, uShadowK: { value: 0 },
   uShadowC: { value: dummyDepth() }, uShadowCM: { value: new THREE.Matrix4() }, uShadowCK: { value: 0 },
+  uPool: { value: new THREE.Vector4(0, 2, 0, 1) }, uPoolC: { value: new THREE.Color(1, .74, .46) }, uPoolK: { value: 0 },
   uBlob: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) },
   uEnv: { value: dummyCube() }, uBoxA: { value: new V3() }, uBoxB: { value: new V3() }, uBoxP: { value: new V3() }, uBoxK: { value: 0 }, uSpecAA: { value: 1 },
 };
