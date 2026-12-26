@@ -250,10 +250,10 @@ export class OutdoorGame {
   private cycleMode() {
     const order: SkyMode[] = ['dusk', 'night', 'rain', 'festival'];
     const o = outdoor(); o.mode = order[(order.indexOf(o.mode) + 1) % order.length]; saveOutdoor();
+    this.v.refreshLighting();
     this.card(({ dusk: '日历翻回今天：外面是傍晚。', night: '天黑了。路灯和窗户一盏盏亮起来。', rain: '外面下起了雨。出门记得……算了，淋一点也没事。', festival: '日历上圈着的夏日祭就是今晚！街上挂满了灯笼。' } as Record<SkyMode, string>)[o.mode]);
     this.act(); synthTone(784, 0.08, 'triangle', 0.05);
   }
-  /** home.ts 的 applyAreaLights 之后调用：按场景类型和天色调整灯光、雾、天空 */
   private timers: ReturnType<typeof setTimeout>[] = [];
   private later(f: () => void, ms: number) { this.timers.push(setTimeout(f, ms)); }
   /** 换场景时把进行中的小游戏收掉 */
@@ -268,34 +268,9 @@ export class OutdoorGame {
   applyArea(id: AreaId) {
     this.cleanup();
     const v = this.v, mode = outdoor().mode;
-    const pl = v.areas?.[id]?.place;
     const outdoorArea = OUTDOOR_AREAS.includes(id);
-    const skyMat = v.skyMat as THREE.MeshBasicMaterial | undefined;
-    if (skyMat) skyMat.color.setRGB(1, 1, 1);
-    if (pl?.profile === 'indoor') {
-      v.hemi.intensity = 0.3; v.fill.intensity = 0.45; v.sun.intensity = 0;
-    } else if (pl) {
-      v.hemi.intensity = 0.5; v.fill.intensity = 0.55; v.sun.intensity = 1.4;
-    }
-    if (pl?.fog) v.scene.fog = new THREE.Fog(pl.fog[0], pl.fog[1], pl.fog[2]);
-    // 天色
-    if (outdoorArea && mode !== 'dusk') {
-      const night = mode === 'night' || mode === 'festival';
-      if (night) { v.hemi.intensity = 0.22; v.hemi.color.set(0x7080c0); v.sun.intensity = 0.35; v.sun.color.set(0x9ab0ff); v.fill.intensity = 0.5; v.scene.fog = new THREE.Fog(0x1c2036, 16, 70); skyMat?.color.setRGB(0.1, 0.12, 0.28); }
-      else { v.hemi.intensity = 0.5; v.hemi.color.set(0xc0c8d8); v.sun.intensity = 0.45; v.sun.color.set(0xd0d8e8); v.fill.intensity = 0.55; v.scene.fog = new THREE.Fog(0x8e96a4, 10, 48); skyMat?.color.setRGB(0.55, 0.58, 0.64); }
-    } else { v.hemi.color.set(0xd8e0ff); v.sun.color.set(0xffd8b4); }
-    // 整体曝光：夜里压暗（路灯、窗户、灯笼这些 HDR 高光照样会发光）
-    if (v.baseExposure === undefined) v.baseExposure = v.renderer.toneMappingExposure;
-    v.renderer.toneMappingExposure = v.baseExposure * (outdoorArea ? ({ dusk: 1, night: 0.62, festival: 0.7, rain: 0.86 } as Record<SkyMode, number>)[mode] : 1);
-    // 场景里跟天色有关的东西
     const night = isNight();
     const root: THREE.Object3D | undefined = v.areas?.[id]?.root;
-    root?.traverse((o2: THREE.Object3D) => {
-      const l = o2 as THREE.PointLight;
-      if (l.isPointLight && outdoorArea) { if (l.userData.base === undefined) l.userData.base = l.intensity; l.intensity = l.userData.base * (night ? 2.2 : mode === 'rain' ? 1.4 : 1); }
-      const m = (o2 as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
-      if (m && m.userData?.night) m.color.setRGB(night ? 0.62 : mode === 'rain' ? 0.8 : 1, night ? 0.6 : mode === 'rain' ? 0.82 : 1, night ? 0.78 : mode === 'rain' ? 0.88 : 1);
-    });
     const ex = v.areas?.street?.extras; if (ex) ex.festival.visible = mode === 'festival';
     const ff = v.areas?.river?.place?.objs.ff; if (ff) ff.visible = night;
     const stars = v.areas?.roof?.place?.objs.stars; if (stars) stars.visible = night && mode !== 'rain';
@@ -319,8 +294,8 @@ export class OutdoorGame {
   private ensureRain() {
     if (!this.rain) {
       const n = 1400, p = new Float32Array(n * 6);
-      for (let i = 0; i < n; i++) { const x = (Math.random() - 0.5) * 30, y = Math.random() * 14, z = (Math.random() - 0.5) * 30; p.set([x, y, z, x + 0.03, y - 0.45, z], i * 6); }
-      this.rain = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p, 3)), new THREE.LineBasicMaterial({ color: 0xcad6e6, transparent: true, opacity: 0.45 }));
+      for (let i = 0; i < n; i++) { const x = (Math.random() - 0.5) * 30, y = Math.random() * 14, z = (Math.random() - 0.5) * 30; p.set([x, y, z, x + 0.075, y - 0.31, z], i * 6); }
+      this.rain = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p, 3)), new THREE.LineBasicMaterial({ color: 0xc5dfff, transparent: true, opacity: 0.29, depthWrite: false }));
       this.rain.frustumCulled = false; this.v.scene.add(this.rain);
     }
     this.rain.visible = true;
@@ -353,7 +328,7 @@ export class OutdoorGame {
     const v = this.v, a = this.area;
     const pl = v.areas?.[a]?.place; pl?.anim?.(dt, this.t);
     if (this.stars?.visible) this.stars.position.copy(v.camera.position);
-    if (this.rain?.visible) { this.rain.position.set(v.camera.position.x, 0, v.camera.position.z); const p = this.rain.geometry.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i += 2) { let y = p.getY(i) - dt * 14; if (y < 0) y += 14; p.setY(i, y); p.setY(i + 1, y - 0.45); } p.needsUpdate = true; }
+    if (this.rain?.visible) { this.rain.position.set(v.camera.position.x, 0, v.camera.position.z); const p = this.rain.geometry.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i += 2) { let y = p.getY(i) - dt * 14; if (y < 0) y += 14; p.setY(i, y); p.setY(i + 1, y - 0.31); } p.needsUpdate = true; }
     if (a === 'street') this.tickStreet(dt);
     if (a === 'subway') this.tickTrain(dt);
     if (a === 'beach') this.tickBeach(dt);

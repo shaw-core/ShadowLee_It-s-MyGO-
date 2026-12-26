@@ -88,8 +88,8 @@ export function makeVendingMachine(): THREE.Group {
     map: fallback,
     emissive: new THREE.Color(0xfff4e0),
     emissiveMap: fallback,
-    emissiveIntensity: 0.3,
-    roughness: 0.42,
+    emissiveIntensity: 0.38,
+    roughness: 0.68,
     metalness: 0.08,
   });
   frontMat.map = loadInterludeTex('vending_front', fallback, {
@@ -109,8 +109,8 @@ export function makeVendingMachine(): THREE.Group {
   face.position.set(0, 0.94, 0.356); g.add(face);
 
   // 机顶柔和暖白灯箱点光，照亮门前一小片人行道
-  const glow = new THREE.PointLight(0xfff2dc, 0.75, 5.5, 2);
-  glow.position.set(0, 1.35, 0.78);
+  const glow = new THREE.PointLight(0xffe2ba, 0.49, 4.5, 2);
+  glow.position.set(0, 1.12, 1.24);
   g.add(glow);
 
   // 旁边的圆柱形不锈钢空罐回收桶
@@ -140,7 +140,7 @@ export function makeStreetLamp(): THREE.Group {
   // 触发 Bloom 的暖琥珀发光灯罩 + 地面暖光
   const bulb = new THREE.Mesh(
     new THREE.SphereGeometry(0.11, 12, 8),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(1.85, 1.35, 0.72), toneMapped: false }),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(1.56, 1.14, 0.58), toneMapped: false }),
   );
   bulb.scale.set(1.3, 0.55, 0.85); bulb.position.set(-0.92, 4.14, 0); g.add(bulb);
   const light = new THREE.PointLight(0xffcb84, 1.9, 10, 1.8);

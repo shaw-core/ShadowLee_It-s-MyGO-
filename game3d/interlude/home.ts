@@ -31,6 +31,7 @@ import { StreamRun, openTitle, RunResult, ReactKind } from './danmaku';
 import { makeMangaPass, makeGradePass } from './mangaPass';
 import { DoushaShip } from './cockpit';
 import { loadMeta, Meta } from './streamMeta';
+import { lightArea } from './lighting';
 import { makeSunShafts, makeContactShadow } from './atmos';
 import { INTERLUDE_SHITSU_BARKS as SB, INTERLUDE_EXAMINE as EX } from '../../story/interlude_barks';
 import { loadHome, loadArea, HomeScene, AreaId, UP_ORIGIN, FLOOR as F } from './homeScene';
@@ -81,7 +82,7 @@ export class Villa {
   private raf = 0; private last = 0;
   private keys = new Set<string>();
   private dousha!: Actor; private shitsu!: Actor;
-  private camYaw = 0.25; private camPitch = 0.38; private camDist = 3.2;
+  private camYaw = 1.82; private camPitch = 0.32; private camDist = 3.2;
   private camOverride: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
   // 直播时摄像头里的豆沙
   private renderPass!: RenderPass; private ship: DoushaShip | null = null;
@@ -128,7 +129,7 @@ export class Villa {
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NeutralToneMapping; this.renderer.toneMappingExposure = 1.0;
-    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap;
     host.appendChild(this.renderer.domElement);
     this.renderer.domElement.style.cssText = 'width:100%;height:100%;display:block;touch-action:none';
   }
@@ -154,8 +155,10 @@ export class Villa {
     this.buildIncidents();
     this.buildHud();
     this.setupPost();
+    this.applyAreaLights(this.area);
     this.bindInput();
     this.resize();
+    this.updateCamera(0.1);
     this.hooks.progress(1);
   }
 
@@ -165,27 +168,18 @@ export class Villa {
   /** 室外玩法（入口、地铁、彩蛋、小游戏、天色） */
   outdoor!: OutdoorGame;
   private homeCat: THREE.Group | null = null;
-  /** 每个区域的环境光与雾效：
-   *  - 卧室（up）：封闭小房间主要靠室内暖灯，压低室外天光/太阳防发白；
-   *  - 街道（street）：适度收敛室外太阳/补光避免豆沙过曝惨白，并启用傍晚暖紫霞雾柔和融掉街区远边界；
-   *  - 一楼（house）：保持原 Cycles 烘焙人景分离光照。 */
+  private shaftStrength = 0;
+  /** 挂历即时换光，不重置交互、镜头或小游戏。 */
+  refreshLighting() {
+    const look = lightArea(this.scene, this.home, this.area, outdoor().mode, {
+      hemi: this.hemi, fill: this.fill, sun: this.sun, sky: this.skyMat,
+    });
+    this.renderer.toneMappingExposure = look.exposure;
+    this.grade.uniforms.warmth.value = look.warmth;
+    this.shaftStrength = look.shafts;
+  }
   private applyAreaLights(id: AreaId) {
-    if (id === 'up') {
-      this.hemi.intensity = 0.28;
-      this.fill.intensity = 0.38;
-      this.sun.intensity = 0;
-      this.scene.fog = new THREE.Fog(0xc8b8c8, 60, 180);
-    } else if (id === 'street') {
-      this.hemi.intensity = 0.50;
-      this.fill.intensity = 0.52;
-      this.sun.intensity = 1.35;
-      this.scene.fog = new THREE.Fog(0xd6a6aa, 18, 56);
-    } else {
-      this.hemi.intensity = 0.60;
-      this.fill.intensity = 1.15;
-      this.sun.intensity = 2.20;
-      this.scene.fog = new THREE.Fog(0xc8b8c8, 60, 180);
-    }
+    this.refreshLighting();
     const inHouse = id === 'house';
     if (this.thronHint) this.thronHint.visible = inHouse && !this.seated && !this.run && (this.phase === 'play' || this.phase === 'after');
     if (this.sofaHint) this.sofaHint.visible = inHouse && this.phase === 'after';
@@ -616,12 +610,12 @@ export class Villa {
   }
   private setupPost() {
     // 后期管线：HDR（半浮点）+ WebGL2 4× MSAA 的离屏缓冲 → 高阈值辉光 → 色调映射 → 暖调暗角 + 冲击波扭曲 → 漫画网点
-    //  - 辉光阈值 1.25（线性亮度）：只有灯带、补光环、弹幕、激光、窗边阳光这些 HDR 高光会发光，皮肤和白墙不会被糊白
+    //  - 辉光阈值 1.34（线性亮度）：只有灯带、补光环、弹幕、激光、窗边阳光这些 HDR 高光会发光，皮肤和白墙不会被糊白
     const sz = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     const rt = new THREE.WebGLRenderTarget(sz.x, sz.y, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(this.renderer, rt);
     this.renderPass = new RenderPass(this.scene, this.camera); this.composer.addPass(this.renderPass);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(sz.x / 2, sz.y / 2), 0.55, 0.55, 1.25);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(sz.x / 2, sz.y / 2), 0.31, 0.36, 1.34);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.composer.addPass(this.grade);
@@ -998,6 +992,8 @@ export class Villa {
     if (!this.ship) { this.ship = new DoushaShip(); }
     const w = this.host.clientWidth || innerWidth, h = this.host.clientHeight || innerHeight; this.ship.resize(w, h);
     this.flash();
+    this.bloom.strength = 0.55; this.bloom.radius = 0.55; this.bloom.threshold = 1.25;
+    this.grade.uniforms.warmth.value = 0.035;
     this.ship.seatActor(this.dousha.object); this.dousha.play('Sitting_Idle_Loop', { fade: 0 }); this.dousha.settle();
     this.ship.fp = false;
     this.renderPass.scene = this.ship.scene; this.renderPass.camera = this.ship.camera;
@@ -1006,6 +1002,8 @@ export class Villa {
   private leaveShip() {
     this.flash();
     this.renderPass.scene = this.scene; this.renderPass.camera = this.camera;
+    this.bloom.strength = 0.31; this.bloom.radius = 0.36; this.bloom.threshold = 1.34;
+    this.refreshLighting();
     const d = this.dousha;
     this.scene.add(d.object); d.object.position.copy(P.chair); d.object.rotation.set(0, Math.PI, 0); d.settle();
   }
@@ -1198,7 +1196,8 @@ export class Villa {
     this.busy = Math.max(0, this.busy - dt);
     this.movePlayer(dt);
     this.updateStream(dt);
-    this.shafts.group.visible = this.area === 'house'; this.shafts.update(dt);
+    this.shafts.group.visible = this.area === 'house' && this.shaftStrength > 0;
+    if (this.shafts.group.visible) this.shafts.update(dt, this.shaftStrength);
     for (const f of this.extraTick) f(dt);
     this.outdoor?.tick(dt);
     if (this.skyMesh) { this.skyMesh.position.x = this.camera.position.x; this.skyMesh.position.z = this.camera.position.z; }
@@ -1242,6 +1241,8 @@ export class Villa {
       const g = this.grade.uniforms, sh = this.ship.shock; g.shockT.value = sh.t; g.shockC.value.set(sh.x, sh.y); g.shockK.value = sh.k;
     } else this.grade.uniforms.shockT.value = 1;
     if (this.cardTable) { this.cardHead?.(); this.cardTable.update(dt); }
+    // 普通场景由调色通道直接输出，省掉全屏漫画通道的空拷贝。
+    this.manga.enabled = this.manga.uniforms.amount.value > 0.001;
     if (!this.noRender) this.composer.render();
   }
   private noRender = false;

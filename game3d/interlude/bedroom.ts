@@ -11,6 +11,8 @@
 // 坐标：房间局部坐标（root 挂在 UP_ORIGIN），地面 y = 0，层高 2.5，x ∈ [-2.4, 2.4]，z ∈ [-8.6, -3.8]。
 // ============================================================
 import * as THREE from 'three';
+import { groundShadows } from './outdoor/kit';
+import type { SkyMode } from './outdoor/state';
 import { toon, gradient, rgeo, canvasTex, woodFloor, loadProp, loadSkyTex, loadInterludeTex, makeGamingChair, rnd } from './props';
 
 const W = { x0: -2.4, x1: 2.4, z0: -8.6, z1: -3.8, h: 2.5 };
@@ -55,7 +57,7 @@ const artFallback = (kind: 'panda' | 'star' | 'dusk') => canvasTex(256, 320, c =
   c.fillStyle = bg; c.fillRect(16, 16, 224, 288);
 });
 
-export interface Bedroom { root: THREE.Group; lights: THREE.Light[] }
+export interface Bedroom { root: THREE.Group; setLight(mode: SkyMode): void }
 
 /** 搭卧室（含灯）。灯也挂在 root 下，切走时跟着房间一起移出场景 */
 export async function buildBedroom(): Promise<Bedroom> {
@@ -115,11 +117,11 @@ export async function buildBedroom(): Promise<Bedroom> {
     const s = add(fbox(w, 0.08, 0.02, skirting, x, 0.04, z)); s.rotation.y = rotY; s.castShadow = false;
   }
 
-  // 窗：窗外是傍晚的天空（不吃灯，自己发亮），木窗框 + 纱帘
+  // 窗景随挂历改变，不遮挡窗外投进来的光。
   const skyMat = new THREE.MeshBasicMaterial({ toneMapped: false, fog: false });
   skyMat.map = loadSkyTex(t => { t.repeat.set(0.35, 0.7); t.offset.set(0.32, 0.12); skyMat.map = t; skyMat.needsUpdate = true; });
   const skyQ = add(mesh(new THREE.PlaneGeometry(wx1 - wx0 + 0.8, wy1 - wy0 + 0.8), skyMat, (wx0 + wx1) / 2, (wy0 + wy1) / 2, W.z1 + 0.6, false));
-  skyQ.rotation.y = Math.PI; skyQ.receiveShadow = false; skyQ.userData.noCollide = true;
+  skyQ.rotation.y = Math.PI; skyQ.receiveShadow = false; skyQ.userData.noCollide = true; skyQ.userData.sky = true;
   const frameM = toon(0xf6efe4);
   add(fbox(wx1 - wx0 + 0.1, 0.07, 0.16, frameM, (wx0 + wx1) / 2, wy0, W.z1));
   add(fbox(wx1 - wx0 + 0.1, 0.07, 0.16, frameM, (wx0 + wx1) / 2, wy1, W.z1));
@@ -304,14 +306,38 @@ export async function buildBedroom(): Promise<Bedroom> {
   }
 
   // ---- 灯光：柔和暖白主灯 + 床头/书桌微光 + 傍晚窗外暖光 ----
-  const lights: THREE.Light[] = [];
-  const main = new THREE.PointLight(0xfff0dc, 3.2, 9, 2); main.position.set(cx, W.h - 0.25, cz);
-  main.castShadow = true; main.shadow.mapSize.set(1024, 1024); main.shadow.bias = -0.002; main.shadow.radius = 4; main.shadow.camera.near = 0.1;
-  const bedLamp = new THREE.PointLight(0xffb870, 0.55, 2.6, 2); bedLamp.position.set(bx1 - 0.4, 0.8, sideZ);
-  const deskLamp = new THREE.PointLight(0xffd9a0, 0.35, 2.0, 2); deskLamp.position.set(dx + 0.2, 1.05, dz - 0.4);
-  const win = new THREE.SpotLight(0xffb48a, 7.5, 8, 0.75, 0.8, 1.5); win.position.set((wx0 + wx1) / 2, 2.0, W.z1 + 1.2); win.target.position.set(-0.2, 0, -6.4);
-  const strandGlow = new THREE.PointLight(0xffc27a, 0.65, 4, 2); strandGlow.position.set(1.6, 2.2, W.z1 - 0.5);
-  for (const l of [main, bedLamp, deskLamp, win, strandGlow]) { add(l); lights.push(l); }
+  groundShadows(root, 0, [
+    [bcx, bcz, bw, bd], [bx1 - 0.24, sideZ, 0.42, 0.4],
+    [dx, dz, 0.62, 1.34], [shx, shZ, shW, shD], [W.x0 + 0.31, W.z0 + 0.6, 0.6, 1.1],
+  ]);
+  groundShadows(root, rug.position.y, [[chair.position.x, chair.position.z, 0.5, 0.5]]);
+
+  // 主灯只做漫反射补光。把六面点光阴影换成穿过窗框的单锥阴影。
+  const main = add(new THREE.PointLight(0xffeddc, 2.35, 8, 1.65));
+  main.position.set(cx, W.h - 0.39, cz);
+  const bedLamp = add(new THREE.PointLight(0xffb56e, 0.28, 2.4, 1.45));
+  bedLamp.position.set(bx1 - 0.39, 0.95, sideZ);
+  const deskLamp = add(new THREE.PointLight(0xaecbff, 0.24, 2.3, 1.55));
+  deskLamp.position.set(dx + 0.3, 1.07, dz - 0.3);
+  const win = add(new THREE.SpotLight(0xffc28d, 16, 9, 0.68, 0.62, 1.45));
+  win.position.set(-1.2, 2.65, W.z1 + 1.8);
+  win.target.position.set(0.6, 0, -6.8);
   add(win.target);
-  return { root, lights };
+  win.castShadow = true;
+  win.shadow.mapSize.set(1024, 1024);
+  win.shadow.bias = -0.0004;
+  win.shadow.normalBias = 0.012;
+  win.shadow.radius = 3;
+  const strandGlow = add(new THREE.PointLight(0xffc27a, 0.48, 4, 1.75));
+  strandGlow.position.set(1.6, 2.1, W.z1 - 0.5);
+
+  function setLight(mode: SkyMode) {
+    const night = mode === 'night' || mode === 'festival';
+    win.color.set(night ? 0x8eafff : mode === 'rain' ? 0xc5e4ff : 0xffc28d);
+    win.intensity = night ? 4.6 : mode === 'rain' ? 7 : 16;
+    main.intensity = night ? 1.18 : 2.35;
+    bedLamp.intensity = night ? 0.52 : 0.28;
+    strandGlow.intensity = night ? 0.74 : 0.48;
+  }
+  return { root, setLight };
 }
