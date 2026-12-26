@@ -7,8 +7,8 @@ import {
   tileTex, plankTex, concreteTex, stripeTex, signTex, bench, figure, lanternString, stall, shell, groundShadows, streetSurface,
 } from './kit';
 import { surface } from '../surface';
-import { skyline } from './placesNear';
-import { fitConcourse, fitPlatform, fitShops, fitArcade, fitBackstage } from './placeDetails';
+import { skyline } from './skyline';
+import { fitCar, fitConcourse, fitPlatform, fitShops, fitArcade, fitBackstage } from './placeDetails';
 
 // 喷漆金属、站台安全玻璃、磨亮的地砖分别响应高光；保留少量间接天光。
 const enamel = surface('metal', 0xe3e9ee);
@@ -26,7 +26,7 @@ const glowT = (t: THREE.Texture, k = 1.1) => new THREE.MeshBasicMaterial({ map: 
 /** 站台地砖按真实米数平铺，导盲砖的凸点不会随站台宽度拉伸。 */
 function platform(root: THREE.Group, width: number, y: number, terminus: boolean) {
   const tile = terminus ? tileTex('#a9b0b8', '#7f8790', 4, [width / 2.4, 2.5], 8) : tileTex('#d9d6d0', '#b2aca2', 4, [width / 2.4, 2.5]);
-  fitPlatform(root, width, y, terminus);
+  fitPlatform(root, width, y, terminus, terminus ? [] : DOORS);
   root.add(F(width, 0.2, 6, glazed(tile), 0, y - 0.1, -2.6));
   const tactile = paint(64, 64, c => {
     c.fillStyle = terminus ? '#d7af50' : '#ffcf52'; c.fillRect(0, 0, 64, 64);
@@ -53,28 +53,30 @@ function platform(root: THREE.Group, width: number, y: number, terminus: boolean
   }
 }
 
-/** 一节车厢（侧面朝 +z）：白车身 + 色带 + 亮着的车窗 + 两扇能滑开的门 */
+// 保留原来的车门尺寸和开合轨迹，门上的圆角窗实际镂空。
+const doorShape = new THREE.Shape();
+doorShape.moveTo(-0.31, -1).lineTo(0.31, -1).lineTo(0.31, 1).lineTo(-0.31, 1).closePath();
+const doorWindow = new THREE.Path();
+doorWindow.moveTo(-0.12, 0.1).lineTo(0.12, 0.1).quadraticCurveTo(0.18, 0.1, 0.18, 0.16)
+  .lineTo(0.18, 0.74).quadraticCurveTo(0.18, 0.8, 0.12, 0.8).lineTo(-0.12, 0.8)
+  .quadraticCurveTo(-0.18, 0.8, -0.18, 0.74).lineTo(-0.18, 0.16).quadraticCurveTo(-0.18, 0.1, -0.12, 0.1);
+doorShape.holes.push(doorWindow);
+const doorGeo = new THREE.ExtrudeGeometry(doorShape, {
+  depth: 0.048, bevelSegments: 1, bevelThickness: 0.006, bevelSize: 0.004, curveSegments: 4,
+}).translate(0, 0, -0.024);
+
+/** 一节车厢（侧面朝 +z） */
 function car(len = 9, band = 0x2f9e6e) {
   const g = new THREE.Group();
-  g.add(B(len, 2.6, 2.8, enamel, 0, 1.6, 0, 0.12, false));
-  g.add(F(len + 0.02, 0.22, 2.82, toon(band), 0, 1.05, 0, false));
-  const glass = glowT(paint(192, 128, c => {
-    const sky = c.createLinearGradient(0, 0, 0, 128);
-    sky.addColorStop(0, '#6e6064'); sky.addColorStop(0.16, '#ffe7b2'); sky.addColorStop(1, '#c19781');
-    c.fillStyle = sky; c.fillRect(0, 0, 192, 128);
-    c.strokeStyle = '#6e5c59'; c.lineWidth = 9; c.strokeRect(0, 0, 192, 128);
-    c.fillStyle = '#fff9f144'; c.transform(1, 0, -0.5, 1, 0, 0); c.fillRect(100, 0, 40, 128);
-  }), 0.95);
-  for (let i = 0; i < 4; i++) g.add(panel(1.3, 0.75, glass, -len / 2 + 1.2 + i * 2.2, 2.1, 1.405));
+  fitCar(g, len, band, cover);
+  g.add(B(len, 0.39, 2.79, enamel, 0, 2.705, 0, 0.12, false));
   const doors: THREE.Mesh[] = [];
   for (const x of [-len / 4, len / 4]) {
-    // 门窗随门板移动，露出门洞的暗部与踏板。
-    g.add(panel(1.22, 1.99, toon(0x524550), x, 1.3, 1.414));
-    g.add(F(1.27, 0.06, 0.32, toon(0xe9be72), x, 0.28, 1.5, false));
     for (const s of [-1, 1]) {
-      const d = B(0.62, 2.0, 0.06, enamel, x + s * 0.31, 1.3, 1.46, 0.01, false);
+      const d = M(doorGeo, enamel, x + s * 0.31, 1.3, 1.46, false);
       d.userData.x0 = d.position.x; d.userData.s = s;
-      d.add(panel(0.36, 0.7, glass, 0, 0.45, 0.032)); g.add(d); doors.push(d);
+      d.add(panel(0.38, 0.72, cover, 0, 0.45, -0.031), panel(0.61, 0.22, toon(band), 0, -0.25, 0.031));
+      g.add(d); doors.push(d);
     }
   }
   g.add(F(len, 0.4, 2.4, toon(0x3a3e48), 0, 0.2, 0, false));
@@ -190,7 +192,17 @@ export function buildShotengai(O: THREE.Vector3): Place {
   const roofGeo = new THREE.CylinderGeometry(Wd / 2 + 0.2, Wd / 2 + 0.2, L, 24, 1, true, Math.PI / 2, Math.PI);
   const roof = M(roofGeo, Object.assign(surface('glass', 0xffe6cc, null, 0.22), { side: THREE.DoubleSide }), 0, 5.0, 0, false, false); roof.rotation.x = Math.PI / 2; root.add(roof);
   for (const x of [-2.7, 0, 2.7]) root.add(F(0.07, 0.08, L, girder, x, 5 + Math.sqrt(3.7 ** 2 - x ** 2), 0, false));
-  // 两边的店（每家 4 米宽）：门面颜色、布篷、店招（图形）、亮着的橱窗
+  // 8 家店共用同一幅曲面布篷，末端每道条纹各垂下一片圆弧花边。
+  const canvas = new THREE.PlaneGeometry(3.8, 1, 60, 7);
+  const pos = canvas.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const row = Math.floor(i / 61), t = Math.min(row / 6, 1);
+    const hem = row === 7 ? 0.105 + 0.069 * Math.sin((i % 61) % 6 * Math.PI / 6) : 0;
+    pos.setY(i, 3.26 - 0.64 * t - 0.081 * Math.sin(t * Math.PI) - hem);
+    pos.setZ(i, -0.049 + t * 0.899);
+  }
+  canvas.computeVertexNormals();
+  // 两边的店：门面颜色、布篷、店招（图形）、亮着的橱窗
   const shops: { kind: Parameters<typeof signTex>[2]; bg: string; side: 1 | -1; z: number }[] = [
     { kind: 'claw', bg: '#ff6b8a', side: -1, z: -14 }, { kind: 'fish', bg: '#e85d4a', side: 1, z: -14 },
     { kind: 'disc', bg: '#3a3a5a', side: -1, z: -6 }, { kind: 'capsule', bg: '#ffd25a', side: 1, z: -6 },
@@ -205,8 +217,14 @@ export function buildShotengai(O: THREE.Vector3): Place {
   // 玻璃上的天光与柜内照明分层，陈列架、商品与吊灯在二者之间。
   const display = glowT(paint(512, 320, c => {
     const light = c.createLinearGradient(0, 0, 0, 320);
-    light.addColorStop(0, '#82575d'); light.addColorStop(0.32, '#ffdfa0'); light.addColorStop(1, '#b47467');
+    light.addColorStop(0, '#715064'); light.addColorStop(0.32, '#e6b47c'); light.addColorStop(1, '#945652');
     c.fillStyle = light; c.fillRect(0, 0, 512, 320);
+    // 三盏吊灯各自在背板上留下一束暖光。
+    for (const x of [80, 256, 432]) {
+      const l = c.createRadialGradient(x, 66, 0, x, 129, 125);
+      l.addColorStop(0, '#fff6cbee'); l.addColorStop(1, '#ffe3a300');
+      c.fillStyle = l; c.fillRect(x - 125, 0, 250, 256);
+    }
     for (let i = 0; i < 512; i += 32) {
       c.fillStyle = '#743d381c'; c.fillRect(i, 0, 3, 320);
       c.fillStyle = '#fff0d332'; c.fillRect(i + 3, 0, 2, 320);
@@ -228,10 +246,11 @@ export function buildShotengai(O: THREE.Vector3): Place {
     g.add(F(7.6, 0.15, 0.28, timber, 0, 4.65, 0.07, false));
     g.add(F(7.6, 0.35, 0.2, timber, 0, 0.18, 0.04, false));
     for (const u of [-1.72, -0.78, 0.78, 1.72]) g.add(F(0.06, 2.36, 0.11, timber, u, 1.5, 0.33, false));
-    for (const u of [-2.72, 2.72]) g.add(panel(1.48, 2.54, windows, u, 1.63, -0.02));
     g.add(F(3.6, 0.09, 0.47, timber, 0, 0.38, 0.18, false));
     g.add(F(3.6, 0.1, 0.1, toon(0x5a4a3a), 0, 2.65, 0));
-    const aw = M(new THREE.PlaneGeometry(3.8, 1.0), Object.assign(surface('fabric', 0xffffff, stripeTex(s.bg, '#ffffff', 10)), { side: THREE.DoubleSide }), 0, 2.9, 0.45, false); aw.rotation.x = -0.9; g.add(aw);
+    const awning = surface('fabric', 0xffffff, stripeTex(s.bg, '#fff1d6', 10));
+    awning.side = THREE.DoubleSide;
+    g.add(M(canvas, awning, 0, 0, 0, false));
     g.add(panel(3.0, 0.75, glowT(signTex(s.bg, '#ffffff', s.kind), 1.05), 0, 3.85, 0.101, 0));
   }
   // 入口上方与街尾也能看到同一排窗户

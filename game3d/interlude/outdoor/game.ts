@@ -284,9 +284,25 @@ export class OutdoorGame {
     if (outdoorArea && mode === 'rain') this.ensureRain(); else if (this.rain) this.rain.visible = false;
     // 夜空的星星（跟着镜头）
     if (!this.stars) {
-      const n = 700, p = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, e = 0.12 + Math.random() * 1.2, r = 120; p.set([Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r], i * 3); }
-      this.stars = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p, 3)), new THREE.PointsMaterial({ color: new THREE.Color(1.5, 1.5, 1.7), size: 1.1, sizeAttenuation: false, toneMapped: false, fog: false, transparent: true }));
+      const n = 700, p = new Float32Array(n * 3), colors = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2, e = .14 + Math.random() * 1.2;
+        p.set([Math.cos(a) * Math.cos(e) * 120, Math.sin(e) * 120, Math.sin(a) * Math.cos(e) * 120], i * 3);
+        const light = (.17 + Math.pow((i * 37 % 149) / 149, 4)) * Math.min(1, (e - .12) * 5);
+        colors.set(i % 7 ? [light * .78, light * .88, light] : [light, light * .83, light * .61], i * 3);
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(p, 3));
+      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      const stars = new THREE.PointsMaterial({ vertexColors: true, sizeAttenuation: false, toneMapped: false, fog: false, transparent: true, depthWrite: false });
+      stars.onBeforeCompile = shader => {
+        shader.vertexShader = shader.vertexShader.replace('gl_PointSize = size;', 'gl_PointSize = size * (1. + 1.75 * color.g);');
+        shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+          diffuseColor.a *= 1. - smoothstep(.08, .55, length(gl_PointCoord - .5));
+          #include <opaque_fragment>
+        `);
+      };
+      this.stars = new THREE.Points(geometry, stars);
       this.stars.frustumCulled = false; v.scene.add(this.stars);
     }
     this.stars.visible = outdoorArea && night;

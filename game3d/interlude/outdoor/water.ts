@@ -49,7 +49,11 @@ export function sea(width: number, depth: number, tint: number) {
           body *= mix(vec3(.83, .85, .89), vec3(.14, .20, .37), dim);
           body *= .96 + .085 * crest + .044 * fine;
           vec3 result = mix(body, reflected, .17 + .53 * grazing);
-          float sunPath = pow(max(0., dot(normalize(-eye.xz), normalize(vec2(-1.4, 1.)))), 9.);
+          float sunPath = pow(max(0., dot(normalize(-eye.xz), normalize(vec2(-1.4, 1.)))), 26.);
+          // 滑向视线的细小亮带随水纹断开，在月下收窄，雨天消退。
+          float track = pow(sunPath, 4.) * smoothstep(.18, .94, crest + fine * .54);
+          track *= smoothstep(3., 14., range) * (1. - smoothstep(.22, .60, eye.y));
+          result += mix(vec3(.31, .135, .03), vec3(.14, .32, .58), dim) * track * weather;
           float glint = smoothstep(.73, 1.12, crest + .22 * fine) * (.15 + sunPath);
           result += mix(vec3(.95, .58, .25), vec3(.39, .63, .95), dim) * glint * weather;
           gl_FragColor = vec4(result, 1.);
@@ -62,7 +66,7 @@ export function sea(width: number, depth: number, tint: number) {
   water.userData.time = uniforms.elapsed;
   water.userData.setSky = (mode: SkyMode) => {
     uniforms.dim.value = mode === 'dusk' ? 0 : mode === 'rain' ? .37 : 1;
-    uniforms.weather.value = mode === 'dusk' ? .76 : mode === 'rain' ? .06 : .32;
+    uniforms.weather.value = mode === 'dusk' ? .76 : mode === 'rain' ? .04 : .47;
   };
   geometry.addEventListener('dispose', () => water.dispose());
   return water;

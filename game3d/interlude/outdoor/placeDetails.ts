@@ -74,9 +74,33 @@ export function fitConcourse(root: THREE.Group) {
     [6, 3.5, 1, 0xa3dfff, 5.4, 0.009, -12.5, flat]]);
 }
 
+/** 无字线路图。普通站沿用站厅的绿线，尽头的环形端点在终点站亮起。 */
+function routeMap(terminus: boolean) {
+  return new THREE.MeshBasicMaterial({ map: paint(640, 160, c => {
+    const line = terminus ? '#5f94c1' : '#2e936f';
+    const paper = c.createLinearGradient(0, 0, 0, 160);
+    paper.addColorStop(0, terminus ? '#7891b0' : '#abc4b9');
+    paper.addColorStop(0.32, terminus ? '#c5d9ec' : '#f1f1dd');
+    paper.addColorStop(1, terminus ? '#93abc4' : '#c5d8ca');
+    c.fillStyle = paper; c.fillRect(0, 0, 640, 160);
+    c.fillStyle = line; c.fillRect(0, 0, 640, 15);
+    c.lineWidth = 8; c.lineJoin = c.lineCap = 'round';
+    c.strokeStyle = terminus ? '#7883aa' : '#b28671';
+    c.beginPath(); c.moveTo(134, 158); c.lineTo(182, 112); c.lineTo(182, 41); c.stroke();
+    c.strokeStyle = line; c.lineWidth = 12;
+    c.beginPath(); c.moveTo(46, 96); c.lineTo(314, 96); c.lineTo(354, 60); c.lineTo(594, 60); c.stroke();
+    for (const [x, y] of [[46, 96], [114, 96], [182, 96], [250, 96], [314, 96], [390, 60], [458, 60], [526, 60], [594, 60]]) {
+      const here = x === (terminus ? 594 : 250);
+      c.beginPath(); c.arc(x, y, here || x === 182 ? 15 : 9, 0, 2 * Math.PI);
+      c.fillStyle = here ? '#ffd481' : '#f2f4eb'; c.fill();
+      c.strokeStyle = here ? '#985c51' : '#405378'; c.lineWidth = 5; c.stroke();
+    }
+  }) });
+}
+
 /** 两站共用铝合金框架，终点站保留空寂的冷光和会熄灭的灯管。 */
-export function fitPlatform(root: THREE.Group, width: number, y: number, terminus: boolean) {
-  const trim: Part[] = [], lamps: Part[] = [], pools: Part[] = [];
+export function fitPlatform(root: THREE.Group, width: number, y: number, terminus: boolean, doors: number[]) {
+  const trim: Part[] = [], lamps: Part[] = [], pools: Part[] = [], maps: Part[] = [];
   const rail = terminus ? 0x647593 : 0x337865;
   const ceiling = y + (terminus ? 3.5 : 3.6);
   for (const z of [-0.35, 0.1, 3.45]) trim.push([width, 0.12, 0.16, steel, 0, ceiling - 0.05, z]);
@@ -95,23 +119,29 @@ export function fitPlatform(root: THREE.Group, width: number, y: number, terminu
     // 墙面灯箱的线路色带和圆点，避开楼梯井
     if (Math.abs(x) > 3) {
       const px = x - Math.sign(x) * 2.04;
-      trim.push([3.2, 0.95, 0.09, steel, px, y + 1.42, -5.54]);
-      lamps.push([3.06, 0.82, 0.05, terminus ? 0x8494b9 : 0xd4dfd8, px, y + 1.42, -5.48]);
-      trim.push([2.8, 0.08, 0.04, rail, px, y + 1.42, -5.44]);
-      for (let i = -2; i <= 2; i++) trim.push([0.14, 0.14, 0.04, rail, px + i * 0.62, y + 1.42, -5.415, 0, 0, Math.PI / 4]);
+      trim.push([3.2, 0.89, 0.14, 0x8895ab, px, y + 1.42, -5.525],
+        [3.24, 0.055, 0.21, steel, px, y + 1.87, -5.499]);
+      maps.push([3.09, 0.79, 1, 0xffffff, px, y + 1.42, -5.45]);
+      lamps.push([3.08, 0.022, 0.025, terminus ? 0x9bbad8 : 0xe3efda, px, y + 1.837, -5.421]);
+      pools.push([4, 3.4, 1, terminus ? 0x8ab5dc : 0xb0d1b4, px, y + 1.55, -5.591]);
     }
   }
-  // 隧道电缆槽、立肋和悬挂的时刻屏支架
-  if (terminus) {
-    // 在原有空气墙外侧封住尽端。保留电视人影和列车之间的整条视线。
-    trim.push([50, 0.16, 1, 0x8895a7, 0, 3.58, 4.48]);
-    for (const s of [-1, 1]) {
-      trim.push([0.2, 5, 10.7, 0x8c98ad, s * 25.08, 1.1, -0.3],
-        [0.08, 0.24, 10.5, rail, s * 24.94, 2.18, -0.3],
-        [0.08, 0.24, 6, rail, s * 24.94, 0.12, -2.6]);
-      for (const z of [-4.95, -0.4, 4.38]) trim.push([0.2, 4.9, 0.21, steel, s * 24.87, 1.1, z]);
-      lamps.push([0.09, 0.12, 2.5, 0xb9d5f1, s * 24.92, 3.18, -2.6]);
-    }
+  // 玻璃安全门之间的固定导轨。开门处留足两扇门滑开的宽度。
+  for (let i = 0; doors.length && i <= doors.length; i++) {
+    const a = i ? doors[i - 1] + 0.8 : -18.7, b = i < doors.length ? doors[i] - 0.8 : 18.7;
+    trim.push([b - a, 0.065, 0.12, 0x99aab7, (a + b) / 2, y + 1.39, 0.3],
+      [b - a, 0.16, 0.13, steel, (a + b) / 2, y + 0.08, 0.3]);
+    for (const x of [a, b]) trim.push([0.07, 1.36, 0.12, 0x92a1b4, x, y + 0.68, 0.3]);
+  }
+  // 封住顶板与隧道壁的接缝，普通站的尽端保留列车进站的开口。
+  trim.push([width, 0.16, 1, 0x8895a7, 0, ceiling + 0.08, 4.48]);
+  for (const s of [-1, 1]) {
+    const x = width / 2, d = terminus ? 10.7 : 6;
+    trim.push([0.2, 5, d, 0x8c98ad, s * (x + 0.08), y + 1.1, d / 2 - 5.65],
+      [0.08, 0.24, d, rail, s * (x - 0.06), y + 2.18, d / 2 - 5.65],
+      [0.08, 0.24, 6, rail, s * (x - 0.06), y + 0.12, -2.6]);
+    for (const z of terminus ? [-4.95, -0.4, 4.38] : [-4.95, -0.4]) trim.push([0.2, 4.9, 0.21, steel, s * (x - 0.13), y + 1.1, z]);
+    lamps.push([0.09, 0.12, 2.5, 0xb9d5f1, s * (x - 0.08), y + 3.18, -2.6]);
   }
   for (const h of [0.15, 0.5, 2.8]) trim.push([width, 0.14, 0.21, steel, 0, y + h, 4.72]);
   for (let x = -width / 2; x <= width / 2; x += 3.6) trim.push([0.2, 4.8, 0.23, 0x6b7487, x, y + 1.2, 4.68]);
@@ -119,7 +149,52 @@ export function fitPlatform(root: THREE.Group, width: number, y: number, terminu
     const top = y + (terminus ? 2.75 : 3.25);
     trim.push([0.06, ceiling - top, 0.06, steel, x + side, (ceiling + top) / 2, -3]);
   }
-  batch(root, trim, box, metal); batch(root, lamps, box, lit); spill(root, pools);
+  batch(root, trim, box, metal); batch(root, lamps, box, lit);
+  batch(root, maps, plane, routeMap(terminus)); spill(root, pools);
+}
+
+const strap = new THREE.TorusGeometry(0.5, 0.082, 5, 14);
+
+/** 保持车门的原点及滑轨不动。车窗和门洞共用一个有进深的车厢，无需逐节加点光。 */
+export function fitCar(root: THREE.Group, len: number, band: number, glass: THREE.Material) {
+  const body: Part[] = [], cabin: Part[] = [], panes: Part[] = [], grips: Part[] = [];
+  const paint = 0xe3e9ee, seat = band === 0x2f9e6e ? 0x528c84 : 0x6b80ac;
+  const bay = len / 4 - 0.62;
+  body.push([len, 0.15, 0.15, paint, 0, 2.495, 1.325],
+    [len, 0.045, 0.026, band, 0, 2.545, 1.402]);
+  cabin.push([len, 0.065, 2.64, 0xa48e88, 0, 0.4, 0], [len, 2.15, 0.1, 0xeacdae, 0, 1.5, -1.34],
+    [len, 0.1, 2.64, 0xefcfab, 0, 2.53, 0], [len, 0.025, 0.21, 0xffedc3, 0, 2.47, 0.68],
+    [len, 0.033, 0.033, 0xaa927e, 0, 2.36, 0.56]);
+  for (const s of [-1, 1]) {
+    const door = s * len / 4;
+    body.push([0.1, 2.22, 2.66, paint, s * (len / 2 - 0.05), 1.41, 0],
+      [1.24, 0.12, 0.16, 0x9ca6ae, door, 2.36, 1.326],
+      [1.27, 0.08, 0.37, 0xe9be72, door, 0.36, 1.5]);
+    // 对侧车门的胶条、玻璃和靠窗扶手
+    cabin.push([1.2, 1.99, 0.045, 0xbfae9e, door, 1.42, -1.25],
+      [0.025, 1.99, 0.02, 0x807177, door, 1.42, -1.22]);
+    for (const k of [-1, 1]) {
+      const x = door + k * (0.62 + bay / 2);
+      cabin.push([0.39, 0.68, 0.03, 0x69616b, door + k * 0.3, 1.77, -1.216],
+        [bay - 0.26, 0.72, 0.04, 0x665e69, x, 1.79, -1.262],
+        [bay - 0.26, 0.09, 0.042, 0xb9998f, x, 2.08, -1.256],
+        [bay - 0.11, 0.5, 0.13, seat, x, 1.14, -1.19],
+        [bay - 0.11, 0.13, 0.56, seat, x, 0.86, -0.97],
+        [bay - 0.19, 0.37, 0.48, 0x897676, x, 0.62, -1.01],
+        [0.032, 2.05, 0.032, 0xffeac1, door + k * 0.69, 1.455, -0.63]);
+      body.push([bay, 1.23, 0.14, paint, x, 0.915, 1.33],
+        [bay, 0.22, 0.025, band, x, 1.05, 1.402],
+        [bay - 0.2, 0.04, 0.165, steel, x, 1.55, 1.33]);
+      panes.push([bay - 0.24, 0.86, 1, 0xffffff, x, 1.99, 1.36]);
+      for (const hand of [-1, 1]) {
+        body.push([0.13, 0.89, 0.14, paint, x + hand * (bay - 0.13) / 2, 1.975, 1.33]);
+        cabin.push([0.029, 0.195, 0.029, 0x9b7966, x + hand * 0.29, 2.265, 0.56]);
+        grips.push([0.14, 0.14, 0.14, 0xfff1cf, x + hand * 0.29, 2.097, 0.56]);
+      }
+    }
+  }
+  batch(root, body, box, metal); batch(root, cabin, box, lit);
+  batch(root, panes, plane, glass); batch(root, grips, strap, lit);
 }
 
 type Shop = { kind: Parameters<typeof signTex>[2]; bg: string; side: 1 | -1; z: number };
@@ -127,25 +202,49 @@ type Shop = { kind: Parameters<typeof signTex>[2]; bg: string; side: 1 | -1; z: 
 /** 两侧橱窗有约半米进深，书封、唱片、陶杯、胶囊和灯罩在走动时形成视差。 */
 export function fitShops(root: THREE.Group, shops: Shop[]) {
   const trim: Part[] = [], round: Part[] = [], goods: Part[] = [], bulbs: Part[] = [], pools: Part[] = [];
+  const joinery: Part[] = [], lights: Part[] = [], glass: Part[] = [], handles: Part[] = [];
   const oak = 0xb67e56;
+  // 磨砂侧窗后的吊灯。木格和玻璃各自独立，斜看时会有真实的进深。
+  const screen = new THREE.MeshBasicMaterial({ map: paint(192, 320, c => {
+    const g = c.createLinearGradient(0, 0, 0, 320);
+    g.addColorStop(0, '#635161'); g.addColorStop(0.42, '#ffd998'); g.addColorStop(1, '#845547');
+    c.fillStyle = g; c.fillRect(0, 0, 192, 320);
+    c.fillStyle = '#462f41ac'; c.fillRect(94, 0, 4, 71);
+    c.beginPath(); c.arc(96, 95, 28, Math.PI, 2 * Math.PI); c.fill();
+    c.shadowColor = '#fff6ab'; c.shadowBlur = 25;
+    c.fillStyle = '#fff1c7'; c.fillRect(72, 95, 48, 5);
+    c.shadowBlur = 0;
+    for (let x = 4; x < 192; x += 8) { c.fillStyle = '#6b41461c'; c.fillRect(x, 0, 2, 320); }
+  }) });
   for (const { kind, bg, side, z } of shops) {
     const color = new THREE.Color(bg).getHex();
+    const shade = new THREE.Color(bg).lerp(new THREE.Color(0x8c5344), 0.63).getHex();
     const shelves = kind === 'cup' || kind === 'fish' ? [0.8, 1.3] : [0.61, 1.06, 1.51];
     for (const h of shelves) {
-      trim.push([0.32, 0.057, 3.4, oak, side * 3.47, h, z]);
+      joinery.push([0.32, 0.057, 3.4, oak, side * 3.47, h, z]);
+      bulbs.push([0.01, 0.012, 3.34, 0xffcc89, side * 3.31, h + 0.009, z]);
       for (let i = 0; i < 7; i++) {
         const x = side * 3.44, at = z + (i - 3) * 0.44;
         const tint = [0xffe4bd, color, 0x88aca8, 0xd89776][(i + Math.round(h * 7)) % 4];
         if (kind === 'disc' || kind === 'note') {
           trim.push([0.08, 0.33, 0.33, tint, x, h + 0.2, at]);
-          round.push([0.25, 0.035, 0.25, 0x37314a, x - side * 0.05, h + 0.2, at, 0, 0, Math.PI / 2]);
+          round.push([0.25, 0.035, 0.25, 0x37314a, x - side * 0.05, h + 0.2, at, 0, 0, Math.PI / 2],
+            [0.09, 0.012, 0.09, 0xffcd80, x - side * 0.068, h + 0.2, at, 0, 0, Math.PI / 2]);
         } else if (kind === 'cup') {
-          round.push([0.22, 0.19, 0.22, tint, x, h + 0.13, at], [0.17, 0.008, 0.17, 0x6a4233, x, h + 0.23, at]);
+          round.push([0.21, 0.18, 0.21, tint, x, h + 0.14, at], [0.17, 0.008, 0.17, 0x6a4233, x, h + 0.23, at],
+            [0.29, 0.023, 0.29, 0xffe4bd, x, h + 0.04, at]);
+          handles.push([0.13, 0.13, 0.13, tint, x, h + 0.14, at - side * 0.111, 0, flat]);
         } else if (kind === 'fish') {
-          goods.push([0.21, 0.14, 0.31, 0xe39a53, x, h + 0.1, at]);
+          goods.push([0.2, 0.16, 0.28, 0xe39a53, x, h + 0.11, at],
+            [0.08, 0.15, 0.08, 0xd48944, x, h + 0.11, at + 0.15],
+            [0.024, 0.024, 0.024, 0x764334, x - side * 0.077, h + 0.137, at - 0.074]);
         } else {
           goods.push([0.25, 0.26, 0.26, tint, x, h + 0.16, at]);
-          if (kind === 'panda' || kind === 'claw') for (const s of [-1, 1]) goods.push([0.09, 0.09, 0.09, 0x504563, x, h + 0.25, at + s * 0.11]);
+          if (kind === 'panda' || kind === 'claw') {
+            for (const s of [-1, 1]) goods.push([0.09, 0.09, 0.09, 0x504563, x, h + 0.25, at + s * 0.11],
+              [0.044, 0.061, 0.052, 0x463750, x - side * 0.112, h + 0.17, at + s * 0.057, -s * 0.32]);
+            goods.push([0.023, 0.022, 0.03, 0x53384a, x - side * 0.125, h + 0.141, at]);
+          }
         }
       }
     }
@@ -156,11 +255,22 @@ export function fitShops(root: THREE.Group, shops: Shop[]) {
       bulbs.push([0.24, 0.052, 0.24, 0xffe2b2, x, 2.196, z + dz]);
     }
     for (const s of [-1, 1]) {
-      trim.push([0.32, 4.46, 0.2, oak, side * 3.51, 2.24, z + s * 3.72],
-        [0.45, 0.42, 0.39, 0x6b6369, side * 3.46, 0.21, z + s * 3.72]);
-      for (const h of [0.85, 2.63]) trim.push([0.21, 0.09, 1.55, oak, side * 3.53, h, z + s * 2.72]);
+      const at = z + s * 2.72;
+      const lattice = s === (kind === 'note' || kind === 'fish' || kind === 'panda' || kind === 'disc' ? 1 : -1);
+      const ry = side * flat;
+      lights.push([1.43, 1.87, 1, lattice ? 0xffefe4 : 0xd5e2ff, side * 3.62, 1.72, at, 0, ry]);
+      glass.push([1.42, 1.8, 1, 0xffffff, side * 3.52, 1.72, at, 0, ry]);
+      trim.push([0.45, 0.42, 0.39, 0x6b6369, side * 3.46, 0.21, z + s * 3.72]);
+      joinery.push([0.32, 4.46, 0.2, oak, side * 3.51, 2.24, z + s * 3.72],
+        [0.12, 0.49, 1.44, shade, side * 3.55, 0.573, at],
+        [0.81, 0.047, 0.047, oak, side * 3.17, 2.44, z + s * 1.81, 0, 0, -side * 0.41]);
+      for (const h of [0.8, 2.65]) joinery.push([0.21, 0.085, 1.56, shade, side * 3.48, h, at]);
+      for (const dz of [-0.74, 0, 0.74]) joinery.push([0.14, 2.29, 0.075, shade, side * 3.48, 1.5, at + dz]);
+      for (const h of lattice ? [1.42, 2.08] : [2.22]) joinery.push([0.057, 0.044, 1.43, shade, side * 3.48, h, at]);
+      if (lattice) for (const dz of [-0.36, 0.36]) joinery.push([0.055, 1.82, 0.04, shade, side * 3.48, 1.72, at + dz]);
+      pools.push([2.8, 2.9, 1, 0xae7844, side * 3.32, 0.012, at, flat]);
     }
-    trim.push([0.1, 0.82, 3.1, 0x604248, side * 3.56, 3.85, z], [0.05, 0.16, 3.8, color, side * 2.76, 2.54, z]);
+    trim.push([0.1, 0.82, 3.1, 0x604248, side * 3.56, 3.85, z], [0.05, 0.043, 3.8, shade, side * 2.81, 2.605, z]);
     bulbs.push([0.075, 0.045, 3.42, 0xffdfa1, side * 3.28, 2.55, z]);
     pools.push([4.2, 5.2, 1, 0xe4ad71, side * 2.9, 0.014, z, flat]);
   }
@@ -184,6 +294,8 @@ export function fitShops(root: THREE.Group, shops: Shop[]) {
       2.49, y + 0.065 + (j % 2) * 0.09, z + (j - 2) * 0.057]);
   }
   batch(root, trim); batch(root, round, cylinder); batch(root, goods, ball);
+  batch(root, joinery, box, surface('wood', 0xffffff)); batch(root, handles, strap);
+  batch(root, lights, plane, screen); batch(root, glass, plane, surface('glass', 0xe8ebff, null, 0.17));
   batch(root, bulbs, box, lit); spill(root, pools);
 }
 

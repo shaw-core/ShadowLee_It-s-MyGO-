@@ -14,7 +14,7 @@ interface Lights {
   hemi: THREE.HemisphereLight;
   fill: THREE.DirectionalLight;
   sun: THREE.DirectionalLight;
-  sky: THREE.MeshBasicMaterial;
+  sky: THREE.ShaderMaterial;
 }
 
 /** 只在初次进入、切场或翻挂历时更新，避免每帧遍历。 */
@@ -27,7 +27,12 @@ export function lightArea(scene: THREE.Scene, area: HomeScene, id: AreaId, mode:
   const weather = SKY[mode];
   const light = room || outside ? weather : SKY.dusk;
 
-  sky.color.set(weather.sky);
+  const u = sky.uniforms;
+  u.tint.value.set(weather.sky);
+  u.zenith.value.set(weather.top);
+  u.night.value = night;
+  u.rain.value = rain;
+  u.coast.value = id === 'beach';
   (scene.background as THREE.Color).set(weather.top);
   hemi.color.set(light.hemi);
   hemi.groundColor.set(light.ground);
@@ -69,8 +74,11 @@ export function lightArea(scene: THREE.Scene, area: HomeScene, id: AreaId, mode:
     }
     if (!(o instanceof THREE.Mesh)) return;
     const mat = o.material;
-    if (o.userData.sky) mat.color.copy(sky.color);
-    if (mat.userData?.night) mat.color.set(night ? 0x9397cd : rain ? 0xb3c8e0 : 0xffffff);
+    if (o.userData.sky) mat.color.set(weather.sky);
+    if (mat.userData?.windowLights) {
+      mat.color.set(night ? 0x5268ac : rain ? 0xafc2dc : 0xffffff);
+      mat.userData.windowLights.value = night ? .86 : rain ? .26 : .12;
+    }
     if (mat.userData?.townWindow) {
       mat.color.set(night ? 0x8392cc : rain ? 0xb7d0dd : 0xffffff);
       mat.emissiveIntensity = night ? 0.44 : rain ? 0.29 : 0.26;

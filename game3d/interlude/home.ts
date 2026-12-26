@@ -18,7 +18,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Line3 } from 'three';
 import { Actor, loadDousha, loadShitsu, rimDir } from './cast';
 import { pandaDoll } from './doushaAcc';
-import { toon, box, rgeo, loadProp, rnd, ease, loadSkyTex, makeGamingChair, makeBox, makeClock, makeTangerines, makeCrown, makeHeadphones, makeLedStrip, canvasTex } from './props';
+import { toon, box, rgeo, loadProp, rnd, ease, makeGamingChair, makeBox, makeClock, makeTangerines, makeCrown, makeHeadphones, makeLedStrip, canvasTex } from './props';
 import { iconSprite, iconURL, keycap, IconKind } from './icons';
 import { RhythmLane, ensureStyles, CROWN_SVG } from './stream';
 import { CardGame, COLOR as CARD_COLOR, EMOTE as CARD_EMOTE, ICON as CARD_ICON, COUNTS as CARD_COUNTS } from './cards';
@@ -31,6 +31,7 @@ import { StreamRun, openTitle, RunResult, ReactKind } from './danmaku';
 import { makeMangaPass, makeGradePass } from './mangaPass';
 import { DoushaShip } from './cockpit';
 import { loadMeta, Meta } from './streamMeta';
+import { makeSky } from './sky';
 import { makeBouncePass } from './bounce';
 import { addLivingDetails } from './roomDetails';
 import { lightArea } from './lighting';
@@ -167,7 +168,7 @@ export class Villa {
 
   // ======================================================== 世界：天、光
   private hemi!: THREE.HemisphereLight;
-  skyMat!: THREE.MeshBasicMaterial; private skyMesh!: THREE.Mesh;
+  private skyMat!: THREE.ShaderMaterial;
   /** 室外玩法（入口、地铁、彩蛋、小游戏、天色） */
   outdoor!: OutdoorGame;
   private homeCat: THREE.Group | null = null;
@@ -196,10 +197,7 @@ export class Villa {
   private buildWorld() {
     this.scene.background = new THREE.Color(0x8fa6d8);
     this.scene.fog = new THREE.Fog(0xc8b8c8, 60, 180);
-    const skyMat = new THREE.MeshBasicMaterial({ side: THREE.BackSide, toneMapped: false, fog: false });
-    skyMat.map = loadSkyTex(t => { skyMat.map = t; skyMat.needsUpdate = true; });
-    const sky = new THREE.Mesh(new THREE.CylinderGeometry(150, 150, 110, 48, 1, true), skyMat);
-    sky.position.y = 32; this.scene.add(sky); this.skyMat = skyMat; this.skyMesh = sky;
+    const sky = makeSky(); this.skyMat = sky.material; this.scene.add(sky);
     // 人景分离：一楼的墙和家具是烘焙好的光影（不吃这里的灯），这些灯主要照角色和道具
     //  - 太阳：傍晚低角度的暖光，方向和烘焙一致（SUN_OFS），投软阴影——站到窗边的光斑里会被照亮
     //  - 天光：很低的冷暖半球光，只托住暗部
@@ -1220,7 +1218,7 @@ export class Villa {
     if (this.shafts.group.visible) this.shafts.update(dt, this.shaftStrength);
     for (const f of this.extraTick) f(dt);
     this.outdoor?.tick(dt);
-    if (this.skyMesh) { this.skyMesh.position.x = this.camera.position.x; this.skyMesh.position.z = this.camera.position.z; }
+    this.skyMat.uniforms.time.value += dt;
     this.musicTick();
     if (this.run && this.ship) this.run.fpHit = this.ship.fp;   // 第一视角：判定放在马桶上
     this.dousha.update(dt); this.shitsu.update(dt);

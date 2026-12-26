@@ -39,8 +39,8 @@ const mkBox = (w: number, h: number, d: number, mat: THREE.Material, x: number, 
 /** 昭和复古圆筒红邮筒（丸型ポスト） */
 export function makeRedPostbox(): THREE.Group {
   const g = new THREE.Group();
-  const red = toon(0xd43832);
-  const redDark = toon(0xa62520);
+  const red = surface('metal', 0xd94a39);
+  const redDark = surface('metal', 0xb93831);
   const dark = toon(0x2c2e38);
   const concrete = toon(0xb8b2a8);
   // 石质底座 + 圆柱脚柱
@@ -61,6 +61,13 @@ export function makeRedPostbox(): THREE.Group {
   // 投信口雨檐（朝西 -x 面向街道）+ 投信槽
   const visor = mkBox(0.08, 0.05, 0.22, redDark, -0.21, 1.10, 0, 0.01); visor.rotation.z = 0.25; g.add(visor);
   g.add(mkBox(0.03, 0.035, 0.18, dark, -0.205, 1.05, 0));
+  // 庭院一侧的弧形取件门、转轴与黄铜锁扣。贴合筒身，不参与碰撞。
+  const hatch = new THREE.Mesh(new THREE.CylinderGeometry(0.213, 0.213, 0.43, 18, 1, true, 0.91, 1.32), redDark);
+  hatch.position.y = 0.857; hatch.userData.noCollide = true; g.add(hatch);
+  const latch: Detail[] = [[0.2, 0.868, 0.098, 0.022, 0.066, 0.047, 0xd7b370],
+    [0.212, 0.867, 0.098, 0.008, 0.026, 0.013, 0x775a45]];
+  for (const y of [0.71, 1.0]) latch.push([0.173, y, -0.124, 0.021, 0.067, 0.021, 0xe37c5b]);
+  details(g, latch);
   // 白色邮政 〒 徽章贴片
   const badgeTex = canvasTex(128, 128, c => {
     c.clearRect(0, 0, 128, 128);
@@ -140,9 +147,9 @@ export function makeVendingMachine(): THREE.Group {
 
   // 旁边的圆柱形不锈钢空罐回收桶
   const bin = new THREE.Group(); bin.position.set(0.74, 0, 0.04);
-  const binBody = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.17, 0.68, 20), toon(0xd6dce4));
+  const binBody = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.17, 0.68, 20), surface('metal', 0xd6dce4));
   binBody.position.y = 0.34; bin.add(binBody);
-  const binLid = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.14, 20), toon(0x5292de));
+  const binLid = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.14, 20), surface('metal', 0x5292de));
   binLid.position.y = 0.72; bin.add(binLid);
   const hole = new THREE.Mesh(new THREE.CircleGeometry(0.065, 16), dark);
   hole.position.set(0, 0.73, 0.202); bin.add(hole);
@@ -171,6 +178,28 @@ export function makeStreetLamp(): THREE.Group {
   const light = new THREE.PointLight(0xffcb84, 1.9, 10, 1.8);
   light.position.set(-0.92, 3.85, 0); g.add(light);
   return g;
+}
+
+// 一簇向外展开的折叶。只画树冠与花坛的表层，复用一份三角面。
+function leafSprig() {
+  const verts: number[] = [], colors: number[] = [];
+  for (let i = 0; i < 5; i++) {
+    const a = i * 2.4;
+    const x = Math.cos(a), z = Math.sin(a);
+    const h = 0.27 + 0.16 * Math.sin(a * 3);
+    const stem = [0, 0, 0], mid = [0.24 * x, h, 0.24 * z], tip = [0.51 * x, h * 0.84, 0.51 * z];
+    for (const s of [-1, 1]) {
+      const edge = [0.25 * x - 0.094 * z * s, h - 0.06, 0.25 * z + 0.094 * x * s];
+      const [l, r] = s === 1 ? [edge, mid] : [mid, edge];
+      verts.push(...stem, ...l, ...r, ...r, ...l, ...tip);
+      colors.push(0.55, 0.68, 0.67, 0.94, 0.95, 1, 0.97, 1, 1, 0.97, 1, 1, 0.94, 0.95, 1, 1.24, 1.19, 1.08);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  return geo;
 }
 
 /** 多层簇状卡通日系行道树 + 砖砌小树池 */
@@ -217,7 +246,18 @@ export function makeStreetTree(scale = 1, hueShift = 0): THREE.Group {
   g.add(new THREE.Mesh(mergeGeometries(crowns), toon(0xffffff, null, { vertexColors: true })));
 
   // 树冠边上的新叶与树池草丛合成一批，轮廓随树的尺寸错开。
-  const foliage: Detail[] = [];
+  const foliage: Detail[] = [], leaves: Detail[] = [];
+  for (const [x, y, z, r, col] of puffs) {
+    for (let i = 0; i < 15; i++) {
+      const a = 2.4 * i + scale * 14, h = i / 13 - 0.17;
+      const reach = r * Math.sqrt(1 - h * h) * 0.93;
+      const tint = col.clone().lerp(cSun, 0.12 + h * 0.34);
+      const size = r * (0.55 + 0.14 * Math.cos(4 * a));
+      leaves.push([x + 1.12 * reach * Math.cos(a), y + 0.81 * r * h, z + 1.08 * reach * Math.sin(a),
+        size, size * 0.74, size, tint.getHex()]);
+    }
+  }
+  details(g, leaves, leafSprig());
   for (let i = 0; i < 36; i++) {
     const a = 2.4 * i + scale * 7, y = 2.31 + i / 23;
     const r = 1.1 - 0.76 * (y - 2.95) ** 2;
@@ -342,19 +382,28 @@ export function buildStreetProps(retainingMat: THREE.Material): THREE.Group {
       [5.66, 1.052, z, 0.42, 0.07, 0.98, 0xd48d64]);
   }
   details(root, porch);
-  const flowers: Detail[] = [];
+  const flowers: Detail[] = [], leaves: Detail[] = [];
   for (const [x, y, z0, n] of [[5.66, 1.07, -8.99, 4], [5.66, 1.07, -5.77, 4], [4.26, 0.82, -10, 8], [4.26, 0.82, -5.72, 10]]) {
     for (let i = 0; i < n; i++) {
       const z = z0 + i * 0.21, h = 0.32 + Math.sin(5 * z) * 0.07;
       flowers.push([x, y + 0.06, z, 0.46, h, 0.42, i % 2 ? 0x5f8f59 : 0x477757]);
-      for (let j = 0; j < 4; j++) {
+      for (let j = 0; j < 5; j++) {
         const a = j * 2.4 + z;
-        flowers.push([x + 0.104 * Math.cos(a), y + h * 0.5 + 0.05, z + 0.08 * Math.sin(a), 0.105, 0.09, 0.12,
-          [0x98acd8, 0xbfafe3, 0xffecd6][(i + j) % 3]]);
+        const cx = x + 0.137 * Math.cos(a), cy = y + h * 0.48 + 0.054, cz = z + 0.103 * Math.sin(a);
+        leaves.push([cx, cy - 0.093, cz, 0.255, 0.252, 0.209, j % 2 ? 0x6da054 : 0x52895a]);
+        if (j > 2) continue;
+        const tone = [0x9caeea, 0xbdabe6, 0xffe9dc][(i + j) % 3];
+        flowers.push([cx, cy, cz, 0.11, 0.11, 0.11, tone]);
+        for (let petal = 0; petal < 6; petal++) {
+          const t = a + petal * 2.4;
+          flowers.push([cx + 0.043 * Math.sin(t), cy + 0.018 + petal * 0.005, cz + 0.041 * Math.cos(t),
+            0.051, 0.038, 0.046, petal % 2 ? tone : new THREE.Color(tone).multiplyScalar(1.15).getHex()]);
+        }
       }
     }
   }
-  details(root, flowers, new THREE.IcosahedronGeometry(0.5, 1));
+  details(root, leaves, leafSprig());
+  details(root, flowers, new THREE.IcosahedronGeometry(0.5, 0));
 
   // ---- 3. 昭和红邮筒（台阶南侧草坪边，可按 E 查看）----
   const postbox = makeRedPostbox();

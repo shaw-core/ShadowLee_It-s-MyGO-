@@ -12,7 +12,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { surface } from './surface';
-import { bookCovers, details, type Detail } from './roomDetails';
+import { bookCovers, contactShade, details, type Detail } from './roomDetails';
 import { groundShadows } from './outdoor/kit';
 import type { SkyMode } from './outdoor/state';
 import { toon, rgeo, canvasTex, woodFloor, loadProp, loadSkyTex, loadInterludeTex, makeGamingChair } from './props';
@@ -58,6 +58,32 @@ const artFallback = (kind: 'panda' | 'star' | 'dusk') => canvasTex(256, 320, c =
   const bg = kind === 'dusk' ? '#f2a7a0' : kind === 'panda' ? '#dceaff' : '#2d3a6e';
   c.fillStyle = bg; c.fillRect(16, 16, 224, 288);
 });
+
+// 窗外保留大块晚霞，底部两排屋檐与玻璃隔开，走近窗台时能看出视差。
+function windowView() {
+  return canvasTex(1024, 256, c => {
+    for (let i = 0; i < 18; i++) {
+      const x = i * 58, y = 34 + 29 * Math.sin(2.18 * i);
+      c.fillStyle = i % 2 ? '#c89096' : '#d09c96';
+      c.fillRect(x, y, 58, 256 - y); c.fillRect(x + 4, y - 6, 16, 8);
+      c.fillStyle = '#ffdaab';
+      for (let j = 0; j < 4; j++) c.fillRect(x + 4 + 13 * j, y + 7, 8, 9);
+    }
+    for (let i = 0; i < 12; i++) {
+      const x = i * 89, y = 80 + 22 * Math.sin(i * 2.7);
+      c.fillStyle = i % 2 ? '#927b8d' : '#a67e84';
+      c.fillRect(x, y, 85, 256 - y);
+      c.fillStyle = '#6b6179';
+      c.beginPath(); c.moveTo(x - 5, y); c.lineTo(x + 20, y - 20);
+      c.lineTo(x + 65, y - 20); c.lineTo(x + 91, y); c.fill();
+      c.fillRect(x, y, 85, 5);
+      for (let j = 0; j < 3; j++) {
+        c.fillStyle = (i + j) % 3 ? '#74637d' : '#ffdd96';
+        c.fillRect(x + 8 + j * 26, y + 13, 18, 17);
+      }
+    }
+  });
+}
 
 export interface Bedroom { root: THREE.Group; setLight(mode: SkyMode): void }
 
@@ -122,9 +148,12 @@ export async function buildBedroom(): Promise<Bedroom> {
 
   // 窗景随挂历改变，不遮挡窗外投进来的光。
   const skyMat = new THREE.MeshBasicMaterial({ toneMapped: false, fog: false });
-  skyMat.map = loadSkyTex(t => { t.repeat.set(0.35, 0.7); t.offset.set(0.32, 0.12); skyMat.map = t; skyMat.needsUpdate = true; });
-  const skyQ = add(mesh(new THREE.PlaneGeometry(wx1 - wx0 + 0.8, wy1 - wy0 + 0.8), skyMat, (wx0 + wx1) / 2, (wy0 + wy1) / 2, W.z1 + 0.6, false));
+  skyMat.map = loadSkyTex(t => { t.repeat.set(1.04, 1.36); t.offset.set(-0.025, -0.21); skyMat.map = t; skyMat.needsUpdate = true; });
+  const skyQ = add(mesh(new THREE.PlaneGeometry(12, 7.2), skyMat, (wx0 + wx1) / 2, (wy0 + wy1) / 2, W.z1 + 3.24, false));
   skyQ.rotation.y = Math.PI; skyQ.receiveShadow = false; skyQ.userData.noCollide = true; skyQ.userData.sky = true;
+  const roofMat = new THREE.MeshBasicMaterial({ map: windowView(), alphaTest: 0.5, toneMapped: false });
+  const roofs = add(mesh(new THREE.PlaneGeometry(8, 2), roofMat, (wx0 + wx1) / 2, 0, W.z1 + 2.9, false));
+  roofs.rotation.y = Math.PI; roofs.userData.noCollide = true;
   const frameM = toon(0xf6efe4);
   add(fbox(wx1 - wx0 + 0.1, 0.07, 0.16, frameM, (wx0 + wx1) / 2, wy0, W.z1));
   add(fbox(wx1 - wx0 + 0.1, 0.07, 0.16, frameM, (wx0 + wx1) / 2, wy1, W.z1));
@@ -155,6 +184,14 @@ export async function buildBedroom(): Promise<Bedroom> {
   }
   add(mesh(new THREE.CylinderGeometry(0.015, 0.015, wx1 - wx0 + 0.9, 8), toon(0xc9a77a), (wx0 + wx1) / 2, wy1 + 0.25, W.z1 - 0.16)).rotation.z = Math.PI / 2;
 
+  // 窗框内侧压条、底部滑轨和搭扣。
+  for (const x of [wx0 + 0.043, wx1 - 0.043, (wx1 + wx0) / 2 - 0.043, (wx1 + wx0) / 2 + 0.043]) {
+    small.push([x, (wy0 + wy1) / 2, W.z1 - 0.005, 0.025, wy1 - wy0, 0.033, 0xb5adac]);
+  }
+  small.push([(wx1 + wx0) / 2, wy0 + 0.04, W.z1 - 0.061, wx1 - wx0, 0.013, 0.032, 0xbfb4a8],
+    [(wx1 + wx0) / 2, 1.22, W.z1 - 0.071, 0.051, 0.09, 0.024, 0x94735c],
+    [(wx1 + wx0) / 2 + 0.039, 1.22, W.z1 - 0.092, 0.10, 0.019, 0.026, 0xddbe8c]);
+
   // ---- 双人床（靠东墙，床头朝东）----
   const bx0 = 0.55, bx1 = W.x1 - 0.02, bz0 = -5.95, bz1 = -4.45, bcx = (bx0 + bx1) / 2, bcz = (bz0 + bz1) / 2, bw = bx1 - bx0, bd = bz1 - bz0;
   add(rbox(bw, 0.26, bd, woodL, bcx, 0.17, bcz, 0.03));
@@ -169,16 +206,27 @@ export async function buildBedroom(): Promise<Bedroom> {
   duvet.rotation.z = 0.02;
   // 折在床边的一层棉被和床尾叠衣共用蓝白色调，边缘自然垂落。
   const hem = new THREE.PlaneGeometry(1, 1, 42, 8);
+  const folds = [];
   const hp = hem.attributes.position;
   for (let i = 0; i < hp.count; i++) {
     const u = hp.getX(i), t = hp.getY(i) + 0.5;
     const ripple = 0.012 * Math.sin(28 * u) + 0.014 * Math.sin(9 * u);
     hp.setXYZ(i, duvet.position.x - u * 1.21,
-      0.5 - 0.023 * u - (0.20 + ripple) * (1 - t), bz0 - 0.031 + (ripple - 0.024) * (1 - t));
+      0.5 - 0.023 * u - (0.20 + ripple) * (1 - t), bz0 - 0.031 + (ripple * 1.24 - 0.028) * (1 - t));
+    const k = 0.87 + 0.13 * t - ripple * (1 - t) * 5 - (t === 0.125 ? 0.1 : 0);
+    folds.push(k, k, k + 0.035 * (1 - t));
   }
-  hem.computeVertexNormals();
+  hem.setAttribute('color', new THREE.Float32BufferAttribute(folds, 3)); hem.computeVertexNormals();
+  const dpos = duvet.geometry.attributes.position;
+  const tone = new THREE.BufferAttribute(new Float32Array(dpos.count * 3), 3);
+  for (let i = 0; i < dpos.count; i++) {
+    const k = 0.93 + dpos.getY(i) * 1.16;
+    tone.setXYZ(i, k, k, k);
+  }
+  duvet.geometry.setAttribute('color', tone);
+  duvetMat.vertexColors = true;
   add(mesh(hem, duvetMat)).userData.noCollide = true;
-  add(rbox(0.32, 0.1, bd + 0.07, toon(0xfbf8f3), bx0 + bw * 0.68 - 0.04, 0.52, bcz, 0.05));
+  add(rbox(0.32, 0.1, bd + 0.07, surface('fabric', 0xfbf8f3), bx0 + bw * 0.68 - 0.04, 0.52, bcz, 0.05));
   // 枕头 ×2 + 淡粉色小抱枕
   for (const z of [bcz - 0.36, bcz + 0.36]) { const p = add(rbox(0.36, 0.13, 0.58, toon(0xffffff), bx1 - 0.3, 0.57, z, 0.06)); p.rotation.z = 0.24; }
   const cushion = add(rbox(0.16, 0.26, 0.32, surface('fabric', 0xf6bfd2), bx1 - 0.50, 0.61, bcz - 0.34, 0.06)); cushion.rotation.z = 0.32;
@@ -211,6 +259,12 @@ export async function buildBedroom(): Promise<Bedroom> {
 
   // ---- 书桌（靠西墙）+ 精致粉色熊猫电竞椅 ----
   const dx = W.x0 + 0.33, dz = -6.1;
+  // 桌面包边，抽屉上下分开，靠床一面避开扶手。
+  small.push([dx + 0.307, 0.733, dz, 0.009, 0.012, 1.31, 0xba8f6d]);
+  for (const y of [0.429, 0.601]) {
+    small.push([dx + 0.252, y, dz + 0.4, 0.021, 0.163, 0.383, 0xd5ac86],
+      [dx + 0.269, y, dz + 0.4, 0.019, 0.022, 0.086, 0x876759]);
+  }
   add(rbox(0.62, 0.04, 1.34, woodL, dx, 0.74, dz, 0.015));
   for (const z of [dz - 0.62, dz + 0.62]) add(rbox(0.56, 0.72, 0.04, woodL, dx, 0.36, z, 0.01));
   add(rbox(0.5, 0.36, 0.4, woodD, dx, 0.52, dz + 0.4, 0.015));
@@ -295,15 +349,19 @@ export async function buildBedroom(): Promise<Bedroom> {
   // 串灯：沿南墙和东墙上沿的一串小暖灯泡（自发光，辉光会点亮）
   const bulbM = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.1, 0.58), toneMapped: false });
   const wireM = toon(0x6b5a4a);
+  const bulbs: THREE.Vector3[] = [];
   const strand = (a: THREE.Vector3, b: THREE.Vector3, n: number, sag: number) => {
     const pts: THREE.Vector3[] = [];
     for (let i = 0; i <= n; i++) { const t = i / n; const p = a.clone().lerp(b, t); p.y -= Math.sin(t * Math.PI) * sag; pts.push(p); }
     const curve = new THREE.CatmullRomCurve3(pts);
     const w = mesh(new THREE.TubeGeometry(curve, n * 4, 0.004, 4), wireM, 0, 0, 0, false); w.userData.noCollide = true; add(w);
-    for (let i = 1; i < n; i++) { const b2 = mesh(new THREE.SphereGeometry(0.022, 8, 6), bulbM, pts[i].x, pts[i].y - 0.025, pts[i].z, false); b2.userData.noCollide = true; add(b2); }
+    bulbs.push(...pts.slice(1, -1));
   };
   strand(new THREE.Vector3(W.x0 + 0.05, 2.38, W.z1 - 0.05), new THREE.Vector3(W.x1 - 0.05, 2.38, W.z1 - 0.05), 16, 0.12);
   strand(new THREE.Vector3(W.x1 - 0.05, 2.38, W.z1 - 0.05), new THREE.Vector3(W.x1 - 0.05, 2.38, W.z0 + 0.05), 14, 0.1);
+  const strandBulbs = add(new THREE.InstancedMesh(new THREE.SphereGeometry(0.022, 8, 6), bulbM, bulbs.length));
+  strandBulbs.userData.keepMat = strandBulbs.userData.noCollide = true;
+  bulbs.forEach((p, i) => strandBulbs.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y - 0.023, p.z)));
   // 吸顶灯（圆盘）
   const ceil = add(mesh(new THREE.CylinderGeometry(0.28, 0.3, 0.06, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.12, 1.02, 0.90), toneMapped: false }), cx, W.h - 0.03, cz, false));
   ceil.userData.noCollide = true;
@@ -344,6 +402,17 @@ export async function buildBedroom(): Promise<Bedroom> {
     cal.rotation.y = Math.PI / 2; cal.userData.noCollide = true; root.add(cal);
   }
 
+  contactShade(root, [
+    [wx0 + 0.32, wy0 + 0.0015, W.z1 - 0.14, 0.33, 0.21],
+    [wx1 - 0.18, wy0 + 0.0015, W.z1 - 0.14, 0.14, 0.14],
+    [bx1 - 0.26, 0.5015, sideZ, 0.26, 0.24],
+    [dx - 0.19, 0.762, dz - 0.1, 0.24, 0.45],
+    [dx + 0.08, 0.764, dz - 0.1, 0.31, 0.69],
+    [dx + 0.08, 0.764, dz + 0.22, 0.15, 0.14],
+    [-2.02, 0.002, W.z1 - 0.32, 0.67, 0.63],
+    [benchX, 0.3815, bcz - 0.18, 0.39, 0.49],
+  ]);
+
   // ---- 灯光：柔和暖白主灯 + 床头/书桌微光 + 傍晚窗外暖光 ----
   groundShadows(root, 0, [
     [bcx, bcz, bw, bd], [bx1 - 0.24, sideZ, 0.42, 0.4],
@@ -372,6 +441,7 @@ export async function buildBedroom(): Promise<Bedroom> {
 
   function setLight(mode: SkyMode) {
     const night = mode === 'night' || mode === 'festival';
+    roofMat.color.set(night ? 0x686eb0 : mode === 'rain' ? 0x9bb6d0 : 0xffffff);
     win.color.set(night ? 0x8eafff : mode === 'rain' ? 0xc5e4ff : 0xffc28d);
     win.intensity = night ? 4.6 : mode === 'rain' ? 7 : 16;
     main.intensity = night ? 1.18 : 2.35;
