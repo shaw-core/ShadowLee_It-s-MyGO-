@@ -30,3 +30,12 @@ dev/official/
 # 间章美术管线的中间产物
 __pycache__/
 *.raw.glb
+
+# 海月薰模型（婷_TiNg- 制作）：没有二次分发授权，只在本地使用，不进仓库
+public/interlude/kaoru*.glb
+public/interlude/lds*.glb
+public/interlude/rinco*.glb
+
+# 角色模型原文件：作者不许二次分发，只留说明，不进公开仓库
+角色模型/*
+!角色模型/给Antigravity的操作说明.md

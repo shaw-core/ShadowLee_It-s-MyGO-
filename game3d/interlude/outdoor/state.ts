@@ -23,11 +23,24 @@ export interface OutdoorSave {
   skipBest: number;        // 打水漂最多几跳
   swingBest: number;       // 秋千跳远最远
   taikoBest: number;
+  // ---- 新间章加的（旧存档里没有就用默认值） ----
+  gift50?: boolean;                                   // 开局的 50 枚已经给过
+  bag?: Record<string, number>;                       // 背包：物品 id → 件数
+  shelf?: Record<string, string>;                     // 家里展示架：格子 → 物品 id
+  emas?: { n: number; art: number }[];                // 亲手挂在老树上的绘马
+  songs?: Record<string, { s: number; r: string }>;   // 音游：机台:曲:难度 → 最高分和评级
+  race?: Record<string, number>;                      // 赛车：赛道 → 最快一圈（毫秒）
+  bili?: { fav: { id: string; t: string }[]; rec: { id: string; t: string }[] };
+  eggs?: string[];                                    // 神社里看过的小东西
+  kaoru?: boolean;                                    // 海月薰放出来了
+  driver?: string; rival?: string;                    // 厕所大战：谁开船、对手是谁
+  tableMe?: string; tableOpp?: string[];              // 桌游：自己和对手
+  synth?: Record<string, any>;                        // 合成器自己存的音色
 }
 const KEY = 'shadowlee.interlude.outdoor';
 const DEF: OutdoorSave = {
   mode: 'dusk', cans: [], canToldShitsu: false, catPets: 0, catHome: false, letters: 0, carveUnlocks: [],
-  morsePhoto: false, pandaFigure: false, photos: [], wallet: 3, rides: 0, icCard: false, terminusSeen: false,
+  morsePhoto: false, pandaFigure: false, photos: [], wallet: 50, rides: 0, icCard: false, terminusSeen: false,
   omikujiBonus: false, ema: 0, prizes: [], capsules: [], shells: [], canBest: 0, skipBest: 0, swingBest: 0, taikoBest: 0,
 };
 let cache: OutdoorSave | null = null;
@@ -35,6 +48,7 @@ export function outdoor(): OutdoorSave {
   if (cache) return cache;
   try { cache = { ...DEF, ...(JSON.parse(localStorage.getItem(KEY) || '{}') as Partial<OutdoorSave>) }; }
   catch { cache = { ...DEF }; }
+  if (!cache!.gift50) { cache!.gift50 = true; cache!.wallet = Math.max(50, cache!.wallet); saveOutdoor(); }   // 老存档补到 50 枚
   return cache!;
 }
 export function saveOutdoor() {

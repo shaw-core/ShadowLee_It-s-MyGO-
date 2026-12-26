@@ -82,13 +82,17 @@ void main(){
   c += rim * amb * a * .35;
 #endif
   c = mix(c, vec3(1.6), uFlash * .6);
+  #ifdef SHEER
+  gl_FragColor = vec4(safe(fogged(c, vW), 1.).rgb, t.a);
+#else
   gl_FragColor = safe(fogged(c, vW), 1.);
+#endif
 }`;
 const HAIR = /髪|刘海|HAIR|hair|尾巴|耳朵|Ear|ear/; const EYE = /瞳|眼|睫|眉|Eye|EYE|eye|Brow|Lash|Highlight/; const SKIN = /身体|脸|口腔|FACE|Face|face|SKIN|Skin|Body|body|Mouth|腿|legs/; const GLOSS = /墨镜|鞋|腿环|Shoes|shoes|Metal/;
 export function charMaterial(src: THREE.Material, light: CharLight, o: { face?: boolean; tint?: THREE.Color } = {}) {
-  const s = src as any, n = src.name; const d: Record<string, any> = { SOFT: '1.4' }; if (EYE.test(n) && !/Face_00_SKIN/.test(n)) d.EYE = 1; else if (HAIR.test(n)) d.HAIR = 1; else if (SKIN.test(n)) d.SKIN = 1; if (GLOSS.test(n)) d.GLOSS = 1; if (o.face && (d.SKIN || d.EYE || !d.HAIR)) d.FACE = 1;
+  const s = src as any, n = src.name; const d: Record<string, any> = { SOFT: '1.4' }; if (EYE.test(n) && !/Face_00_SKIN/.test(n)) d.EYE = 1; else if (HAIR.test(n)) d.HAIR = 1; else if (SKIN.test(n)) d.SKIN = 1; if (GLOSS.test(n)) d.GLOSS = 1; if (/透/.test(n)) d.SHEER = 1; if (o.face && (d.SKIN || d.EYE || !d.HAIR)) d.FACE = 1;
   if (s.map) { s.map.colorSpace = THREE.SRGBColorSpace; s.map.anisotropy = 4; }
-  const m = new THREE.ShaderMaterial({ name: n, defines: d, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, uniforms: { ...U, ...(light as any), uMap: { value: s.map ?? null }, uTint: { value: o.tint ?? (s.color ? s.color.clone() : new THREE.Color(1, 1, 1)) }, uCut: { value: .45 } } });
+  const m = new THREE.ShaderMaterial({ name: n, defines: d, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, transparent: /透/.test(n), uniforms: { ...U, ...(light as any), uMap: { value: s.map ?? null }, uTint: { value: o.tint ?? (s.color ? s.color.clone() : new THREE.Color(1, 1, 1)) }, uCut: { value: /透/.test(n) ? .02 : .45 } } });
   (m as any).map = undefined; return m;
 }
 const q = Array.from({ length: 6 }, () => new THREE.Color()); const AX = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]; const lp = new THREE.Vector3(), kd = new THREE.Vector3();
@@ -99,3 +103,6 @@ export function updateCharLight(L: CharLight, area: AreaScene | null, pos: THREE
   if (kd.lengthSq() > 1e-6) L.uKeyDir.value.lerp(kd.normalize(), k).normalize(); const d = L.uKeyDir.value, r = [0, 0, 0]; for (let i = 0; i < 6; i++) { const w = Math.max(0, d.x * AX[i][0] + d.y * AX[i][1] + d.z * AX[i][2]) ** 2; r[0] += c[i].r * w; r[1] += c[i].g * w; r[2] += c[i].b * w; }
   L.uKeyCol.value.setRGB(Math.max(0, r[0] - avg[0] * .7), Math.max(0, r[1] - avg[1] * .7), Math.max(0, r[2] - avg[2] * .7)); void lightVersion;
 }
+
+/** 不在区域里的时候（豆沙船、头像照）：固定的棚灯 */
+export function studioLight(L: CharLight, amb: THREE.ColorRepresentation = 0x9a94b8, key: THREE.ColorRepresentation = 0xfff0dc, dir = new THREE.Vector3(-.5, .75, .6)) { const a = new THREE.Color(amb), k = new THREE.Color(key); AX.forEach((v, i) => L.uCube.value[i].copy(a).lerp(k, Math.max(0, v[0] * dir.x + v[1] * dir.y + v[2] * dir.z) * .6)); L.uKeyDir.value.copy(dir).normalize(); L.uKeyCol.value.copy(k).multiplyScalar(.5); }

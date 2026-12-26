@@ -138,8 +138,26 @@ export class Actor {
 }
 
 // ---------- 豆沙 ----------
-/** 豆沙的摆动骨骼：头发、辫子、呆毛、围巾、外套下摆、裙摆 */
-function doushaSprings(root: THREE.Object3D) {
+type Rule = [RegExp, Partial<{ stiffness: number; gravityPower: number; dragForce: number; hitRadius: number }>, boolean];
+// 发根本来就在头的碰撞球里，加头部碰撞会被整片顶开，所以头发不撞头
+const DOUSHA_RULES: Rule[] = [
+  [/^长Hair|^后|Hair_0\d_[LR]|^编Hair/, { stiffness: 2.4, gravityPower: 0.18, dragForce: 0.75, hitRadius: 0.015 }, false],
+  [/^FrontHair|^呆Strand/, { stiffness: 4, gravityPower: 0.0, dragForce: 0.7, hitRadius: 0.008 }, false],
+  [/^Scarf/, { stiffness: 2.2, gravityPower: 0.06, dragForce: 0.7, hitRadius: 0.02 }, false],
+  [/^Outside套/, { stiffness: 4.5, gravityPower: 0.1, dragForce: 0.8, hitRadius: 0.02 }, true],
+  [/^Inside裙/, { stiffness: 4.0, gravityPower: 0.08, dragForce: 0.8, hitRadius: 0.02 }, true],
+];
+/** 海月薰：刘海、呆毛、帽子上的星星挂坠和长飘带、领结、外袍 */
+const KAORU_RULES: Rule[] = [
+  [/^FrontHair/, { stiffness: 4, gravityPower: 0, dragForce: 0.7, hitRadius: 0.008 }, false],
+  [/^帽饰_/, { stiffness: 1.2, gravityPower: 0.35, dragForce: 0.5, hitRadius: 0.01 }, false],
+  [/^帽饰2_/, { stiffness: 1.6, gravityPower: 0.14, dragForce: 0.62, hitRadius: 0.01 }, false],
+  [/^丝带/, { stiffness: 3.2, gravityPower: 0.05, dragForce: 0.7, hitRadius: 0.008 }, false],
+  [/^AAAA_/, { stiffness: 3.4, gravityPower: 0.12, dragForce: 0.75, hitRadius: 0.03 }, true],
+  [/^袍丝带/, { stiffness: 1.8, gravityPower: 0.14, dragForce: 0.65, hitRadius: 0.01 }, false],
+];
+/** 摆动骨骼：[骨骼名, 软硬, 要不要撞腿] */
+function springs(root: THREE.Object3D, RULES: Rule[]) {
   const mgr = new VRMSpringBoneManager();
   const get = (n: string) => root.getObjectByName(n) ?? root.getObjectByName(n.replace(/ /g, '_'));
   // 碰撞球的偏移按世界方向给（rest 姿势下），再换成骨骼局部坐标：这个模型的骨骼带着 Blender 的 roll，局部轴不是世界轴
@@ -152,7 +170,6 @@ function doushaSprings(root: THREE.Object3D) {
     b.add(c); return c;
   };
   // 碰撞分组：头发只撞头（头发贴着身体垂下来，身体的球会把它整片顶开）；外套、裙摆撞腿和胯
-  const head = [sphere('Head', 0.085, [0, 0.07, -0.01])].filter(Boolean) as VRMSpringBoneCollider[];
   const legs = [
     sphere('Hips', 0.09, [0, -0.04, 0]),
     sphere('Left leg', 0.065, [0, -0.12, 0]), sphere('Right leg', 0.065, [0, -0.12, 0]),
@@ -160,17 +177,11 @@ function doushaSprings(root: THREE.Object3D) {
   ].filter(Boolean) as VRMSpringBoneCollider[];
   const off = (globalThis as any).__nocoll;
   const G = (c: VRMSpringBoneCollider[]) => off ? [] : [{ colliders: c }];
-  const rules: [RegExp, Partial<{ stiffness: number; gravityPower: number; dragForce: number; hitRadius: number }>, ReturnType<typeof G>][] = [
-    [/^长Hair|^后|Hair_0\d_[LR]|^编Hair/, { stiffness: 2.4, gravityPower: 0.18, dragForce: 0.75, hitRadius: 0.015 }, []], // 发根本来就在头的碰撞球里，加了会被整片顶开
-    [/^FrontHair|^呆Strand/, { stiffness: 4, gravityPower: 0.0, dragForce: 0.7, hitRadius: 0.008 }, []],
-    [/^Scarf/, { stiffness: 2.2, gravityPower: 0.06, dragForce: 0.7, hitRadius: 0.02 }, []],
-    [/^Outside套/, { stiffness: 4.5, gravityPower: 0.1, dragForce: 0.8, hitRadius: 0.02 }, G(legs)],
-    [/^Inside裙/, { stiffness: 4.0, gravityPower: 0.08, dragForce: 0.8, hitRadius: 0.02 }, G(legs)],
-  ];
+  const rules = RULES.map(r => [r[0], r[1], r[2] ? G(legs) : []] as const);
   let n = 0;
   root.traverse(o => {
     const rule = rules.find(([re]) => re.test(o.name)); if (!rule) return;
-    const child = o.children.find(c => rules.some(([re]) => re.test(c.name))) ?? null;
+    const child = o.children.find(c => rule[0].test(c.name)) ?? o.children.find(c => rules.some(([re]) => re.test(c.name))) ?? null;
     const setting = { gravityDir: new THREE.Vector3(0, -1, 0), ...rule[1] };
     mgr.addJoint(new VRMSpringBoneJoint(o, child, setting, rule[2])); n++;
   });
@@ -178,6 +189,16 @@ function doushaSprings(root: THREE.Object3D) {
   return { mgr, n };
 }
 
+function blinker(actor: Actor, rest: Record<string, number> = {}) {
+  let t = 0, next = 2.5, ph = -1;
+  actor.extraUpdate.push(dt => {
+    t += dt; if (ph < 0 && t > next) ph = 0;
+    let blink = 0;
+    if (ph >= 0) { ph += dt / 0.15; blink = ph < 1 ? Math.sin(ph * Math.PI) : 0; if (ph >= 1) { ph = -1; t = 0; next = 2.5 + Math.random() * 3; } }
+    actor.applyFace(blink ? { まばたき: blink, ...rest } : {});
+  });
+}
+const faceMeshes = (body: THREE.Object3D) => { const f: THREE.Mesh[] = []; body.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && m.morphTargetDictionary?.['まばたき'] !== undefined) f.push(m); }); return f; };
 export async function loadDousha(): Promise<Actor> {
   const [g, lib] = await Promise.all([gltf.loadAsync(BASE + 'dousha.glb'), loadAnimLib()]);
   const body = g.scene;
@@ -185,22 +206,22 @@ export async function loadDousha(): Promise<Actor> {
   // 上臂留一点张开：外套是滑肩款，毛领搭在上臂上
   const actor = new Actor(body, lib, UE_TO_DOUSHA, { upperarm_l: 0.12, upperarm_r: 0.12 });
   actor.light = light; actor.headBone = body.getObjectByName('Head') ?? null; actor.captureHead();
-  const { mgr } = doushaSprings(body);
+  const { mgr } = springs(body, DOUSHA_RULES);
   if (!(globalThis as any).__nospring) actor.springs = mgr;
-  const faces: THREE.Mesh[] = [];
-  body.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && m.morphTargetDictionary?.['まばたき'] !== undefined) faces.push(m); });
-  actor.setFaceMeshes(faces);
+  actor.setFaceMeshes(faceMeshes(body));
   actor.face = { Fcl_MTH_Joy: 0.45, Fcl_EYE_Surprised: 0.15 };
-  // 眨眼
-  let t = 0, next = 2.5, ph = -1;
-  actor.extraUpdate.push(dt => {
-    t += dt; if (ph < 0 && t > next) ph = 0;
-    let blink = 0;
-    if (ph >= 0) { ph += dt / 0.15; blink = ph < 1 ? Math.sin(ph * Math.PI) : 0; if (ph >= 1) { ph = -1; t = 0; next = 2.5 + Math.random() * 3; } }
-    actor.applyFace(blink ? { まばたき: blink, Fcl_EYE_Surprised: 0 } : {});
-  });
+  blinker(actor, { Fcl_EYE_Surprised: 0 });
   actor.play('Idle_Loop', { fade: 0 });
   return actor;
+}
+
+// ---------- 海月薰 ----------
+/** 模型制作：婷_TiNg-（海月薰kaoru / psplive）。没有二次分发授权，文件不在仓库里：本地有就加载，没有返回 null */
+export async function loadKaoru(): Promise<Actor | null> {
+  const url = BASE + 'kaoru.glb'; const r = await fetch(url).catch(() => null); if (!r?.ok) return null; const buf = await r.arrayBuffer(); if (new DataView(buf).getUint32(0, true) !== 0x46546c67) return null; // 开发服务器找不到文件时会给首页
+  const [g, lib] = await Promise.all([gltf.parseAsync(buf, BASE), loadAnimLib()]); const body = g.scene, light = newCharLight(); toonifyTree(body, light);
+  const actor = new Actor(body, lib, UE_TO_DOUSHA, { upperarm_l: 0.1, upperarm_r: 0.1 }); actor.light = light; actor.headBone = body.getObjectByName('Head') ?? null; actor.captureHead();
+  actor.springs = springs(body, KAORU_RULES).mgr; actor.setFaceMeshes(faceMeshes(body)); actor.face = { 口角上げ: .4 }; blinker(actor); actor.play('Idle_Loop', { fade: 0 }); return actor;
 }
 
 // ---------- 小室 ----------

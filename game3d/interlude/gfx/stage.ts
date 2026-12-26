@@ -7,6 +7,7 @@ import { Post } from './post';
 import { Fx, TOP } from './fx';
 
 const depthMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
+const OFF_SUN = new THREE.Color(0, 0, 0), OFF_FOG = new THREE.Vector4(0, 0, 0, 1);
 export class Stage {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(46, 1, .06, 400); sky = new Sky(); post: Post; fx: Fx; area: AreaScene | null = null; mode: SkyMode = 'dusk'; scale = 1;
   /** 旧式卡通/漫反射材质（牌、饰品）用的普通灯 */ hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); key = new THREE.DirectionalLight(0xffffff, 1);
@@ -79,8 +80,12 @@ export class Stage {
   /** 画一帧。focus：人物阴影围着谁 */
   render(dt: number, focus: THREE.Vector3, R = 3.2, scene: THREE.Scene = this.scene, cam: THREE.PerspectiveCamera = this.camera) {
     this.renderer.info.reset(); U.uTime.value += dt; this.sky.update(dt); this.fx.feet.value.copy(focus); this.fx.update(dt, cam); const main = scene === this.scene, sk = this.post.shaftK; if (!main) this.post.shaftK = 0; if (main && this.area) { this.camera.updateMatrixWorld(); this.drawChars(focus, R); this.updateCube(); this.planar(); }
-    this.renderer.setRenderTarget(this.post.rt); this.renderer.clear(); this.renderer.render(scene, cam); this.post.finish(cam, null, dt); this.post.shaftK = sk;
+    // 别的场景（豆沙船、赛道）不吃这个区域的太阳、雾和影子
+    const keep = main ? null : [U.uSunCol.value, U.uFog.value, U.uShadowK.value, U.uShadowCK.value]; if (keep) { U.uSunCol.value = OFF_SUN; U.uFog.value = OFF_FOG; U.uShadowK.value = U.uShadowCK.value = 0; }
+    this.renderer.setRenderTarget(this.post.rt); this.renderer.clear(); this.renderer.render(scene, cam); this.post.finish(cam, null, dt); this.post.shaftK = sk; if (keep) { U.uSunCol.value = keep[0]; U.uFog.value = keep[1]; U.uShadowK.value = keep[2]; U.uShadowCK.value = keep[3]; }
   }
+  /** 换一套色调（小游戏自己的场景用），回来时调 light() 还原 */
+  grade(g: Partial<Look['grade']>) { this.post.setGrade({ ...this.sky.look, grade: { ...this.sky.look.grade, exp: 1, con: 1, sat: 1.05, bloom: .5, vig: .25, ...g } }); }
   /** 拍照：返回 jpg dataURL */
   snap(w: number, h: number, cam = this.camera) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!, s = this.renderer.domElement; const k = Math.max(w / s.width, h / s.height); void cam; g.drawImage(s, (w - s.width * k) / 2, (h - s.height * k) / 2, s.width * k, s.height * k); return c.toDataURL('image/jpeg', .88); }
   dispose() { this.area?.dispose(); this.sky.dispose(); this.post.dispose(); this.fx.dispose(); this.topRT.depthTexture?.dispose(); this.topRT.dispose(); this.sunRT.dispose(); this.charRT.dispose(); this.cube.dispose(); this.plRT?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove(); }
