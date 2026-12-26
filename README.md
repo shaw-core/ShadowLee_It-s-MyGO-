@@ -169,6 +169,8 @@ https://shaw-core.github.io/ShadowLee_It-s-MyGO-/
 
 装好 Node.js 后，Windows 双击 `开始玩.bat`，macOS 双击 `开始玩.command`。第一次会自动安装依赖，然后在浏览器里打开游戏。
 
+想不通关直接进间章看看，本地启动后把地址栏最后改成 `/ShadowLee_It-s-MyGO-/dev/villa.html`（只有本地能用，线上没有这个页面）。
+
 ### 安装依赖
 
 ```bash
