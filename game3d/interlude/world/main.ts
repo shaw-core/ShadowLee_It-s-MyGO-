@@ -32,7 +32,7 @@ export const isNight = () => outdoor().mode === 'night' || outdoor().mode === 'f
 export interface VillaHooks { progress(p: number): void; photo(url: string): void; exit(): void }
 /** 进行中的小游戏 / 坐下 / 看东西。没写 free 就不能走路 */
 export interface Modal {
-  update?(dt: number): void; press?(): void; key?(code: string, down: boolean, e: KeyboardEvent): boolean | void; esc?(): void; end?(): void; free?: boolean; hud?: boolean;
+  update?(dt: number): void; press?(): void; key?(code: string, down: boolean, e: KeyboardEvent): boolean | void; esc?(): void; end?(): void; free?: boolean; hud?: boolean; /** 镜头贴着机器看，豆沙先不画 */ solo?: boolean;
   /** 自己的 3D 场景（赛车、豆沙船） */ view?(): { scene: THREE.Scene; cam: THREE.PerspectiveCamera } | null;
   /** 只有 2D 屏幕在动时，3D 画面每秒画几次就够 */ calm?: boolean; music?: string | null;
 }
@@ -134,7 +134,8 @@ export class World {
   project(p: THREE.Vector3) { const q = p.clone().project(this.stage.camera); return q.z < 1 ? { x: (q.x + 1) / 2, y: (1 - q.y) / 2 } : null; }
   foot(run: boolean) { const out = !!this.A?.json.outdoor; synthNoise(.05, run ? .02 : .012, out ? 700 + Math.random() * 300 : 360 + Math.random() * 120, 1.1); }
   /** 坐下：把人放到座面上（按动作里胯的高度算，不会陷进去也不会悬空） */
-  sitAt(a: Actor, seat: THREE.Vector3, ry: number, clip: Clip = 'Sitting_Idle_Loop') { const o = a.object; a.current = ''; a.play(clip, { fade: 0 }); a.update(0); o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.updateMatrixWorld(true); const hip = o.getObjectByName('Hips') ?? o.getObjectByName('J_Bip_C_Hips'); const h = hip ? hip.getWorldPosition(new THREE.Vector3()) : V(0, .5, 0); o.rotation.y = ry; const s = Math.sin(ry), c = Math.cos(ry); o.position.set(seat.x - (h.x * c + h.z * s), seat.y - (h.y - .085), seat.z - (h.z * c - h.x * s)); a.settle(); }
+  /** 坐到椅面上：先量椅面离地多高，脚踩得到就踩地，踩不到就悬着 */
+  sitAt(a: Actor, seat: THREE.Vector3, ry: number, clip: Clip = 'Sitting_Idle_Loop') { const o = a.object, fx = seat.x + Math.sin(ry) * .4, fz = seat.z + Math.cos(ry) * .4, f = this.player.surface(fx, fz, seat.y + .25); let h = seat.y - f; if (!(h > .12 && h < 1.1)) h = a.motion.ankle + .38; a.motion.seat = h; a.motion.cut(); a.current = ''; a.play(clip, { fade: 0 }); o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); a.motion.update(0); o.updateMatrixWorld(true); const hip = a.motion.hipBone.getWorldPosition(new THREE.Vector3()); o.rotation.y = ry; const s = Math.sin(ry), c = Math.cos(ry); o.position.set(seat.x - (hip.x * c + hip.z * s), seat.y - h, seat.z - (hip.z * c - hip.x * s)); a.settle(); }
   /** 坐一会儿：按任意键起来 */
   sit(seat: THREE.Vector3, ry: number, back: THREE.Vector3, o: { lines?: readonly string[]; clip?: Clip; cam?: { pos: THREE.Vector3; look: THREE.Vector3; fov?: number }; update?: (dt: number) => void; end?: () => void; ask?: () => void } = {}) {
     this.player.goal = null; this.sitAt(this.dousha, seat, ry, o.clip); this.player.heading = ry; let i = 0, t = o.lines ? .2 : 0, age = 0; if (o.cam) this.camTo(o.cam.pos, o.cam.look, o.cam.fov ?? 44, 3);
@@ -181,7 +182,7 @@ export class World {
   step(dt: number) {
     this.t += dt; for (const w of [...this.tweens]) { w.t += dt; const k = Math.min(1, w.t / w.d); w.f(k); if (k >= 1) { this.tweens.splice(this.tweens.indexOf(w), 1); w.end?.(); } } for (const x of [...this.timers]) if ((x.t -= dt) <= 0) { this.timers.splice(this.timers.indexOf(x), 1); x.f(); }
     this.busy = Math.max(0, this.busy - dt); this.modal?.update?.(dt); const view = this.modal?.view?.() ?? null; if (!view) { this.npcs.tick(dt); this.player.move(dt); for (const t of this.ticks) if (t.a === this.area || t.a === '*') t.f(dt); } else for (const t of this.ticks) if (t.a === '*') t.f(dt);
-    this.music(); this.dousha.update(dt); if (!view) for (const a of [this.shitsu, this.kaoru]) if (a?.object.visible) a.update(dt); if (!view) { if (this.modalCam) this.modalCam(this.stage.camera, dt); else this.player.camera(dt); } this.dousha.object.visible = view ? true : !this.player.near && !this.home.hidden; this.lights(dt);
+    this.music(); this.dousha.update(dt); if (!view) for (const a of [this.shitsu, this.kaoru]) if (a?.object.visible) a.update(dt); if (!view) { if (this.modalCam) this.modalCam(this.stage.camera, dt); else this.player.camera(dt); } this.dousha.object.visible = view ? true : !this.player.near && !this.home.hidden && !this.modal?.solo; this.lights(dt);
     const it = this.nearest(), q = it?.p(); if (it && q) { const s = this.project(V(q.x, q.y + it.h, q.z)); this.ui.showPrompt(typeof it.icon === 'function' ? it.icon() : it.icon, s?.x ?? .5, s?.y ?? .5); } else this.ui.showPrompt(null);
     this.ui.update(dt, this.home.bubbleAt(), this.player.moving); if ((this.preT -= dt) < 0 && !this.going) { this.preT = 1e9; if (this.tier !== 'low') for (const n of (NEAR[this.area] ?? []).slice(0, 1)) if (!this.cache.has(n)) void this.getArea(n).then(() => this.evict(), () => {}); }
     if (this.noRender) return; if (this.modal?.calm && !this.wipe.busy) { this.calmT -= dt; if (this.calmT > 0) return; this.calmT = .1; } if (view) this.stage.render(dt, this.me, 3.2, view.scene, view.cam); else { this.stage.camera.updateMatrixWorld(); this.stage.render(dt, V(this.me.x, this.me.y + .8, this.me.z)); }

@@ -13,10 +13,11 @@ import { emoteUrl, voiceUrl } from '../../core/fanAssets';
 import { synthTone, synthNoise } from '../../core/audio';
 import { iconURL, IconKind, keycap } from './icons';
 import { ensureStyles } from './stream';
+import { dkStyles, panel, card, button, cutin, TITLE } from './dkui';
 import { Meta, GEARS, saveMeta, pushRecord } from './streamMeta';
 import { KIMO_FANS, fanAvatar } from './kimoFans';
 import type { Api } from './danmakuData';
-import { WEAPONS, WeaponId, ITEMS, ITEM, ItemDef, SETS, Tag, EVENTS, EventDef, C, ACTS, BossDef, FoeType, NodeKind, NODE_INFO, makeMap, DIFFS, DiffId } from './danmakuData';
+import { WEAPONS, WeaponId, ITEMS, ITEM, ItemDef, SETS, Tag, EVENTS, EventDef, C, ACTS, BossDef, FoeType, NodeKind, NODE_INFO, makeMap, DIFFS, DiffId, rivalBoss } from './danmakuData';
 
 export const W = 1100, H = 900;              // 场地变大：Kimo熊 在上面，豆沙在下面，中间留出走位空间
 const FWD = -Math.PI / 2;
@@ -24,6 +25,10 @@ export interface Bullet {
   x: number; y: number; ang: number; sp: number; acc: number; spin: number; minSp: number; maxSp: number;
   r: number; w: number; h: number; kind: 'dot' | 'bar' | 'star' | 'q' | 'big'; color: string; grazed: boolean; t: number; ghost: number;
   reaim: number; split: number; dead?: boolean;
+  /** 拐弯只拐这么久 / 剥开成几瓣 / 左右摆的幅度和相位 / 碰墙弹几次 / 隔多久消失一阵 / 长条竖着飞 */
+  spinT?: number; petals?: number; sway?: number; swayP?: number; bounce?: number; blink?: number; upright?: boolean;
+  /** 画成什么形状（只影响外观，判定还是 kind 决定） */
+  shape?: string;
 }
 export interface Shot { x: number; y: number; vx: number; vy: number; dmg: number; homing: boolean; pierce: number; split?: boolean; assist?: number; }
 export type { FoeType };
@@ -65,13 +70,13 @@ const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const div = (p: HTMLElement, s: string, h = '') => { const d = document.createElement('div'); d.style.cssText = s; d.innerHTML = h; p.appendChild(d); return d; };
 const TIP_CSS = 'position:absolute;left:50%;bottom:22%;transform:translateX(-50%);background:#fbf7ef;color:#4a3b33;padding:8px 16px;border-radius:12px;font:15px/1.5 "Klee One","KaiTi",serif;box-shadow:0 6px 20px rgba(0,0,0,.35);display:none;white-space:nowrap;z-index:12;pointer-events:none';
-const PANEL_CSS = 'position:absolute;inset:0;z-index:10;pointer-events:auto;background:rgba(20,14,30,.66);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;animation:vfade .3s';
-const CARD_CSS = (c: string) => `width:158px;min-height:208px;padding:12px 10px;box-sizing:border-box;border-radius:16px;background:#fffaf0;box-shadow:0 8px 24px rgba(0,0,0,.4);display:flex;flex-direction:column;align-items:center;gap:7px;cursor:pointer;transition:transform .12s;border:4px solid ${c};animation:cin .3s;color:#4a3b33`;
+/** 选择卡片（点整张都算） */
+const mkCard = (row: HTMLElement, color: string, html: string, dim = 1) => card(row, color, html, () => {}, dim);
 const RARITY_COLOR = ['', '#c9b8a6', '#6fa6ee', '#ffb02e'];
 
 export interface RunResult { won: boolean; gifts: number; peak: number; }
 export type ReactKind = 'hit' | 'bomb' | 'dodge' | 'kill' | 'graze' | 'boss' | 'phase' | 'win' | 'lose' | 'heal' | 'gift' | 'skill' | 'event' | 'warp';
-export interface StreamHooks { react?(k: ReactKind): void; layer?(l: 0 | 1): void; heat?(viewers: number): void; view?(): void; }
+export interface StreamHooks { react?(k: ReactKind): void; layer?(l: 0 | 1): void; heat?(viewers: number): void; view?(): void; /** 选好的对手（没有就是 Kimo熊 自己来） */ rival?(): string | null; /** 对手的头像 */ face?(who: string): string; }
 
 export class StreamRun {
   private root: HTMLDivElement; private fx: HTMLCanvasElement; private ctx: CanvasRenderingContext2D;
@@ -106,13 +111,13 @@ export class StreamRun {
   private ended = false;
 
   constructor(private host: HTMLElement, private meta: Meta, private onEnd: (r: RunResult) => void, private hooks: StreamHooks = {}) {
-    ensureStyles();
+    ensureStyles(); dkStyles();
     // 难度由开播前选的档位决定（标题界面）；不再按通关次数自动变难
     this.lvl = DIFFS[meta.level ?? 'normal'];
     const g = meta.gear;
     this.dmg = 1 + g.mic * 0.18; this.grazeR = 26 + g.light * 8; this.iTime = 1.2 + g.phones * 0.35; this.speed = 280 + g.chair * 25;
     this.maxHp = this.hp = Math.max(1, 3 + g.heart + this.lvl.life);
-    this.root = div(host, 'position:absolute;inset:0;z-index:40;font-family:system-ui,sans-serif;user-select:none;pointer-events:none;animation:vfade .4s');
+    this.root = div(host, 'position:absolute;inset:0;z-index:40;font-family:system-ui,sans-serif;user-select:none;pointer-events:none;animation:vfade .4s'); this.root.classList.add('dk');
     this.fx = document.createElement('canvas'); this.fx.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'; this.root.appendChild(this.fx);
     this.ctx = this.fx.getContext('2d')!;
     this.buildHud();
@@ -193,59 +198,45 @@ export class StreamRun {
   // ============================================================ HUD
   private buildHud() {
     const r = this.root;
-    this.hud.top = div(r, 'position:absolute;left:16px;top:12px;display:flex;align-items:center;gap:10px;z-index:3');
-    this.hud.wave = div(r, 'position:absolute;left:50%;top:12px;transform:translateX(-50%);display:flex;align-items:center;gap:6px;z-index:3;color:#fff;font:800 13px system-ui;text-shadow:0 1px 4px #000');
-    this.hud.boss = div(r, 'position:absolute;left:50%;top:34px;transform:translateX(-50%);width:min(66vw,520px);display:none;flex-direction:column;gap:4px;z-index:3');
-    this.hud.bottom = div(r, 'position:absolute;left:16px;bottom:14px;display:flex;align-items:flex-end;gap:12px;z-index:3');
+    this.hud.top = div(r, 'position:absolute;left:0;top:10px;display:flex;align-items:center;z-index:3');
+    this.hud.wave = div(r, 'position:absolute;left:16px;top:60px;display:flex;align-items:center;gap:4px;z-index:3;font:900 13px system-ui;background:rgba(28,21,48,.72);padding:3px 14px 3px 10px;transform:skewX(-10deg)');
+    this.hud.boss = div(r, 'position:absolute;left:50%;top:6px;transform:translateX(-50%);width:min(44vw,560px);display:none;z-index:3');
+    this.hud.bottom = div(r, 'position:absolute;left:18px;bottom:12px;display:flex;align-items:flex-end;gap:9px;z-index:3');
     this.hud.build = div(r, 'position:absolute;right:14px;bottom:14px;display:flex;flex-direction:column;align-items:flex-end;gap:5px;z-index:3;max-width:44vw;pointer-events:auto');
-    this.hud.event = div(r, 'position:absolute;right:18px;top:60px;z-index:3');
-    this.hud.combo = div(r, 'position:absolute;right:22px;top:42%;transform:translateY(-50%);z-index:3;color:#fff;font:900 34px system-ui;text-shadow:0 3px 10px rgba(0,0,0,.5);text-align:right');
+    this.hud.event = div(r, 'position:absolute;right:18px;top:108px;z-index:3');
+    this.hud.combo = div(r, 'position:absolute;right:22px;top:44%;transform:translateY(-50%) rotate(-5deg);z-index:3');
+    this.hud.spell = div(r, 'display:none'); this.hud.spell.className = 'dk-spell';
     this.hud.banner = div(r, 'position:absolute;inset:0;z-index:6;display:none;pointer-events:none');
     this.tip = div(r, TIP_CSS);
-    const ex = div(r, 'position:absolute;right:14px;top:12px;width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.35);display:grid;place-items:center;cursor:pointer;z-index:5;pointer-events:auto',
-      '<svg viewBox="0 0 20 20" width="16" height="16"><path d="M4 4l12 12M16 4L4 16" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>');
+    const ex = div(r, 'position:absolute;right:12px;top:10px;width:40px;height:40px;background:#1c1530;clip-path:polygon(6px 0,100% 3px,calc(100% - 5px) 100%,0 calc(100% - 4px));display:grid;place-items:center;cursor:pointer;z-index:5;pointer-events:auto',
+      '<svg viewBox="0 0 20 20" width="16" height="16"><path d="M4 4l12 12M16 4L4 16" stroke="#fff6e6" stroke-width="3.2" stroke-linecap="round"/></svg>');
     ex.addEventListener('click', () => this.finish(false));
   }
+  private bossFace(b: Boss) { return b.def.who ? this.hooks.face?.(b.def.who) ?? '' : b.def.kimo ? 'data:image/svg+xml;utf8,' + encodeURIComponent(kimoSvg(b.ci >= 2 ? 'angry' : 'happy').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')) : fanAvatar(b.def.fan).toDataURL(); }
+  private faceKey = ''; private faceUrl = '';
   private renderHud() {
-    const heart = (on: boolean) => `<svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 21C3 15 2 9 6 6c3-2 5 0 6 2 1-2 3-4 6-2 4 3 3 9-6 15z" fill="${on ? '#ff5a7a' : 'rgba(255,255,255,.2)'}" stroke="#fff" stroke-width="1.4"/></svg>`;
-    this.hud.top.innerHTML = `<div style="display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.45);padding:5px 12px;border-radius:999px;color:#fff;font-weight:800;font-size:17px"><span style="width:11px;height:11px;border-radius:50%;background:#ff4d5e;animation:vpulse 1s infinite"></span><img src="${iconURL('eye', 'none')}" style="width:20px;filter:invert(1)"/>${Math.round(this.viewers)}</div>`
-      + `<div style="display:flex;gap:1px">${Array.from({ length: this.maxHp }, (_, i) => heart(i < this.hp)).join('')}${this.shield ? `<img src="${iconURL('shield', 'none')}" style="width:20px"/>`.repeat(Math.min(5, this.shield)) : ''}</div>`
-      + `<div style="display:flex;align-items:center;gap:4px;background:rgba(0,0,0,.35);padding:4px 10px;border-radius:999px;color:#ffd25a;font:800 15px system-ui"><img src="${iconURL('paw', 'none')}" style="width:20px"/>${this.gifts}</div>`;
-    const steps = this.map.map((_, i) => `<span style="width:${i === this.map.length - 1 ? 22 : 12}px;height:8px;border-radius:4px;background:${i < this.step ? '#ffd25a' : i === this.step ? '#fff' : 'rgba(255,255,255,.25)'}"></span>`).join('');
-    this.hud.wave.innerHTML = `<span style="margin-right:6px">${ACTS[this.act]?.name ?? ''}</span>${steps}`;
-    const slot = (key: string, icon: IconKind | null, cd: number, max: number, accent = '#fffaf0', label = '', extra = '') =>
-      `<div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="position:relative;width:52px;height:52px;border-radius:14px;background:${icon ? accent : 'rgba(255,255,255,.15)'};display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.3)">${icon ? `<img src="${iconURL(icon, 'none')}" style="width:36px;opacity:${cd > 0 ? .35 : 1}"/>` : ''}${icon && cd > 0 ? `<div style="position:absolute;inset:0;border-radius:14px;background:conic-gradient(rgba(20,14,30,.55) ${cd / max * 360}deg,transparent 0)"></div>` : ''}<div style="position:absolute;left:-6px;top:-8px">${keycap(key, 22)}</div>${extra}</div><span style="color:#fff;font:700 11px system-ui;text-shadow:0 1px 3px #000">${label}</span></div>`;
-    const w = WEAPONS[this.weapon];
-    this.hud.bottom.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="width:52px;height:52px;border-radius:14px;background:${this.evolved ? 'linear-gradient(135deg,#ffd25a,#ff8fb0)' : '#fffaf0'};display:grid;place-items:center;position:relative"><img src="${iconURL(w.icon, 'none')}" style="width:36px"/><span style="position:absolute;right:-4px;bottom:-4px;background:#4a3b33;color:#fff;font:800 11px system-ui;padding:1px 5px;border-radius:8px">${this.evolved ? '★' : 'Lv' + this.wlv}</span></div><span style="color:#fff;font:700 11px system-ui;text-shadow:0 1px 3px #000">${this.evolved ? w.evo : w.name}<br><span style="color:${this.altForm ? '#9fe8ff' : '#ffd25a'}">E：${FORM_NAME[this.weapon][this.altForm ? 1 : 0]}</span></span></div>`
-      + `<div style="display:flex;flex-direction:column;align-items:center;gap:3px"><div style="display:flex;align-items:center;gap:4px;background:rgba(0,0,0,.35);padding:6px 10px;border-radius:12px">${keycap('␣', 30)}${`<img src="${iconURL('mic', 'none')}" style="width:22px;filter:invert(1)"/>`.repeat(Math.min(6, this.bombs))}</div><span style="color:#fff;font:700 11px system-ui;text-shadow:0 1px 3px #000">开麦</span></div>`
-      + slot('Q', 'window', this.warpStock > 0 ? 0 : this.warpCd, this.warpMax, '#e8e4ff', '次元转移', this.warpCharges > 1 ? `<span style="position:absolute;right:-4px;bottom:-4px;background:#6a5acd;color:#fff;font:800 11px system-ui;padding:1px 5px;border-radius:8px">${this.warpStock}</span>` : '')
-      + slot('J', this.skills[0] ? SKILL[this.skills[0]].icon : null, this.skillCd[0], this.skills[0] ? SKILL[this.skills[0]].cd * this.cdMul : 1, '#fffaf0', this.skills[0] ? SKILL[this.skills[0]].name : '')
-      + slot('K', this.skills[1] ? SKILL[this.skills[1]].icon : null, this.skillCd[1], this.skills[1] ? SKILL[this.skills[1]].cd * this.cdMul : 1, '#fffaf0', this.skills[1] ? SKILL[this.skills[1]].name : '');
-    // 右下：藏品、流派
+    const set = (k: string, h: string) => { const e = this.hud[k] as HTMLDivElement & { _h?: string }; if (e._h !== h) { e._h = h; e.innerHTML = h; } };
+    const heart = (on: boolean) => `<svg viewBox="0 0 24 24" width="23" height="23"><path d="M12 21C3 15 2 9 6 6c3-2 5 0 6 2 1-2 3-4 6-2 4 3 3 9-6 15z" fill="${on ? '#fff6e6' : 'rgba(28,21,48,.45)'}"/></svg>`;
+    set('top', `<div class="dk-live"><u></u><img src="${iconURL('eye', 'none')}" style="width:22px;filter:brightness(0) invert(1)"/>${Math.round(this.viewers)}</div><div class="dk-hp">${Array.from({ length: this.maxHp }, (_, i) => heart(i < this.hp)).join('')}${this.shield ? `<img src="${iconURL('shield', 'none')}" style="width:21px"/>`.repeat(Math.min(5, this.shield)) : ''}</div><div class="dk-coin"><img src="${iconURL('paw', 'none')}" style="width:20px"/>${this.gifts}</div>`);
+    const steps = this.map.map((_, i) => `<span style="width:${i === this.map.length - 1 ? 26 : 14}px;height:9px;transform:skewX(-20deg);background:${i < this.step ? '#ffd21f' : i === this.step ? '#fff6e6' : 'rgba(28,21,48,.6)'}"></span>`).join('');
+    set('wave', `<span style="margin-right:7px">${ACTS[this.act]?.name ?? ''}</span>${steps}`);
+    const slot = (key: string, inner: string, on: boolean, label: string, cd = 0, max = 1) => `<div><div style="position:relative"><b class="dk-k">${key}</b><div class="dk-slot${on ? ' on' : ''}">${inner}${cd > 0 ? `<div style="position:absolute;inset:0;background:linear-gradient(0deg,rgba(28,21,48,.78) ${Math.round(cd / max * 100)}%,transparent 0)"></div>` : ''}</div></div><div class="dk-l">${label || '&nbsp;'}</div></div>`, ic = (k: IconKind, w = 36) => `<img src="${iconURL(k, 'none')}" style="width:${w}px"/>`;
+    const w = WEAPONS[this.weapon], badge = (t: string, c = '#ff4f6d') => `<span style="position:absolute;right:9px;bottom:2px;background:${c};color:#fff;font:900 11px system-ui;padding:1px 5px;transform:skewX(-10deg)">${t}</span>`, sk = (i: number) => { const q = this.skills[i]; return slot('JK'[i], q ? ic(SKILL[q].icon) : '', !!q, q ? SKILL[q].name : '', this.skillCd[i], q ? SKILL[q].cd * this.cdMul : 1); };
+    set('bottom', slot('E', ic(w.icon) + badge(this.evolved ? '★' : 'Lv' + this.wlv, this.evolved ? '#ff9f1a' : '#ff4f6d'), true, FORM_NAME[this.weapon][this.altForm ? 1 : 0]) + slot('␣', ic('mic', 32) + badge('×' + this.bombs), this.bombs > 0, '开麦') + slot('Q', ic('window') + (this.warpCharges > 1 ? badge(String(this.warpStock), '#6a5acd') : ''), true, '次元转移', this.warpStock > 0 ? 0 : this.warpCd, this.warpMax) + sk(0) + sk(1));
     const sets = this.activeSets();
-    this.hud.build.innerHTML = `${sets.length ? `<div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">${sets.map(t => `<span title="${SETS[t]!.text}" style="background:#ff5a7a;color:#fff;font:800 11px system-ui;padding:2px 8px;border-radius:999px">${SETS[t]!.name}</span>`).join('')}</div>` : ''}
-      <div style="display:flex;gap:3px;flex-wrap:wrap;justify-content:flex-end">${this.relics.map(id => `<div title="${ITEM[id].name}：${ITEM[id].text}" style="width:30px;height:30px;border-radius:8px;background:#fffaf0;border:2px solid ${RARITY_COLOR[ITEM[id].rarity]};display:grid;place-items:center"><img src="${iconURL(ITEM[id].icon, 'none')}" style="width:22px"/></div>`).join('')}</div>`;
-    this.hud.combo.innerHTML = this.combo >= 5 ? `<div style="font-size:16px;opacity:.8">COMBO</div>×${this.combo}` : '';
+    set('build', `${sets.length ? `<div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">${sets.map(t => `<span title="${SETS[t]!.text}" style="background:#ff4f6d;color:#fff;font:900 12px system-ui;padding:3px 12px;transform:skewX(-12deg)">${SETS[t]!.name}</span>`).join('')}</div>` : ''}
+      <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">${this.relics.map(id => `<div title="${ITEM[id].name}：${ITEM[id].text}" style="width:32px;height:32px;background:#fff6e6;border-bottom:4px solid ${RARITY_COLOR[ITEM[id].rarity]};transform:skewX(-8deg);display:grid;place-items:center"><img src="${iconURL(ITEM[id].icon, 'none')}" style="width:22px"/></div>`).join('')}</div>`);
+    set('combo', this.combo >= 5 ? `<div class="dk-combo"><small>COMBO</small>${this.combo}</div>` : '');
     const b = this.boss;
     if (b && !b.entering) {
-      const card = b.def.cards[b.ci];
-      this.hud.boss.style.display = 'flex';
-      const av = b.def.kimo ? `<div style="width:36px;height:36px;flex-shrink:0">${kimoSvg(b.ci >= 2 ? 'angry' : 'idle')}</div>` : `<img src="${fanAvatar(b.def.fan).toDataURL()}" style="width:36px;height:36px;border-radius:50%;flex-shrink:0;box-shadow:0 0 0 2px #fff"/>`;
-      this.hud.boss.innerHTML = `<div style="display:flex;align-items:center;gap:8px">${av}<div style="display:flex;flex-direction:column;gap:3px;flex:1">
-        <div style="display:flex;justify-content:space-between;color:#fff;font:800 13px system-ui;text-shadow:0 1px 4px #000"><span>${b.def.elite ? '精英 · ' : ''}${b.def.name}</span><span>${Math.ceil(b.timer)}</span></div>
-        <div style="height:10px;border-radius:5px;background:rgba(255,255,255,.2);overflow:hidden"><div style="height:100%;width:${Math.max(0, b.hp / b.max) * 100}%;background:${b.def.elite ? '#ffd25a' : '#ff6b8b'}"></div></div></div>
-        <div style="display:flex;gap:3px">${b.def.cards.map((_, i) => `<span style="width:9px;height:9px;border-radius:50%;background:${i >= b.ci ? '#ff6b8b' : 'rgba(255,255,255,.25)'}"></span>`).join('')}</div></div>
-        <div style="align-self:flex-end;color:#fff;font:700 14px 'Klee One',system-ui;text-shadow:0 1px 4px #000;background:rgba(160,40,90,.55);padding:2px 12px;border-radius:999px">${card.name}</div>`;
-    } else this.hud.boss.style.display = 'none';
+      const cd = b.def.cards[Math.min(b.ci, b.def.cards.length - 1)], col = b.def.elite ? '#ffb020' : '#ff4f6d', fk = b.def.name + (b.ci >= 2); this.hud.boss.style.display = 'block'; if (this.faceKey !== fk) { this.faceKey = fk; this.faceUrl = this.bossFace(b); }
+      set('boss', `<div class="dk-boss" style="--c:${col}"><div class="av"><div style="background:#ff8fb0 url('${this.faceUrl.replace(/'/g, '%27')}') 50% 14%/cover"></div></div><div class="bar"><i style="width:${(Math.max(0, b.hp / b.max) * 100).toFixed(1)}%"></i><b>${b.def.name}</b></div><div class="tm" style="color:${b.timer < 6 ? '#ff4f6d' : '#fff6e6'}">${Math.ceil(b.timer)}</div></div><div style="display:flex;gap:4px;margin:5px 0 0 54px">${b.def.cards.map((_, i) => `<span style="width:20px;height:6px;transform:skewX(-20deg);background:${i >= b.ci ? col : 'rgba(28,21,48,.6)'}"></span>`).join('')}</div>`);
+      this.hud.spell.style.display = b.cd > 50 ? 'none' : 'flex'; set('spell', cd.name);
+    } else { this.hud.boss.style.display = 'none'; this.hud.spell.style.display = 'none'; }
   }
-  private banner(main: string, sub = '', spell = false) {
-    const el = this.hud.banner;
-    el.style.display = 'block';
-    el.innerHTML = spell
-      ? `<div style="position:absolute;right:-10px;top:30%;transform:skewX(-12deg);background:linear-gradient(90deg,transparent,rgba(160,40,90,.88) 18%);padding:10px 40px 10px 80px;animation:bslide 2s forwards"><div style="transform:skewX(12deg);color:#fff;font:900 26px 'Klee One',system-ui;text-shadow:0 2px 6px #000">${main}</div><div style="transform:skewX(12deg);color:#ffd9e6;font:700 13px system-ui;text-align:right">${sub}</div></div>`
-      : `<div style="position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);text-align:center;animation:cpop .5s"><div style="color:#fff;font:900 46px 'Klee One',system-ui;text-shadow:0 4px 0 #ff6b9a,0 8px 20px rgba(0,0,0,.5)">${main}</div><div style="color:#fff;font:700 16px system-ui;margin-top:8px;text-shadow:0 2px 6px #000">${sub}</div></div>`;
-    if (!document.getElementById('bslidestyle')) { const st = document.createElement('style'); st.id = 'bslidestyle'; st.textContent = '@keyframes bslide{0%{transform:translateX(100%) skewX(-12deg);opacity:0}15%{transform:translateX(0) skewX(-12deg);opacity:1}80%{opacity:1}100%{transform:translateX(-20%) skewX(-12deg);opacity:0}}'; document.head.appendChild(st); }
-    clearTimeout((el as any)._t); (el as any)._t = setTimeout(() => { el.style.display = 'none'; }, spell ? 2000 : 1600);
+  private banner(main: string, sub = '', spell = false, pic = '', col = '#ff4f6d') {
+    const el = this.hud.banner; el.style.display = 'block'; el.innerHTML = pic ? cutin(main, sub, pic, col) : spell ? `<div class="dk-act" style="top:24%"><b style="font-size:clamp(22px,3vw,34px);background:#ffd21f;color:#1c1530">${main}</b><br><i>${sub}</i></div>` : `<div class="dk-act"><b>${main}</b><br><i>${sub}</i></div>`;
+    clearTimeout((el as any)._t); (el as any)._t = setTimeout(() => { el.style.display = 'none'; }, pic ? 1600 : 1700);
   }
 
   // ============================================================ 输入
@@ -280,23 +271,28 @@ export class StreamRun {
 
   // ============================================================ 给符卡用的弹幕工具
   readonly W = W; readonly H = H;
+  /** 0–3 = 四档难度 */
+  get tier() { return this.lvl.lv; }
+  n(k: number) { const v = k * this.lvl.dens; return Math.max(1, k < 3 ? Math.floor(v) + (Math.random() < v % 1 ? 1 : 0) : Math.round(v)); }
   shoot(x: number, y: number, ang: number, sp: number, o: Partial<Bullet> = {}): Bullet {
     const kind = o.kind ?? 'dot';
-    const fast = this.has('nightowl') ? 1.15 : 1;
-    const b: Bullet = { x, y, ang, sp: sp * this.lvl.bullet * fast, acc: 0, spin: 0, minSp: 0, maxSp: 700, r: kind === 'big' ? 12 : kind === 'star' ? 8 : 7, w: 0, h: 0, kind, color: '#ff4f86', grazed: false, t: 0, ghost: 0, reaim: 0, split: 0, ...o };
-    if (kind === 'bar') { b.w = rand(46, 72); b.h = 12; b.color = o.color ?? pick(BAR_COLORS); }
+    const fast = this.has('nightowl') ? 1.15 : 1; if (this.bullets.length > 1500) this.bullets.splice(0, 40);
+    const b: Bullet = { x, y, ang, sp: sp * this.lvl.bullet * fast, acc: 0, spin: 0, minSp: 0, maxSp: 260, r: kind === 'big' ? 12 : kind === 'star' ? 7 : 6.5, w: 0, h: 0, kind, color: '#ff4f86', grazed: false, t: 0, ghost: 0, reaim: 0, split: 0, ...o };
+    if (kind === 'bar') { b.w = rand(46, 72); b.h = 12; b.color = o.color ?? pick(BAR_COLORS); if (o.upright) { const w = b.w; b.w = b.h; b.h = w; } }
     this.bullets.push(b); return b;
   }
   ring(x: number, y: number, n: number, off: number, sp: number, kind: string = 'dot', color = '#ff4f86') { for (let i = 0; i < n; i++) this.shoot(x, y, off + i / n * Math.PI * 2, sp, { kind: kind as Bullet['kind'], color }); }
   bars(x: number, y: number, ang: number, sp: number) { this.shoot(x, y, ang, sp, { kind: 'bar' }); }
   beam(x: number, y: number, a: number, warn: number, dur: number, w: number, spin = 0, follow = false) { this.eBeams.push({ x, y, a, t: 0, warn, dur, w, spin, follow }); }
   aimFrom(x: number, y: number) { return Math.atan2(this.py - y, this.px - x); }
+  private later: { t: number; f: () => void }[] = [];
+  after(sec: number, f: () => void) { this.later.push({ t: sec, f }); }
   alive(b: unknown) { return !this.ended && this.boss === b; }
   summon(x: number) { if (this.foes.length < 5) { this.addFoe('basic', x - 120, -20); this.addFoe('basic', x + 120, -20); } }
   dropGifts(x: number, n: number) { for (let i = 0; i < n; i++) this.picks.push({ x: x + rand(-30, 30), y: -10, vx: rand(-30, 30), vy: rand(40, 90), kind: 'gift' }); }
   slamAt(tx: number, ty: number) {
     this.puffs.push({ x: tx, y: ty, t: 0, color: '#ff4f86', r: 50 });
-    setTimeout(() => { if (this.ended) return; this.ring(tx, ty, 18, Math.random(), 120); this.puffs.push({ x: tx, y: ty, t: 0, color: '#ffffff', r: 90 }); synthNoise(0.25, 0.08, 300); }, 700);
+    this.after(0.7, () => { if (this.ended) return; this.ring(tx, ty, this.n(16), Math.random(), 78); this.puffs.push({ x: tx, y: ty, t: 0, color: '#ffffff', r: 90 }); synthNoise(0.25, 0.08, 300); });
   }
 
   // ============================================================ 次元转移 / 开麦 / 技能
@@ -363,8 +359,8 @@ export class StreamRun {
   ];
   private startTutorial() {
     this.paused = false;
-    const el = div(this.root, 'position:absolute;left:50%;top:70px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:rgba(251,247,239,.95);color:#4a3b33;padding:10px 18px;border-radius:14px;font:16px/1.5 "Klee One","KaiTi",serif;box-shadow:0 6px 20px rgba(0,0,0,.35);z-index:8;max-width:min(80vw,680px)');
-    const skip = div(this.root, 'position:absolute;right:14px;top:56px;z-index:9;cursor:pointer;pointer-events:auto;opacity:.85', keycap('跳过教学', 30));
+    const el = div(this.root, ''); el.className = 'dk-say';
+    const skip = div(this.root, 'position:absolute;right:14px;top:62px;z-index:9;pointer-events:auto', '<span class="dk-btn" style="font-size:14px;padding:7px 20px">跳过教学</span>');
     skip.addEventListener('click', () => this.endTutorial());
     this.tut = { i: -1, t: 0, moved: 0, lx: this.px, ly: this.py, bombed: false, warped: false, el, skip };
     this.between = true;
@@ -375,7 +371,7 @@ export class StreamRun {
     if (t.i >= StreamRun.TUT.length) { this.endTutorial(); return; }
     const st = StreamRun.TUT[t.i];
     t.el.innerHTML = `<span style="display:flex;gap:4px;flex-shrink:0">${st.keys.map(k => keycap(k, 30)).join('')}</span><span>${st.text}</span>`;
-    t.el.style.animation = 'none'; void t.el.offsetWidth; t.el.style.animation = 'cin .3s';
+    t.el.style.animation = 'none'; void t.el.offsetWidth; t.el.style.animation = 'dkCard .3s';
     synthTone(880, 0.1, 'triangle', 0.05);
     if (t.i === 1) for (const x of [0.25, 0.5, 0.75]) { const f = this.addFoe('basic', W * x, -30); f.ty = 160; f.hp = f.max = 4; f.cd = 99; }
     if (t.i === 2) for (let i = 0; i < 40; i++) this.shoot(rand(40, W - 40), rand(-160, 300), Math.PI / 2, 60, { color: pick(BAR_COLORS) });
@@ -398,25 +394,21 @@ export class StreamRun {
   // ============================================================ 开局：选主武器 + 起手技能
   private chooseWeapon() {
     this.paused = true;
-    const ov = div(this.root, PANEL_CSS);
-    div(ov, 'color:#fff;font:900 24px "Klee One",system-ui;text-shadow:0 2px 6px #000', '选一把主武器');
-    const row = div(ov, 'display:flex;gap:16px;flex-wrap:wrap;justify-content:center');
+    const { ov } = panel(this.root, '选一把主武器');
+    const row = div(ov, ''); row.className = 'dk-row';
     for (const id of Object.keys(WEAPONS) as WeaponId[]) {
       const w = WEAPONS[id];
-      const card = div(row, CARD_CSS('#ff8fb0'), `<img src="${iconURL(w.icon, 'none')}" style="width:64px"/><div style="font:900 19px 'Klee One',system-ui">${w.name}</div><div style="font:13px/1.45 'Klee One',system-ui;text-align:center">${w.text}</div><div style="font:12px/1.4 'Klee One',system-ui;text-align:center;color:#c23a5a">满级 + 「${ITEM[w.evoRelic].name}」→ ${w.evo}</div>`);
-      this.hoverable(card);
+      const card = mkCard(row, '#ff8fb0', `<img src="${iconURL(w.icon, 'none')}" style="width:64px"/><div style="font:900 19px 'Klee One',system-ui">${w.name}</div><div style="font:13px/1.45 'Klee One',system-ui;text-align:center">${w.text}</div><div style="font:12px/1.4 'Klee One',system-ui;text-align:center;color:#c23a5a">满级 + 「${ITEM[w.evoRelic].name}」→ ${w.evo}</div>`);
       card.addEventListener('click', () => { ov.remove(); this.weapon = id; synthTone(988, 0.15, 'triangle', 0.06); this.chooseSkill(true); });
     }
   }
   private chooseSkill(opening: boolean) {
     const pool = SKILL_IDS.filter(s => !this.skills.includes(s));
     const ch: SkillId[] = []; while (ch.length < 3 && pool.length) ch.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
-    const ov = div(this.root, PANEL_CSS);
-    div(ov, 'color:#fff;font:900 24px "Klee One",system-ui;text-shadow:0 2px 6px #000', opening ? '挑一个起手技能' : '学一个新技能');
-    const row = div(ov, 'display:flex;gap:16px;flex-wrap:wrap;justify-content:center');
+    const { ov } = panel(this.root, opening ? '挑一个起手技能' : '学一个新技能');
+    const row = div(ov, ''); row.className = 'dk-row';
     for (const s of ch) {
-      const card = div(row, CARD_CSS('#6fa6ee'), `<div style="font:700 11px system-ui;color:#3d6fc0">技能 ${keycap(this.skills[0] ? 'K' : 'J', 18)}</div><img src="${iconURL(SKILL[s].icon, 'none')}" style="width:60px"/><div style="font:900 18px 'Klee One',system-ui">${SKILL[s].name}</div><div style="font:13px/1.45 'Klee One',system-ui;text-align:center">${SKILL[s].text}</div>`);
-      this.hoverable(card);
+      const card = mkCard(row, '#6fa6ee', `<div style="font:700 11px system-ui;color:#3d6fc0">技能 ${keycap(this.skills[0] ? 'K' : 'J', 18)}</div><img src="${iconURL(SKILL[s].icon, 'none')}" style="width:60px"/><div style="font:900 18px 'Klee One',system-ui">${SKILL[s].name}</div><div style="font:13px/1.45 'Klee One',system-ui;text-align:center">${SKILL[s].text}</div>`);
       card.addEventListener('click', () => {
         ov.remove(); const k = this.skills.indexOf(null); if (k >= 0) this.skills[k] = s; else this.skills[1] = s;
         synthTone(988, 0.15, 'triangle', 0.06); this.renderHud();
@@ -424,7 +416,6 @@ export class StreamRun {
       });
     }
   }
-  private hoverable(el: HTMLElement) { el.addEventListener('mouseenter', () => { el.style.transform = 'translateY(-8px)'; synthTone(1200, 0.03, 'triangle', 0.02); }); el.addEventListener('mouseleave', () => { el.style.transform = ''; }); }
 
   // ============================================================ 节点地图
   private startAct() {
@@ -438,16 +429,14 @@ export class StreamRun {
     this.renderHud();
     const next = this.step + 1;
     if (next >= this.map.length) { this.act++; if (this.act >= ACTS.length) { this.finish(true); return; } this.startAct(); return; }
-    const ov = div(this.root, PANEL_CSS + ';gap:12px');
-    div(ov, 'color:#fff;font:900 24px "Klee One",system-ui;text-shadow:0 2px 6px #000', `${ACTS[this.act].name}　·　选下一站`);
+    const { ov } = panel(this.root, `${ACTS[this.act].name}　·　选下一站`);
     // 路线预览：后面两步是什么
     const prev = div(ov, 'display:flex;gap:10px;align-items:center;color:#fff;font:700 13px system-ui;opacity:.85');
-    prev.innerHTML = this.map.map((row, i) => `<div style="display:flex;flex-direction:column;gap:3px;align-items:center;opacity:${i < next ? .35 : 1}">${row.map(k => `<span style="width:22px;height:22px;border-radius:50%;background:${i === next ? NODE_INFO[k].color : 'rgba(255,255,255,.25)'};display:grid;place-items:center"><img src="${iconURL(NODE_INFO[k].icon, 'none')}" style="width:16px;${i === next ? '' : 'filter:invert(1)'}"/></span>`).join('')}</div>`).join('<span style="opacity:.4">›</span>');
-    const row = div(ov, 'display:flex;gap:16px;flex-wrap:wrap;justify-content:center');
+    prev.innerHTML = this.map.map((row, i) => `<div style="display:flex;flex-direction:column;gap:3px;align-items:center;opacity:${i < next ? .35 : 1}">${row.map(k => `<span style="width:26px;height:22px;transform:skewX(-10deg);background:${i === next ? NODE_INFO[k].color : 'rgba(255,255,255,.25)'};display:grid;place-items:center"><img src="${iconURL(NODE_INFO[k].icon, 'none')}" style="width:16px;${i === next ? '' : 'filter:invert(1)'}"/></span>`).join('')}</div>`).join('<span style="opacity:.4">›</span>');
+    const row = div(ov, ''); row.className = 'dk-row';
     for (const k of this.map[next]) {
       const info = NODE_INFO[k];
-      const card = div(row, CARD_CSS(info.color) + ';min-height:180px', `<div style="width:66px;height:66px;border-radius:50%;background:${info.color};display:grid;place-items:center"><img src="${iconURL(info.icon, 'none')}" style="width:42px;filter:brightness(10)"/></div><div style="font:900 20px 'Klee One',system-ui">${info.name}</div><div style="font:13px/1.45 'Klee One',system-ui;text-align:center">${k === 'boss' ? `${ACTS[this.act].boss.name}` : info.text}</div>`);
-      this.hoverable(card);
+      const card = mkCard(row, info.color, `<div style="width:66px;height:62px;transform:skewX(-8deg);background:#1c1530;display:grid;place-items:center"><img src="${iconURL(info.icon, 'none')}" style="width:42px;filter:brightness(10)"/></div><div style="font:900 20px 'Klee One',system-ui">${info.name}</div><div style="font:13px/1.45 'Klee One',system-ui;text-align:center">${k === 'boss' ? `${ACTS[this.act].boss.name}` : info.text}</div>`);
       card.addEventListener('click', () => { ov.remove(); this.step = next; this.enter(k); });
     }
     this.buildStrip(ov);
@@ -476,13 +465,13 @@ export class StreamRun {
     this.segLen = 18 + this.act * 2;
     const a = ACTS[this.act];
     if (k === 'elite') this.spawnBoss(pick(a.elites));
-    if (k === 'boss') this.spawnBoss(a.boss);
-    if (k === 'fight' && Math.random() < 0.55) setTimeout(() => { if (!this.ended && !this.between) this.startEvent(pick(['wifi', 'pot', 'alarm', 'window', 'orange', 'parcel'] as EventId[])); }, 3500);
+    if (k === 'boss') { const r = this.hooks.rival?.(); this.spawnBoss((r && rivalBoss(r, this.act)) || a.boss); }
+    if (k === 'fight' && Math.random() < 0.55) this.after(3.5, () => { if (!this.ended && !this.between) this.startEvent(pick(['wifi', 'pot', 'alarm', 'window', 'orange', 'parcel'] as EventId[])); });
     if (this.laggy) this.startEvent('wifi');
     this.renderHud();
   }
   private battleDone() {
-    this.between = true; this.bullets = []; this.eBeams = []; this.event = null; this.hud.event.innerHTML = ''; this.wind = 0; this.smoke = [];
+    this.between = true; this.later = []; this.bullets = []; this.eBeams = []; this.event = null; this.hud.event.innerHTML = ''; this.wind = 0; this.smoke = [];
     const k = this.node; const wasLaggy = this.laggy; this.laggy = false;
     if (wasLaggy) this.gifts += 40;
     setTimeout(() => {
@@ -506,7 +495,7 @@ export class StreamRun {
     this.foes.push(f); return f;
   }
   private spawnBoss(def: BossDef) {
-    const b: Boss = { def, x: W / 2, y: -160, tx: W / 2, ty: def.elite ? 150 : 140, hp: 1, max: 1, ci: 0, timer: def.cards[0].time, t: 0, cd: 1.6, ang: 0, ang2: 0, sub: 0, slam: 0, hitT: 0, moveT: 0, entering: true };
+    const b: Boss = { def, x: W / 2, y: -160, tx: W / 2, ty: 215, hp: 1, max: 1, ci: 0, timer: def.cards[0].time, t: 0, cd: 1.6, ang: 0, ang2: 0, sub: 0, slam: 0, hitT: 0, moveT: 0, entering: true };
     b.max = b.hp = def.cards[0].hp * this.lvl.hp * (1 + this.act * 0.25) * (def.elite ? ELITE_HP : BOSS_HP);   // 精英比杂兵波难一点
     this.boss = b;
     if (!def.elite) { this.hooks.react?.('boss'); synthTone(110, 0.8, 'sawtooth', 0.05, 330); synthTone(165, 0.8, 'sawtooth', 0.04, 440, 0.2); }
@@ -551,18 +540,16 @@ export class StreamRun {
     this.paused = true;
     const choices = this.rollItems(n, relic);
     if (!choices.length) { (after ?? (() => this.openMap()))(); return; }
-    const ov = div(this.root, PANEL_CSS);
-    div(ov, 'color:#fff;font:900 24px "Klee One",system-ui;text-shadow:0 2px 6px #000', relic ? '精英掉落 · 挑一个藏品' : '打完了 · 挑一个道具');
-    const row = div(ov, 'display:flex;gap:16px;flex-wrap:wrap;justify-content:center;max-width:94vw');
+    const { ov } = panel(this.root, relic ? '精英掉落 · 挑一个藏品' : '打完了 · 挑一个道具');
+    const row = div(ov, ''); row.className = 'dk-row';
     for (const d of choices) {
-      const card = div(row, CARD_CSS(RARITY_COLOR[d.rarity]), this.itemCardHtml(d));
-      this.hoverable(card);
+      const card = mkCard(row, RARITY_COLOR[d.rarity], this.itemCardHtml(d));
       card.addEventListener('click', () => {
         ov.remove(); this.gain(d); synthTone(988, 0.15, 'triangle', 0.06);
         if (times > 1) this.offerItems(n, relic, times - 1, after); else (after ?? (() => this.openMap()))();
       });
     }
-    const skip = div(ov, 'padding:6px 18px;border-radius:999px;background:rgba(255,255,255,.18);color:#fff;font:700 13px system-ui;cursor:pointer', '跳过（+15 礼物）');
+    const skip = button(ov, '跳过（+15 礼物）', () => {});
     skip.addEventListener('click', () => { ov.remove(); this.gifts += 15; (after ?? (() => this.openMap()))(); });
     this.buildStrip(ov);
   }
@@ -581,12 +568,12 @@ export class StreamRun {
   // ============================================================ 事件 / 商店 / 休息
   private runEvent(e: EventDef) {
     this.paused = true;
-    const ov = div(this.root, PANEL_CSS);
-    div(ov, 'display:flex;flex-direction:column;align-items:center;gap:10px;background:#fbf7ef;color:#4a3b33;padding:22px 28px;border-radius:20px;max-width:min(90vw,520px);box-shadow:0 10px 40px rgba(0,0,0,.5);animation:cpop .35s',
+    const { ov } = panel(this.root, '');
+    div(ov, 'max-width:min(90vw,560px)',
       `<img src="${iconURL(e.icon, '#fffaf0')}" style="width:70px;border-radius:16px"/><div style="font:900 22px 'Klee One',system-ui">${e.title}</div><div style="font:15px/1.6 'Klee One',system-ui;opacity:.85">${e.text}</div><div id="eo" style="display:flex;flex-direction:column;gap:8px;width:100%;margin-top:6px"></div>`);
-    const box = ov.querySelector('#eo') as HTMLDivElement;
+    (ov.lastElementChild as HTMLElement).className = 'dk-box'; const box = ov.querySelector('#eo') as HTMLDivElement;
     for (const o of e.opts) {
-      const b = div(box, 'padding:10px 14px;border-radius:12px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.12);cursor:pointer;display:flex;justify-content:space-between;gap:12px;font:15px "Klee One",system-ui;transition:transform .1s', `<b>${o.label}</b><span style="opacity:.75">${o.text}</span>`);
+      const b = div(box, 'padding:11px 20px;background:#fff;border-left:8px solid #ff4f6d;cursor:pointer;display:flex;justify-content:space-between;gap:12px;font:15px "Klee One",system-ui;transition:transform .1s', `<b>${o.label}</b><span style="opacity:.75">${o.text}</span>`);
       b.addEventListener('mouseenter', () => { b.style.transform = 'translateX(4px)'; });
       b.addEventListener('mouseleave', () => { b.style.transform = ''; });
       b.addEventListener('click', () => { ov.remove(); this.doEvent(o.act); });
@@ -617,17 +604,16 @@ export class StreamRun {
       ...this.rollItems(1, true).map(d => ({ d, price: 70 + d.rarity * 20 })),
       { heal: true, price: 30 }, { skill: true, price: 60 },
     ];
-    const ov = div(this.root, PANEL_CSS);
-    const head = div(ov, 'color:#fff;font:900 24px "Klee One",system-ui;text-shadow:0 2px 6px #000');
-    const row = div(ov, 'display:flex;gap:14px;flex-wrap:wrap;justify-content:center;max-width:94vw');
+    const { ov, title: head } = panel(this.root, '商店');
+    const row = div(ov, ''); row.className = 'dk-row';
     const draw = () => {
       head.innerHTML = `商店　<span style="color:#ffd25a">礼物 ${this.gifts}</span>`;
       row.innerHTML = '';
       for (const s of stock) {
         const can = !s.sold && this.gifts >= s.price;
         const html = s.d ? this.itemCardHtml(s.d) : s.heal ? `<img src="${iconURL('heart', 'none')}" style="width:56px"/><div style="font:900 17px 'Klee One',system-ui">回一颗心</div>` : `<img src="${iconURL('star', 'none')}" style="width:56px"/><div style="font:900 17px 'Klee One',system-ui">学一个技能</div><div style="font:13px 'Klee One',system-ui">从三个新技能里挑</div>`;
-        const card = div(row, CARD_CSS(s.d ? RARITY_COLOR[s.d.rarity] : '#ff8fb0') + `;opacity:${s.sold ? .3 : can ? 1 : .6}`, html + `<div style="margin-top:auto;font:900 16px system-ui;color:#c9831a">${s.sold ? '已买' : '🎁 ' + s.price}</div>`);
-        if (can) { this.hoverable(card); card.addEventListener('click', () => {
+        const card = mkCard(row, s.d ? RARITY_COLOR[s.d.rarity] : '#ff8fb0', html + `<div style="margin-top:auto;font:900 17px system-ui;color:#1c1530;background:#ffd21f;padding:1px 14px;transform:skewX(-10deg)">${s.sold ? '已买' : s.price}</div>`, s.sold ? .3 : can ? 1 : .6);
+        if (can) { card.addEventListener('click', () => {
           this.gifts -= s.price; s.sold = true; synthTone(1318, 0.12, 'triangle', 0.05);
           if (s.d) this.gain(s.d); if (s.heal) this.hp = Math.min(this.maxHp, this.hp + 1);
           if (s.skill) { ov.remove(); this.chooseSkill(false); return; }
@@ -636,15 +622,14 @@ export class StreamRun {
       }
     };
     draw();
-    const leave = div(ov, 'padding:9px 26px;border-radius:999px;background:#fffaf0;color:#4a3b33;font:800 15px "Klee One",system-ui;cursor:pointer', '离开商店');
+    const leave = button(ov, '离开商店', () => {});
     leave.addEventListener('click', () => { ov.remove(); this.openMap(); });
   }
   private openRest() {
     this.paused = true;
-    const ov = div(this.root, PANEL_CSS);
-    div(ov, 'color:#fff;font:900 24px "Klee One",system-ui;text-shadow:0 2px 6px #000', '下播休息一下');
-    const row = div(ov, 'display:flex;gap:16px');
-    const opt = (icon: IconKind, name: string, text: string, fn: () => void) => { const c = div(row, CARD_CSS('#ff8fb0'), `<img src="${iconURL(icon, 'none')}" style="width:60px"/><div style="font:900 18px 'Klee One',system-ui">${name}</div><div style="font:13px 'Klee One',system-ui;text-align:center">${text}</div>`); this.hoverable(c); c.addEventListener('click', () => { ov.remove(); fn(); this.renderHud(); this.openMap(); }); };
+    const { ov } = panel(this.root, '下播休息一下');
+    const row = div(ov, ''); row.className = 'dk-row';
+    const opt = (icon: IconKind, name: string, text: string, fn: () => void) => { const c = mkCard(row, '#ff8fb0', `<img src="${iconURL(icon, 'none')}" style="width:60px"/><div style="font:900 18px 'Klee One',system-ui">${name}</div><div style="font:13px 'Klee One',system-ui;text-align:center">${text}</div>`); c.addEventListener('click', () => { ov.remove(); fn(); this.renderHud(); this.openMap(); }); };
     opt('heart', '睡一觉', '回两颗心', () => { this.hp = Math.min(this.maxHp, this.hp + 2); });
     if (this.wlv < 5) opt(WEAPONS[this.weapon].icon, '练主武器', '主武器升一级', () => { this.wlv++; this.checkEvolve(); });
     opt('mic', '润润嗓子', '开麦次数 +2', () => { this.bombs += 2; });
@@ -749,6 +734,7 @@ export class StreamRun {
     this.time += dt;
     if (this.slowmo > 0) { this.slowmo -= dt; dt *= 0.35; }
     const edt = this.slowT > 0 ? dt * 0.4 : dt;
+    if (this.later.length) { const due: (() => void)[] = []; this.later = this.later.filter(l => (l.t -= edt) > 0 || (due.push(l.f), false)); for (const f of due) f(); }
     this.inv = Math.max(0, this.inv - dt); this.goldT = Math.max(0, this.goldT - dt);
     if (this.warpStock < this.warpCharges) { this.warpCd -= dt; if (this.warpCd <= 0) { this.warpStock++; this.warpCd = this.warpStock < this.warpCharges ? this.warpMax : 0; } }
     this.shieldT = Math.max(0, this.shieldT - dt); this.slowT = Math.max(0, this.slowT - dt); this.catT = Math.max(0, this.catT - dt); this.magnetBoost = Math.max(0, this.magnetBoost - dt);
@@ -823,7 +809,7 @@ export class StreamRun {
     for (const b of this.bullets) {
       if (b.ghost > 0) continue;
       const d = this.distTo(b);
-      if (d < (this.fpHit ? 0 : 4.5) && !safe) { this.hit(b); break; }
+      if (d + b.r * 0.22 < (this.fpHit ? 0 : 2.8) && !safe) { this.hit(b); break; }
       if (!b.grazed && d < this.grazeR) this.graze(b);
     }
     for (const e of this.eBeams) { e.t += edt; if (e.t > e.warn) e.a += e.spin * edt; if (e.follow && this.boss) { e.x = this.boss.x; e.y = this.boss.y; } }
@@ -857,14 +843,17 @@ export class StreamRun {
     b.t += dt;
     if (b.ghost > 0) b.ghost = Math.max(0, b.ghost - dt);
     if (b.acc) b.sp = clamp(b.sp + b.acc * dt, b.minSp, b.maxSp);
-    if (b.spin) b.ang += b.spin * dt;
-    if (b.reaim && b.t >= b.reaim) { b.reaim = 0; b.ang = this.aimFrom(b.x, b.y); b.acc = 340; b.sp = Math.max(b.sp, 40); b.maxSp = 320 * this.lvl.bullet; }
-    if (b.split && b.t >= b.split) { b.split = 0; b.dead = true; for (let i = 0; i < 6; i++) this.shoot(b.x, b.y, i / 6 * Math.PI * 2 + b.t, 95, { color: b.color }); }
+    if (b.spin && (!b.spinT || b.t < b.spinT)) b.ang += b.spin * dt;
+    if (b.sway) b.x += Math.cos(b.t * 1.1 + (b.swayP ?? 0)) * b.sway * dt;
+    if (b.blink && b.t > 1 && b.ghost <= 0 && (b.t - 1) % (b.blink * 2) < dt) b.ghost = b.blink * .6;
+    if (b.bounce && ((b.x < 8 && Math.cos(b.ang) < 0) || (b.x > W - 8 && Math.cos(b.ang) > 0))) { b.bounce--; b.ang = Math.PI - b.ang; }
+    if (b.reaim && b.t >= b.reaim) { b.reaim = 0; b.ang = this.aimFrom(b.x, b.y); b.acc = 110; b.sp = Math.max(b.sp, 24); b.maxSp = 128 * this.lvl.bullet; }
+    if (b.split && b.t >= b.split) { b.split = 0; b.dead = true; const m = b.petals ?? 4 + this.tier; for (let i = 0; i < m; i++) { this.shoot(b.x, b.y, i / m * Math.PI * 2 + b.t, 66, { color: b.color }); if (b.petals) this.shoot(b.x, b.y, (i + .5) / m * Math.PI * 2 + b.t, 48, { color: '#ffe0b0', kind: 'star' }); } }
     b.x += Math.cos(b.ang) * b.sp * dt + (this.wind ? this.wind * 0.3 * dt : 0); b.y += Math.sin(b.ang) * b.sp * dt;
   }
   private foeStep(f: Foe, dt: number) {
     f.t += dt; f.cd -= dt * this.lvl.fire;
-    const s = 160;
+    const s = 100;
     // 杂兵到位后 0.9 秒才开第一枪（给反应时间）；待满 9 秒就退场、不再开火（不会一直堆在屏幕上）
     if (f.t > 9 && (f.type === 'basic' || f.type === 'triple' || f.type === 'ring' || f.type === 'sniper')) f.ty = -320;
     const ready = f.t > 0.9 && f.t < 9;
@@ -873,21 +862,21 @@ export class StreamRun {
     switch (f.type) {
       case 'basic': settle(); if (f.cd <= 0 && f.y > 30) { this.shoot(f.x, f.y + 10, this.aimFrom(f.x, f.y), s); f.cd = rand(1.1, 1.7); } break;
       case 'triple': settle(); if (f.cd <= 0 && f.y > 30) { const a = this.aimFrom(f.x, f.y); for (const o of [-0.25, 0, 0.25]) this.shoot(f.x, f.y + 10, a + o, s * 0.9, { color: '#ff9f1a' }); f.cd = rand(1.4, 2); } break;
-      case 'ring': settle(); if (f.cd <= 0 && f.y > 30) { this.ring(f.x, f.y, 8, Math.random() * 6, s * 0.75, 'q', '#fff'); f.cd = rand(2.0, 2.6); } break;
+      case 'ring': settle(); if (f.cd <= 0 && f.y > 30) { this.ring(f.x, f.y, this.n(8), Math.random() * 6, s * 0.75, 'q', '#fff'); f.cd = rand(2.2, 2.8); } break;
       case 'flood':
         f.x += f.vx * dt;
-        if (f.cd <= 0) { this.shoot(f.x, f.y + 20, Math.PI / 2, 130, { kind: 'bar' }); f.cd = 0.32; }
+        if (f.cd <= 0) { this.shoot(f.x, f.y + 20, Math.PI / 2, 78, { kind: 'bar' }); f.cd = 0.46; }
         if ((f.vx > 0 && f.x > W + 60) || (f.vx < 0 && f.x < -60)) f.y = -300;
         break;
       case 'dash':
         if (f.state === 0) { settle(); if (f.t > 1.1) { f.state = 1; f.t = 0; f.tx = this.px; f.ty = this.py; } }
-        else if (f.state === 1) { f.x += Math.sin(f.t * 60) * 1.5; if (f.t > 0.6) { f.state = 2; const a = Math.atan2(f.ty - f.y, f.tx - f.x); f.vx = Math.cos(a) * 460; f.vy = Math.sin(a) * 460; synthNoise(0.15, 0.04, 900, 1); } }
+        else if (f.state === 1) { f.x += Math.sin(f.t * 60) * 1.5; if (f.t > 0.8) { f.state = 2; const a = Math.atan2(f.ty - f.y, f.tx - f.x); f.vx = Math.cos(a) * 300; f.vy = Math.sin(a) * 300; synthNoise(0.15, 0.04, 900, 1); } }
         else { f.x += f.vx * dt; f.y += f.vy * dt; if (!this.tut && this.inv <= 0 && this.shieldT <= 0 && Math.hypot(f.x - this.px, f.y - this.py) < f.r + 6) { this.hit(null); f.hp = 0; } }
         break;
       case 'sniper':
         settle();
         if (f.state === 0 && f.cd <= 0 && f.y > 30) { f.state = 1; f.t = 0; const a = this.aimFrom(f.x, f.y); f.tx = a; this.beam(f.x, f.y, a, 0.9, 0, 3); }
-        if (f.state === 1 && f.t > 0.9) { for (let i = 0; i < 6; i++) this.shoot(f.x + Math.cos(f.tx) * i * 16, f.y + Math.sin(f.tx) * i * 16, f.tx, 420, { kind: 'star', color: '#ffd25a' }); f.state = 0; f.cd = rand(2.2, 3); synthTone(1400, 0.08, 'square', 0.03); }
+        if (f.state === 1 && f.t > 0.9) { for (let i = 0; i < 6; i++) this.shoot(f.x + Math.cos(f.tx) * i * 20, f.y + Math.sin(f.tx) * i * 20, f.tx, 165, { kind: 'star', color: '#ffd25a' }); f.state = 0; f.cd = rand(2.2, 3); synthTone(1400, 0.08, 'square', 0.03); }
         break;
       case 'gift':
         f.y += (f.ty - f.y) * Math.min(1, dt * 2); f.x += f.vx * dt;
@@ -922,7 +911,7 @@ export class StreamRun {
     const n = Math.round((f.type === 'gift' ? 6 : 2) * mult);
     for (let i = 0; i < n; i++) this.picks.push({ x: f.x + rand(-20, 20), y: f.y, vx: rand(-60, 60), vy: rand(-90, -30), kind: 'gift' });
     if (Math.random() < 0.04) this.picks.push({ x: f.x, y: f.y, vx: 0, vy: -40, kind: 'bomb' });
-    if (f.type === 'dash') this.ring(f.x, f.y, 8, Math.random() * 6, 110, 'q', '#fff');
+    if (f.type === 'dash') this.ring(f.x, f.y, this.n(7), Math.random() * 6, 64, 'q', '#fff');
     this.puffs.push({ x: f.x, y: f.y, t: 0, color: '#ffffff', r: 40 });
     synthNoise(0.12, 0.06, 1800, 1); synthTone(660 + Math.min(this.combo, 20) * 20, 0.08, 'triangle', 0.04);
   }
@@ -952,7 +941,7 @@ export class StreamRun {
     const b = this.boss!; b.t += dt; b.hitT = Math.max(0, b.hitT - dt); b.slam = Math.max(0, b.slam - dt);
     if (b.entering) { b.y += (b.ty - b.y) * Math.min(1, dt * 1.5); if (Math.abs(b.y - b.ty) < 4) { b.entering = false; b.t = 0; this.declare(); } return; }
     b.moveT -= dt;
-    if (b.moveT <= 0) { b.tx = clamp(b.x + rand(-240, 240), 160, W - 160); b.ty = rand(110, 220); b.moveT = rand(2.2, 3.5); }
+    if (b.moveT <= 0) { b.tx = clamp(b.x + rand(-240, 240), 160, W - 160); b.ty = rand(170, 270); b.moveT = rand(2.2, 3.5); }
     b.x += (b.tx - b.x) * Math.min(1, dt * 1.6); b.y += (b.ty - b.y) * Math.min(1, dt * 1.6);
     b.timer -= dt;
     if (b.timer <= 0) { this.cardEnd(false); return; }
@@ -961,9 +950,9 @@ export class StreamRun {
   }
   private declare() {
     const b = this.boss!; const card = b.def.cards[b.ci];
-    this.banner(card.name, `${b.def.elite ? '精英 · ' : ''}${b.def.name}`, true);
+    this.banner(card.name, `${b.def.elite ? '精英 · ' : ''}${b.def.name}`, true, this.bossFace(b), b.def.elite ? '#ffb020' : '#ff4f6d'); this.faceKey = '';
     synthTone(660, 0.12, 'triangle', 0.05); synthTone(990, 0.2, 'triangle', 0.05, undefined, 0.1);
-    b.cd = 1.0; b.sub = 0;
+    b.cd = 1.4; b.sub = 0;
   }
   private damageBoss(n: number) {
     const b = this.boss!; if (b.entering) return;
@@ -980,7 +969,7 @@ export class StreamRun {
     if (b.ci >= b.def.cards.length) { this.bossDown(); return; }
     const card = b.def.cards[b.ci];
     b.max = b.hp = card.hp * this.lvl.hp * (1 + this.act * 0.25) * (b.def.elite ? ELITE_HP : BOSS_HP); b.timer = card.time * CARD_TIME; b.ang = 0; b.ang2 = 0;
-    setTimeout(() => { if (this.boss === b) this.declare(); }, 700); b.cd = 99;
+    this.after(0.7, () => { if (this.boss === b) this.declare(); }); b.cd = 99;
   }
   private bossDown() {
     const b = this.boss!; this.boss = null; this.eBeams = []; this.kills++;
@@ -1010,16 +999,12 @@ export class StreamRun {
     m.gifts += this.gifts; m.runs++; if (won) m.wins++; m.best = Math.max(m.best, Math.round(this.peak));
     const rank = pushRecord(m, { score, stage: this.act + 1, won, peak: Math.round(this.peak), gifts: this.gifts, kills: this.kills, date: Date.now(), level: this.meta.level ?? 'normal' });
     saveMeta(m);
-    const res = div(this.root, 'position:absolute;inset:0;z-index:20;pointer-events:auto;display:grid;place-items:center;background:rgba(20,14,30,.6);animation:vfade .4s');
-    const box = div(res, 'display:flex;flex-direction:column;align-items:center;gap:12px;animation:cpop .5s');
-    div(box, 'color:#fff;font:900 34px "Klee One",system-ui;text-shadow:0 3px 0 #ff6b9a,0 6px 16px rgba(0,0,0,.5)', won ? '下播成功！' : '直播事故……');
-    div(box, 'display:flex;align-items:center;gap:20px',
-      `<div style="width:96px;height:96px;border-radius:50%;overflow:hidden;background:#fffaf0;box-shadow:0 0 0 5px #fff"><img src="${emoteUrl(won ? 'e113' : 'e069', true)}" style="width:100%;height:100%;object-fit:cover"/></div>`
-      + `<div style="width:80px;height:80px">${kimoSvg(won ? 'sad' : 'happy')}</div>`);
-    div(box, 'display:grid;grid-template-columns:auto auto;gap:3px 18px;color:#fff;font:700 15px system-ui;text-shadow:0 2px 6px rgba(0,0,0,.5)',
-      `<span>到达</span><span>${won ? '全部通关' : ACTS[this.act].name}</span><span>主武器</span><span>${this.evolved ? WEAPONS[this.weapon].evo : WEAPONS[this.weapon].name + ' Lv' + this.wlv}</span><span>藏品</span><span>${this.relics.length} 个</span><span>流派</span><span>${this.activeSets().map(t => SETS[t]!.name).join('、') || '—'}</span><span>观众峰值</span><span>${Math.round(this.peak)}</span><span>礼物</span><span style="color:#ffd25a">+${this.gifts}</span><span>打下的熊</span><span>${this.kills}</span><span>得分</span><span style="font-size:22px;color:#ffd25a">${score}</span>`);
-    if (rank >= 0) div(box, 'color:#fff;background:#ff5a7a;padding:4px 14px;border-radius:999px;font:800 14px system-ui', rank === 0 ? '新纪录！排行榜第 1' : `进入排行榜第 ${rank + 1}`);
-    const go = div(box, 'padding:10px 30px;border-radius:999px;background:#fffaf0;color:#4a3b33;font:800 17px "Klee One",system-ui;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.4);margin-top:6px', '回到标题');
+    const { ov: res } = panel(this.root, won ? '下播成功！' : '直播事故……'); res.style.zIndex = '20';
+    const box = div(res, 'display:grid;grid-template-columns:auto auto;gap:8px 26px;align-items:center;min-width:min(88vw,440px)'); box.className = 'dk-box';
+    const li = (a: string, v: string, big = false) => { const l = div(box, 'opacity:.7;font-weight:700;justify-self:start', a), r = div(box, `justify-self:end;text-align:right;font:900 ${big ? 40 : 18}px system-ui;${big ? 'color:#ff4f6d;font-style:italic' : ''}`, v); l.style.animation = r.style.animation = `dkIn .3s ${box.children.length * .035}s both`; };
+    li('到达', won ? '全部通关' : ACTS[this.act].name); li('主武器', this.evolved ? WEAPONS[this.weapon].evo : WEAPONS[this.weapon].name + ' Lv' + this.wlv); li('藏品', this.relics.length + ' 个'); li('流派', this.activeSets().map(t => SETS[t]!.name).join('、') || '—'); li('观众峰值', String(Math.round(this.peak))); li('礼物', '+' + this.gifts); li('打下的熊', String(this.kills)); li('得分', String(score), true);
+    if (rank >= 0) div(res, 'color:#1c1530;background:#ffd21f;padding:6px 24px;transform:skewX(-10deg);font:900 16px system-ui', rank === 0 ? '新纪录！排行榜第 1' : `进入排行榜第 ${rank + 1}`);
+    const go = button(res, '回到标题', () => {});
     (won ? [523, 659, 784, 1046, 1318] : [440, 392, 330]).forEach((f, i) => synthTone(f, 0.3, 'triangle', 0.07, undefined, i * 0.1));
     go.addEventListener('click', () => { this.dispose(); this.onEnd({ won, gifts: this.gifts, peak: Math.round(this.peak) }); });
   }
@@ -1030,50 +1015,32 @@ export class StreamRun {
 // ============================================================
 // 标题界面（开播前）：开播 / 直播间（升级设备）/ 排行榜 / 怎么玩 / 离开
 // ============================================================
-export interface TitleHooks { start(): void; exit(): void; }
+export interface TitleHooks { start(): void; exit(): void; /** 选人：谁坐进去、和谁打 */ who?(): void; }
 export function openTitle(host: HTMLElement, meta: Meta, hk: TitleHooks) {
-  ensureStyles();
-  if (!document.getElementById('ttlstyle')) {
-    const st = document.createElement('style'); st.id = 'ttlstyle';
-    st.textContent = '@keyframes ttlin{0%{transform:translateY(-30px) scale(.9);opacity:0}100%{transform:none;opacity:1}}@keyframes ttlwob{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg)}}';
-    document.head.appendChild(st);
-  }
-  const root = div(host, 'position:absolute;inset:0;z-index:40;font-family:system-ui,sans-serif;user-select:none;background:linear-gradient(180deg,rgba(20,10,40,.5),rgba(20,10,40,0) 45%,rgba(20,10,40,.6));animation:vfade .5s');
-  div(root, 'position:absolute;left:6%;top:9%;text-align:center;animation:ttlin .7s;white-space:nowrap', `
-    <div style="font:900 clamp(54px,9vw,104px)/1 'Klee One',system-ui;color:#fff;letter-spacing:.08em;text-shadow:0 5px 0 #ff6b9a,0 9px 0 #3d4ba8,0 16px 30px rgba(0,0,0,.45);animation:ttlwob 3s ease-in-out infinite">厕所大战</div>
-    <div style="margin-top:18px;display:inline-flex;align-items:center;gap:10px;padding:6px 18px;border-radius:999px;background:#fff4f8;color:#2a2f4a;font:800 20px 'Klee One',system-ui;box-shadow:0 0 0 4px #ff8fb0">豆沙船 vs Kimo熊</div>`);
-  const rec = div(root, 'position:absolute;left:6%;top:calc(9% + 170px);display:flex;gap:18px;color:#fff;font:800 16px system-ui;text-shadow:0 2px 6px rgba(0,0,0,.5);white-space:nowrap');
-  const drawRec = () => rec.innerHTML = `<span>最高分 ${meta.board?.[0]?.score ?? 0}</span><span>通关 ${meta.wins} 次</span><span style="color:#ffd25a">礼物 ${meta.gifts}</span>`;
+  ensureStyles(); dkStyles();
+  const root = div(host, 'position:absolute;inset:0;z-index:40;overflow:hidden;background:linear-gradient(105deg,rgba(28,21,48,.55),rgba(28,21,48,0) 38%,rgba(28,21,48,0) 60%,rgba(28,21,48,.5));animation:vfade .4s'); root.classList.add('dk');
+  div(root, '', TITLE + '<div class="dk-vs">豆沙船<em>×</em>Kimo熊</div>');
+  const rec = div(root, ''); rec.className = 'dk-rec';
+  const drawRec = () => rec.innerHTML = `<span>最高分 ${meta.board?.[0]?.score ?? 0}</span><span>通关 ${meta.wins} 次</span><span style="color:#ffd21f">礼物 ${meta.gifts}</span>`;
   drawRec();
-  const menu = div(root, 'position:absolute;right:7%;bottom:12%;display:flex;flex-direction:column;align-items:center;gap:11px;animation:ttlin .8s');
-  const btn = (label: string, big: boolean, fn: () => void) => {
-    const b = div(menu, `min-width:${big ? 240 : 210}px;padding:${big ? 14 : 9}px 22px;border-radius:999px;background:${big ? '#ff5a7a' : 'rgba(255,250,240,.93)'};color:${big ? '#fff' : '#4a3b33'};font:800 ${big ? 22 : 17}px 'Klee One',system-ui;text-align:center;cursor:pointer;box-shadow:0 5px 0 ${big ? '#c23a5a' : '#c9b8a6'},0 10px 24px rgba(0,0,0,.35);transition:transform .1s`, label);
-    b.addEventListener('mouseenter', () => { b.style.transform = 'translateY(-2px)'; synthTone(1200, 0.03, 'triangle', 0.02); });
-    b.addEventListener('mouseleave', () => { b.style.transform = ''; });
-    b.addEventListener('click', fn); return b;
-  };
-  let panel: HTMLDivElement | null = null;
-  const closePanel = () => { panel?.remove(); panel = null; };
+  const menu = div(root, ''); menu.className = 'dk-menu'; const COL = ['#ffd21f', '#2f6bff', '#2fd0a8', '#ff8a3c', '#a35cff', '#ff4f6d']; let mi = 0;
+  const btn = (label: string, big: boolean, fn: () => void) => { const b = div(menu, `--c:${COL[mi % 6]};animation-delay:${mi++ * .05}s`, label); b.className = 'dk-mi' + (big ? ' big' : ''); b.addEventListener('mouseenter', () => synthTone(1200, 0.03, 'triangle', 0.02)); b.addEventListener('click', fn); return b; };
+  let pan: HTMLDivElement | null = null;
+  const closePanel = () => { pan?.remove(); pan = null; };
   const openPanel = (title: string) => {
-    closePanel();
-    panel = div(root, 'position:absolute;inset:0;z-index:5;background:rgba(20,14,30,.72);display:grid;place-items:center;animation:vfade .25s');
-    const box = div(panel, 'display:flex;flex-direction:column;align-items:center;gap:14px;background:rgba(251,247,239,.97);color:#4a3b33;padding:20px 24px;border-radius:20px;box-shadow:0 10px 40px rgba(0,0,0,.5);max-width:min(92vw,640px);max-height:86vh;overflow:auto;animation:cpop .35s;font:15px/1.6 "Klee One",system-ui');
-    div(box, 'font:900 24px "Klee One",system-ui', title);
-    const body = div(box, 'display:flex;flex-direction:column;align-items:center;gap:12px;width:100%');
-    const back = div(box, 'padding:8px 26px;border-radius:999px;background:#4a3b33;color:#fff;font:800 15px system-ui;cursor:pointer', '返回');
-    back.addEventListener('click', closePanel);
-    return body;
+    closePanel(); const { ov } = panel(root, title); pan = ov; ov.style.zIndex = '5'; const box = div(ov, ''); box.className = 'dk-box';
+    const body = div(box, 'display:flex;flex-direction:column;align-items:center;gap:12px;width:100%'); button(ov, '返回', closePanel); return body;
   };
   btn('开播', true, () => { cleanup(); hk.start(); });
+  if (hk.who) { const b = btn('', false, () => { hk.who!(); }); b.innerHTML = '<svg viewBox="0 0 86 30" width="78" height="26"><circle cx="16" cy="10" r="7" fill="#4f7cff"/><path d="M4 28c0-14 24-14 24 0z" fill="#4f7cff"/><path d="M38 9l10 12M48 9L38 21" stroke="#4a3b33" stroke-width="4" stroke-linecap="round"/><circle cx="70" cy="10" r="7" fill="#ff5a7a"/><path d="M58 28c0-14 24-14 24 0z" fill="#ff5a7a"/></svg>'; }
   // 难度：开播按钮下面一排可点的档位
-  const diffRow = div(menu, 'display:flex;gap:6px;margin:-2px 0 4px');
-  const diffTip = div(menu, 'color:#fff;font:700 12px system-ui;text-shadow:0 1px 4px #000;margin-top:-6px;min-height:16px');
+  const diffRow = div(menu, ''); diffRow.className = 'dk-diff';
+  const diffTip = div(menu, ''); diffTip.className = 'dk-tip';
   const drawDiff = () => {
     diffRow.innerHTML = ''; const cur = meta.level ?? 'normal';
     for (const id of Object.keys(DIFFS) as DiffId[]) {
       const d = DIFFS[id], on = id === cur;
-      const c = div(diffRow, `padding:4px 12px;border-radius:999px;cursor:pointer;font:800 14px 'Klee One',system-ui;background:${on ? d.color : 'rgba(255,250,240,.85)'};color:${on ? '#fff' : '#4a3b33'};box-shadow:0 3px 0 ${on ? 'rgba(0,0,0,.25)' : '#c9b8a6'}`, d.name);
-      c.innerHTML = `${d.name}<span style="font:700 9px system-ui;opacity:.75;margin-left:4px">${d.en}</span>`;
+      const c = div(diffRow, `--c:${d.color}`, `${d.name}<span>${d.en}</span>`); if (on) c.className = 'on';
       c.addEventListener('click', () => { meta.level = id; saveMeta(meta); synthTone(1000, 0.04, 'triangle', 0.03); drawDiff(); });
       c.addEventListener('mouseenter', () => { diffTip.textContent = d.text; });
     }
@@ -1089,7 +1056,7 @@ export function openTitle(host: HTMLElement, meta: Meta, hk: TitleHooks) {
       grid.innerHTML = '';
       for (const g of GEARS) {
         const lv = meta.gear[g.id], maxed = lv >= g.max, cost = g.cost(lv), can = !maxed && meta.gifts >= cost;
-        const c = div(grid, `padding:12px 8px;border-radius:16px;background:#fff;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:${can ? 'pointer' : 'default'};opacity:${maxed || can ? 1 : .6};box-shadow:0 4px 14px rgba(0,0,0,.18);transition:transform .12s`,
+        const c = div(grid, `padding:12px 8px;background:#fff;border-bottom:6px solid #2f6bff;clip-path:polygon(6px 0,100% 3px,calc(100% - 5px) 100%,0 calc(100% - 3px));display:flex;flex-direction:column;align-items:center;gap:6px;cursor:${can ? 'pointer' : 'default'};opacity:${maxed || can ? 1 : .6};box-shadow:0 4px 14px rgba(0,0,0,.18);transition:transform .12s`,
           `<img src="${iconURL(g.icon as IconKind, 'none')}" style="width:50px"/><div style="font:900 16px 'Klee One',system-ui">${g.name}</div><div style="font:12px/1.4 'Klee One',system-ui;opacity:.8;text-align:center">${g.text}</div>`
           + `<div style="display:flex;gap:3px">${Array.from({ length: g.max }, (_, i) => `<span style="width:10px;height:10px;border-radius:50%;background:${i < lv ? '#ffd25a' : '#ddd'}"></span>`).join('')}</div>`
           + (maxed ? '<div style="font:800 13px system-ui;color:#22b573">满级</div>' : `<div style="display:flex;align-items:center;gap:3px;font:800 14px system-ui"><img src="${iconURL('paw', 'none')}" style="width:18px"/>${cost}</div>`));
@@ -1122,8 +1089,8 @@ export function openTitle(host: HTMLElement, meta: Meta, hk: TitleHooks) {
   });
   btn('离开', false, () => { cleanup(); hk.exit(); });
   const kd = (e: KeyboardEvent) => {
-    if (e.code === 'Enter' && !panel) { e.stopPropagation(); cleanup(); hk.start(); }
-    if (e.code === 'Escape') { e.stopPropagation(); if (panel) closePanel(); else { cleanup(); hk.exit(); } }
+    if (e.code === 'Enter' && !pan) { e.stopPropagation(); cleanup(); hk.start(); }
+    if (e.code === 'Escape') { e.stopPropagation(); if (pan) closePanel(); else { cleanup(); hk.exit(); } }
   };
   window.addEventListener('keydown', kd, true);
   const cleanup = () => { window.removeEventListener('keydown', kd, true); root.remove(); };

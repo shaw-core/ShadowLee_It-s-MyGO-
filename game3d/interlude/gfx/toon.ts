@@ -58,7 +58,7 @@ void main(){
 #endif
   vec3 light = amb * mix(sh, vec3(1.), k2) + uKeyCol * k2 * .55 + uSunCol * lit * .42;
   // 亮度归一：人物永远看得清，但保留场景的色温
-  float l = lum(light); float want = clamp(l, .55, 1.25); light *= mix(1., want / max(l, .02), .72) * uBoost; light = mix(vec3(lum(light)), light, CHROMA);
+  float l = lum(light); float want = min(max(l, .55), 1. + (1. - exp(-max(l - 1., 0.))) * .12); light *= mix(1., want / max(l, .02), .88) * uBoost; light = mix(vec3(lum(light)), light, CHROMA);
   // 明暗交界处的一圈透光
   float band = exp(-pow((nl - .06) / .12, 2.)) * sv * min(sunL, 1.);
 #ifdef SKIN

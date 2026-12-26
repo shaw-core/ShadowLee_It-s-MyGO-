@@ -93,66 +93,128 @@ export const EVENTS: EventDef[] = [
 // ============================================================
 // 符卡（东方风格的弹幕演出）。fire 每次被调用发一轮，返回下一轮的间隔（秒）
 // ============================================================
+/** 符卡里的数量都用 n(k) 按难度缩放；tier 0–3 = 轻松/普通/困难/豆沙船，高难度多一层花样。速度写的是「像素/秒」，全场 60–130，不靠快来难 */
 export interface BossLike { x: number; y: number; tx: number; ty: number; ang: number; ang2: number; sub: number; slam: number; moveT: number; }
 export interface Api {
-  W: number; H: number; px: number; py: number;
+  W: number; H: number; px: number; py: number; tier: number; n(k: number): number;
   shoot(x: number, y: number, ang: number, sp: number, o?: Record<string, unknown>): unknown;
   ring(x: number, y: number, n: number, off: number, sp: number, kind?: string, color?: string): void;
   bars(x: number, y: number, ang: number, sp: number): void;
   beam(x: number, y: number, a: number, warn: number, dur: number, w: number, spin?: number, follow?: boolean): void;
-  aimFrom(x: number, y: number): number; alive(b: BossLike): boolean; summon(x: number): void; dropGifts(x: number, n: number): void; slamAt(x: number, y: number): void;
+  aimFrom(x: number, y: number): number; alive(b: BossLike): boolean; summon(x: number): void; dropGifts(x: number, n: number): void; /** 按游戏里的时间延后（暂停、慢动作时一起停） */ after(sec: number, fn: () => void): void; slamAt(x: number, y: number): void;
 }
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export type Fire = (b: BossLike, s: Api) => number;
+const TAU = Math.PI * 2;
+/** 一圈里开口的环：gap 弧度的缺口对着 a */
+const gapRing = (b: BossLike, s: Api, n: number, a: number, gap: number, sp: number, o: Record<string, unknown>) => { for (let i = 0; i < n; i++) { const q = i / n * TAU, d = Math.atan2(Math.sin(q - a), Math.cos(q - a)); if (Math.abs(d) > gap) s.shoot(b.x, b.y, q, sp, o); } };
 export const C: Record<string, Fire> = {
-  repeat: (b, s) => { b.ang += 0.17; s.ring(b.x, b.y, 14, b.ang, 130, 'q', '#ffffff'); return 0.45; },
-  plusOne: (b, s) => { const a = s.aimFrom(b.x, b.y); for (const o of [-0.4, 0, 0.4]) s.shoot(b.x, b.y, a + o, 280, { kind: 'star', color: '#ffd25a' }); return b.sub % 8 < 5 ? 0.08 : 0.5; },
+  // ---- 观众熊 ----
+  repeat: (b, s) => { b.ang += 0.17; s.ring(b.x, b.y, s.n(13), b.ang, 88, 'q', '#ffffff'); if (s.tier > 1) s.ring(b.x, b.y, s.n(9), -b.ang, 64, 'dot', '#ff8fb0'); return 1.0; },
+  plusOne: (b, s) => { const a = s.aimFrom(b.x, b.y), w = 1 + s.tier; for (let k = -w; k <= w; k++) for (let i = 0; i < 5; i++) s.shoot(b.x, b.y, a + k * 0.3, 74 + i * 13, { kind: 'star', shape: 'plus', color: k ? '#ffd25a' : '#ff9f1a' }); return 1.5; },
   flood: (b, s) => {
-    if (b.sub % 4 === 0) { const gap = rand(s.H * 0.35, s.H - 100), L = b.sub % 8 === 0; for (let y = 160; y < s.H; y += 32) if (Math.abs(y - gap) > 64) s.bars(L ? -50 : s.W + 50, y, L ? 0 : Math.PI, 170); }
-    s.shoot(rand(40, s.W - 40), -10, Math.PI / 2, rand(100, 150), { kind: 'bar' }); return 0.2;
+    if (b.sub % 5 === 1) { const gap = rand(s.H * 0.4, s.H - 110), L = b.sub % 10 === 1; for (let y = 190; y < s.H; y += 46 - s.tier * 4) if (Math.abs(y - gap) > 74) s.bars(L ? -50 : s.W + 50, y, L ? 0 : Math.PI, 78); }
+    for (let i = 0; i < s.n(1.6); i++) s.shoot(rand(40, s.W - 40), -10, Math.PI / 2, rand(56, 84), { kind: 'bar' }); return 0.42;
   },
   flower: (b, s) => {
-    b.ang += 0.21; b.ang2 -= 0.13;
-    for (let i = 0; i < 5; i++) { s.shoot(b.x, b.y, b.ang + i * Math.PI * 2 / 5, 160, { color: '#ff8fb0' }); s.shoot(b.x, b.y, b.ang2 + i * Math.PI * 2 / 5, 130, { color: '#6fa6ee', kind: 'star' }); }
-    return 0.1;
+    b.ang += 0.21; b.ang2 -= 0.13; const m = 3 + s.tier;
+    for (let i = 0; i < m; i++) { s.shoot(b.x, b.y, b.ang + i * TAU / m, 96, { color: '#ff8fb0', shape: 'petal' }); s.shoot(b.x, b.y, b.ang2 + i * TAU / m, 76, { color: '#6fa6ee', kind: 'star' }); }
+    return 0.2;
   },
-  highEnergy: (b, s) => { const o = Math.random() * 6; for (let i = 0; i < 26; i++) s.shoot(b.x, b.y, o + i / 26 * Math.PI * 2, 240, { acc: -280, minSp: 0, reaim: 1.1, color: '#a35cff', kind: 'big' }); return 1.3; },
-  web: (b, s) => { b.ang += 0.37; for (let i = 0; i < 6; i++) { const a = b.ang + i * Math.PI / 3; s.shoot(b.x, b.y, a, 150, { spin: 0.9, color: '#22b573' }); s.shoot(b.x, b.y, a, 150, { spin: -0.9, color: '#3d8bff' }); } return 0.28; },
-  charge: (b, s) => { b.tx = clamp(s.px, 140, s.W - 140); b.ty = rand(120, 240); b.moveT = 0.5; setTimeout(() => { if (s.alive(b)) s.ring(b.x, b.y, 22, Math.random(), 160, 'dot', '#ff9f1a'); }, 600); return 1.1; },
+  highEnergy: (b, s) => { const o = Math.random() * 6, k = s.n(16); for (let i = 0; i < k; i++) s.shoot(b.x, b.y, o + i / k * TAU, 170, { acc: -150, minSp: 0, reaim: 1.6, color: '#a35cff', kind: 'big' }); s.ring(b.x, b.y, s.n(10), o + 0.2, 58, 'dot', '#ff8fd0'); return 2.5; },
+  web: (b, s) => { b.ang += 0.37; const m = 3 + s.tier; for (let i = 0; i < m; i++) { const a = b.ang + i * TAU / m; s.shoot(b.x, b.y, a, 88, { spin: 0.55, spinT: 3.2, shape: 'scale', color: '#22b573' }); s.shoot(b.x, b.y, a, 88, { spin: -0.55, spinT: 3.2, shape: 'scale', color: '#3d8bff' }); } return 0.36; },
+  charge: (b, s) => { b.tx = clamp(s.px, 140, s.W - 140); b.ty = rand(120, 240); b.moveT = 0.9; s.after(0.7, () => { if (s.alive(b)) { s.ring(b.x, b.y, s.n(16), Math.random(), 92, 'dot', '#ff9f1a'); s.ring(b.x, b.y, s.n(10), Math.random(), 62, 'q', '#ffffff'); } }); return 1.9; },
   snipe: (b, s) => {
-    const a = s.aimFrom(b.x, b.y);
-    s.beam(b.x, b.y, a, 0.7, 0, 3);
-    setTimeout(() => { if (!s.alive(b)) return; for (let i = 0; i < 9; i++) s.shoot(b.x + Math.cos(a) * i * 14, b.y + Math.sin(a) * i * 14, a, 460, { kind: 'star', color: '#ffd25a' }); }, 700);
-    s.ring(b.x, b.y, 12, Math.random(), 120, 'dot', '#ff4f86');
-    return 1.0;
+    const a = s.aimFrom(b.x, b.y), w = s.tier > 1 ? [-0.34, 0, 0.34] : [0]; for (const o of w) s.beam(b.x, b.y, a + o, 1.0, 0, 3);
+    s.after(1, () => { if (!s.alive(b)) return; for (const o of w) for (let i = 0; i < 9; i++) s.shoot(b.x + Math.cos(a + o) * i * 20, b.y + Math.sin(a + o) * i * 20, a + o, 170, { kind: 'star', shape: 'scale', color: '#ffd25a' }); });
+    s.ring(b.x, b.y, s.n(13), Math.random(), 72, 'dot', '#ff4f86'); return 1.7;
   },
   pandaEyes: (b, s) => {
-    if (b.sub % 6 === 0) for (let i = 0; i < 4; i++) s.beam(b.x, b.y, b.ang2 + i * Math.PI / 2, 1.0, 3.2, 18, 0.45 * (b.sub % 12 ? 1 : -1), true);
-    b.ang += 0.5; s.shoot(b.x, b.y, b.ang, 140, { kind: 'q', color: '#fff' }); s.shoot(b.x, b.y, b.ang + Math.PI, 140, { kind: 'q', color: '#fff' });
-    return 0.3;
+    if (b.sub % 9 === 1) for (let i = 0; i < 4; i++) s.beam(b.x, b.y, b.ang2 + i * Math.PI / 2, 1.3, 4.2, 18, 0.24 * (b.sub % 18 === 1 ? 1 : -1), true);
+    b.ang += 0.5; const m = 1 + s.tier; for (let i = 0; i < m * 2; i++) s.shoot(b.x, b.y, b.ang + i * Math.PI / m, 78, { kind: 'q', color: '#fff' }); return 0.55;
   },
-  starRain: (b, s) => { for (let i = 0; i < 3; i++) s.shoot(rand(30, s.W - 30), -10, Math.PI / 2 + rand(-0.15, 0.15), rand(120, 170), { kind: 'star', color: '#ffd25a', split: rand(1.6, 3) }); return 0.16; },
-  spiral2: (b, s) => { b.ang += 0.26; b.ang2 -= 0.26; for (let k = 0; k < 3; k++) { s.shoot(b.x, b.y, b.ang + k * Math.PI * 2 / 3, 180, { color: '#ff4f86' }); s.shoot(b.x, b.y, b.ang2 + k * Math.PI * 2 / 3, 180, { color: '#ffffff', kind: 'q' }); } return 0.07; },
-  hello: (b, s) => { const a = s.aimFrom(b.x, b.y); for (let i = -4; i <= 4; i++) s.shoot(b.x, b.y + 40, a + i * 0.13, 190, { color: '#ff4f86' }); if (b.sub % 5 === 0) s.summon(b.x); return 0.8; },
+  starRain: (b, s) => { for (let i = 0; i < s.n(1.5); i++) s.shoot(rand(30, s.W - 30), -10, Math.PI / 2 + rand(-0.15, 0.15), rand(66, 98), { kind: 'star', color: '#ffd25a', split: rand(2.6, 5) }); return 0.42; },
+  spiral2: (b, s) => { b.ang += 0.26; b.ang2 -= 0.26; const m = 2 + s.tier; for (let k = 0; k < m; k++) { s.shoot(b.x, b.y, b.ang + k * TAU / m, 98, { color: '#ff4f86', shape: 'scale' }); s.shoot(b.x, b.y, b.ang2 + k * TAU / m, 98, { color: '#ffffff', kind: 'q' }); } return 0.17; },
+  hello: (b, s) => { const a = s.aimFrom(b.x, b.y), w = 2 + s.tier; for (let i = -w; i <= w; i++) { s.shoot(b.x, b.y + 40, a + i * 0.17, 104, { color: '#ff4f86', shape: 'heart' }); s.shoot(b.x, b.y + 40, a + (i + .5) * 0.17, 80, { color: '#ffd25a', kind: 'star' }); } if (b.sub % 5 === 0) s.summon(b.x); return 1.3; },
   sweep: (b, s) => {
-    if (b.sub % 2) { b.slam = 0.7; s.slamAt(s.px, s.py); return 1.1; }
-    const a = s.aimFrom(b.x, b.y); s.beam(b.x, b.y + 30, a - 0.9, 0.8, 1.6, 22, 0.55, true); s.beam(b.x, b.y + 30, a + 0.9, 0.8, 1.6, 22, -0.55, true); return 2.0;
+    if (b.sub % 2) { b.slam = 0.7; s.slamAt(s.px, s.py); if (s.tier > 1) s.slamAt(s.W - s.px, s.py - 60); return 1.5; }
+    const a = s.aimFrom(b.x, b.y); s.beam(b.x, b.y + 30, a - 0.9, 1.2, 2.4, 22, 0.3, true); s.beam(b.x, b.y + 30, a + 0.9, 1.2, 2.4, 22, -0.3, true); s.ring(b.x, b.y, s.n(14), Math.random(), 70, 'q', '#ffffff'); return 3.0;
   },
   finale: (b, s) => {
-    b.ang += 0.19;
-    for (let i = 0; i < 8; i++) s.shoot(b.x, b.y, b.ang + i * Math.PI / 4, 150 + (b.sub % 3) * 30, { color: i % 2 ? '#ffd25a' : '#ff8fb0', kind: i % 2 ? 'star' : 'dot' });
-    if (b.sub % 10 === 0) s.dropGifts(rand(80, s.W - 80), 3);
-    return 0.12;
+    b.ang += 0.19; const m = 4 + s.tier;
+    for (let i = 0; i < m; i++) s.shoot(b.x, b.y, b.ang + i * TAU / m, 74 + (b.sub % 3) * 18, { color: i % 2 ? '#ffd25a' : '#ff8fb0', kind: i % 2 ? 'star' : 'dot', shape: i % 2 ? 'star' : 'heart' });
+    if (b.sub % 12 === 0) { s.dropGifts(rand(80, s.W - 80), 3); gapRing(b, s, s.n(26), s.aimFrom(b.x, b.y), 0.28, 62, { kind: 'big', color: '#a35cff' }); }
+    return 0.2;
   },
-  /** 精英：彩虹扇 */
-  rainbowFan: (b, s) => { const a = s.aimFrom(b.x, b.y); const cols = ['#ff4f86', '#ff9f1a', '#ffd25a', '#22b573', '#3d8bff', '#a35cff']; for (let i = 0; i < 11; i++) s.shoot(b.x, b.y, a + (i - 5) * 0.11, 200 + (i % 2) * 40, { color: cols[i % 6] }); return 0.6; },
-  /** 精英：弹幕墙往下压，中间开口左右摆 */
-  wall: (b, s) => { const gapX = s.W / 2 + Math.sin(b.sub * 0.35) * s.W * 0.33; for (let x = 20; x < s.W; x += 70) if (Math.abs(x - gapX) > 90) s.shoot(x, -10, Math.PI / 2, 150, { kind: 'bar' }); return 0.55; },
+  rainbowFan: (b, s) => { const a = s.aimFrom(b.x, b.y), cols = ['#ff4f86', '#ff9f1a', '#ffd25a', '#22b573', '#3d8bff', '#a35cff'], w = 4 + s.tier; for (let i = -w; i <= w; i++) { s.shoot(b.x, b.y, a + i * 0.15, 104, { color: cols[(i + 60) % 6], shape: 'scale' }); if (s.tier) s.shoot(b.x, b.y, a + (i + .5) * 0.15, 80, { color: cols[(i + 62) % 6] }); } return 1.25; },
+  wall: (b, s) => { const gapX = s.W / 2 + Math.sin(b.sub * 0.42) * s.W * 0.3, st = 82 - s.tier * 8; for (let x = 20; x < s.W; x += st) if (Math.abs(x - gapX) > 96) s.shoot(x, -10, Math.PI / 2, 78, { kind: 'bar' }); return 1.05; },
+
+  // ---- 小室：安静、整齐、有一点烫手 ----
+  /** 三道一组的抓痕，斜着交替划过来 */
+  claw: (b, s) => { const L = b.sub % 2 ? 1 : -1, a = s.aimFrom(b.x, b.y) + L * 0.12; for (let k = -1; k <= 1; k++) for (let i = 0; i < s.n(8); i++) s.shoot(b.x + L * (i * 15 - 60) + k * 52, b.y - i * 13 + 20, a, 84 + i * 2.4, { kind: 'star', shape: 'claw', color: '#ff8a3c' }); if (s.tier) s.ring(b.x, b.y, s.n(10), b.sub, 60, 'dot', '#fff0d8'); return 1.35; },
+  /** 橘子：大弹飘下来，剥开成一圈橘瓣 */
+  orangePeel: (b, s) => { for (let i = 0; i < 1 + (s.tier > 1 ? 1 : 0); i++) { const x = rand(120, s.W - 120), y = rand(90, 250); s.shoot(b.x, b.y, Math.atan2(y + 160 - b.y, x - b.x), 74, { kind: 'big', color: '#ff9f1a', split: 2.4, petals: Math.min(13, s.n(9)), shape: 'slice' }); } b.ang += 0.6; if (b.sub % 3 === 0) s.ring(b.x, b.y, s.n(12), b.ang, 66, 'dot', '#ffd9a0'); return 0.9; },
+  /** 五线谱：五条横线上的音符按节拍往下走，每拍换一个空位 */
+  chorus: (b, s) => { const gap = s.W / 2 + Math.sin(b.sub * 0.9) * s.W * 0.32; for (let k = 0; k < 2 + s.tier; k++) for (let x = 40 + (b.sub % 2) * 35; x < s.W; x += 70) if (Math.abs(x - gap) > 80) s.shoot(x, -14 - k * 26, Math.PI / 2, 70, { kind: 'dot', shape: 'note', color: k % 2 ? '#ff8fb0' : '#fff6e6' }); return 1.9; },
+  /** 尾巴：一条长长的弹链绕着身体慢慢甩 */
+  tail: (b, s) => { b.ang += 0.075; const m = 2 + (s.tier > 1 ? 1 : 0); for (let k = 0; k < m; k++) { s.shoot(b.x, b.y, b.ang + k * TAU / m + Math.sin(b.sub * 0.09) * 1.4, 92, { color: '#ff7a2c', shape: 'scale' }); if (s.tier) s.shoot(b.x, b.y, -b.ang + k * TAU / m, 70, { color: '#ffd9a0', kind: 'q' }); } return 0.1; },
+
+  // ---- 海月薰：水、漂、慢 ----
+  /** 水母：伞是半圈弹，触手是一列往下飘、左右摆的弹 */
+  jelly: (b, s) => { const x = rand(140, s.W - 140), y = rand(70, 170), n = s.n(9); for (let i = 0; i <= n; i++) s.shoot(x + Math.cos(Math.PI + i / n * Math.PI) * 58, y + Math.sin(Math.PI + i / n * Math.PI) * 42, Math.PI / 2, 58, { color: '#9fd8ff', sway: 26, swayP: b.sub }); for (let k = -1; k <= 1; k++) for (let i = 1; i < 4 + s.tier; i++) s.shoot(x + k * 34, y + i * 24, Math.PI / 2, 58, { kind: 'dot', shape: 'drop', color: k ? '#ffb7dc' : '#ffffff', sway: 26 + i * 5, swayP: b.sub + i * 0.5 }); return 0.95; },
+  /** 潮汐：左右两边一层层的弧线慢慢推过来，中间留一条水道 */
+  tide: (b, s) => { const L = b.sub % 2 ? 1 : -1, x = L > 0 ? -20 : s.W + 20, y = 260, n = s.n(15), hole = Math.floor(rand(3, n - 3)); for (let i = 0; i < n; i++) if (Math.abs(i - hole) > 1) s.shoot(x, y, (L > 0 ? 0 : Math.PI) + L * (-0.35 + i / n * 1.75), 86, { shape: 'drop', color: i % 2 ? '#6fb8ff' : '#c8f0ff' }); if (s.tier) s.ring(b.x, b.y, s.n(9), b.sub * 0.31, 60, 'star', '#ffd9f0'); return 1.05; },
+  /** 四叶草：四片叶子的极坐标曲线，一片片张开 */
+  clover: (b, s) => { b.ang += 0.31; const n = s.n(34); for (let i = 0; i < n; i++) { const t = i / n * TAU; s.shoot(b.x, b.y, t + b.ang, 46 + 58 * Math.abs(Math.cos(2 * t)), { color: Math.abs(Math.cos(2 * t)) > 0.6 ? '#4f7cff' : '#ffd25a', kind: i % 6 ? 'dot' : 'star', shape: i % 6 ? 'dot' : 'clover' }); } return 1.7; },
+  /** 月夜：巨大的泡泡慢慢上浮，边上冒小泡 */
+  bubbles: (b, s) => { for (let i = 0; i < s.n(1.4); i++) s.shoot(rand(40, s.W - 40), s.H + 10, -Math.PI / 2, rand(40, 62), { kind: 'big', color: '#a8dcff', sway: 30, swayP: rand(0, 6) }); const a = s.aimFrom(b.x, b.y); for (let k = -1 - s.tier; k <= 1 + s.tier; k++) s.shoot(b.x, b.y, a + k * 0.26, 84, { color: '#ffb7dc' }); return 0.85; },
+
+  // ---- 豆沙：竹林、墨镜、星星 ----
+  bamboo: (b, s) => { const n = 5 + s.tier, off = (b.sub % 2) * 0.5; for (let i = 0; i < n; i++) { const x = (i + 0.5 + off) / n * s.W; for (let k = 0; k < 5; k++) s.shoot(x, -10 - k * 34, Math.PI / 2, 70, { kind: 'bar', color: k % 2 ? '#22b573' : '#8fe0a0', upright: true, shape: 'bamboo' }); } if (b.sub % 2) s.ring(b.x, b.y, s.n(12), Math.random(), 76, 'q', '#ffffff'); return 2.0; },
+  /** 墨镜反光：弹碰到左右墙壁弹回来一次 */
+  mirror: (b, s) => { b.ang += 0.4; const n = s.n(9); for (let i = 0; i < n; i++) s.shoot(b.x, b.y, 0.25 + i / n * (Math.PI - 0.5) + Math.sin(b.ang) * 0.16, 100, { color: i % 2 ? '#4f7cff' : '#dfe8ff', kind: i % 2 ? 'dot' : 'star', bounce: 1 }); return 0.72; },
+  galaxy: (b, s) => { b.ang2 += 0.0135; b.ang += b.ang2; const m = 3 + s.tier; for (let i = 0; i < m; i++) s.shoot(b.x, b.y, b.ang + i * TAU / m, 92, { color: ['#4f7cff', '#ffd25a', '#ff8fb0'][b.sub % 3], kind: b.sub % 4 ? 'dot' : 'star' }); return 0.13; },
+
+  // ---- 露蒂丝：处方、缝线、遗忘 ----
+  /** 一日三次：早中晚三轮胶囊 */
+  dose: (b, s) => { const k = b.sub % 3, col = ['#ffd25a', '#ff8fb0', '#6f7cff'][k], a = s.aimFrom(b.x, b.y), n = s.n(9); for (let i = 0; i < n; i++) s.shoot(b.x, b.y, a + (i - (n - 1) / 2) * 0.23 + k * 0.08, 78 + k * 13, { kind: 'bar', shape: 'capsule', color: col }); return k === 2 ? 1.8 : 0.55; },
+  /** 十字缝线：两列弹交叉成针脚，从两侧往下缝 */
+  stitch: (b, s) => { const x = (b.sub * 97) % (s.W - 160) + 80, n = 6 + s.tier * 2; for (let i = 0; i < n; i++) for (const d of [-1, 1]) s.shoot(x + d * (i - n / 2) * 17, 60 + i * 15, Math.PI / 2 + d * 0.1, 72, { color: d > 0 ? '#ffffff' : '#ff6f9a', shape: i % 3 ? 'dot' : 'cross' }); return 0.85; },
+  /** 遗忘曲线：环一开始很密，飞远了一颗颗消失，过一会儿又想起来 */
+  forget: (b, s) => { b.ang += 0.23; const n = s.n(24); for (let i = 0; i < n; i++) s.shoot(b.x, b.y, b.ang + i / n * TAU, 74, { color: i % 2 ? '#b99cff' : '#e6dcff', blink: i % 2 ? 2.2 : 0 }); return 1.15; },
+  /** 查房：一道慢慢横扫的手电光 + 稀疏的环 */
+  rounds: (b, s) => { if (b.sub % 4 === 1) { const L = b.sub % 8 === 1; s.beam(b.x, b.y, L ? 0.35 : Math.PI - 0.35, 1.2, 5.2, 26, L ? 0.42 : -0.42, true); } s.ring(b.x, b.y, s.n(15), b.sub * 0.21, 72, 'dot', '#8ff0d0'); return 1.5; },
+
+  // ---- 秋凛子：枫叶、御币、铃 ----
+  maple: (b, s) => { for (let i = 0; i < s.n(2); i++) s.shoot(rand(-60, s.W), -10, Math.PI / 2 - 0.25, rand(50, 78), { kind: 'star', shape: 'maple', color: ['#ff6a3c', '#ffb02e', '#e8483c'][i % 3], sway: 44, swayP: rand(0, 6) }); if (b.sub % 5 === 0) s.ring(b.x, b.y, s.n(14), Math.random(), 70, 'dot', '#fff0d8'); return 0.36; },
+  /** 四方结界：方形的弹框一层层张开，每层转一点 */
+  barrier: (b, s) => { b.ang += 0.19; const n = s.n(8); for (let e = 0; e < 4; e++) for (let i = 0; i < n; i++) { const u = i / n * 2 - 1, r = Math.hypot(1, u), a = b.ang + e * Math.PI / 2 + Math.atan2(u, 1); s.shoot(b.x, b.y, a, 66 * r, { color: e % 2 ? '#ff4f5e' : '#ffffff', shape: 'ofuda' }); } return 1.2; },
+  bell: (b, s) => { const a = s.aimFrom(b.x, b.y); for (let k = 0; k < 3; k++) gapRing(b, s, s.n(24), a + [0.5, -0.5, 0][k], 0.3, 92 - k * 14, { color: ['#ffd25a', '#ffe9a8', '#ffffff'][k] }); return 2.4; },
+
+  // ---- 南町：放大镜、通宵蹲点 ----
+  lens: (b, s) => { const x = s.px, y = s.py, n = s.n(18), r = 190; for (let i = 0; i < n; i++) { const q = i / n * TAU; if (Math.abs(Math.atan2(Math.sin(q - b.sub), Math.cos(q - b.sub))) < 0.42) continue; s.shoot(x + Math.cos(q) * r, y + Math.sin(q) * r, q + Math.PI, 0.01, { color: '#ffd9a0', acc: 26, maxSp: 74, ghost: 0.9 }); } return 2.6; },
+  stakeout: (b, s) => { b.ang += 0.5; for (let i = 0; i < 1 + s.tier; i++) s.shoot(rand(40, s.W - 40), rand(40, 260), Math.PI / 2, 12, { color: '#6f7cff', kind: 'big', acc: 22, maxSp: 92, ghost: 0.7 }); s.shoot(b.x, b.y, s.aimFrom(b.x, b.y), 96, { kind: 'dot', shape: 'scale', color: '#ffd25a' }); return 0.42; },
+
+  // ---- 病院坂灵：叫号、白色回廊 ----
+  queue: (b, s) => { const n = 4 + s.tier, x0 = (b.sub % 4 + 0.5) / 4 * s.W; for (let i = 0; i < n; i++) s.shoot(x0, -10 - i * 34, Math.PI / 2, 76, { color: '#ffffff', kind: 'q', sway: 60, swayP: 0 }); s.ring(b.x, b.y, s.n(9), b.sub * 0.4, 64, 'dot', '#9fe8d8'); return 0.75; },
+  corridor: (b, s) => { const c = s.W / 2 + Math.sin(b.sub * 0.22) * s.W * 0.28, w = 118 - s.tier * 10; for (const d of [-1, 1]) for (let k = 0; k < 2 + s.tier; k++) s.shoot(c + d * (w + k * 58), -10, Math.PI / 2, 88, { color: k ? '#cfeee6' : '#ffffff', kind: k ? 'dot' : 'big' }); if (b.sub % 6 === 0) s.shoot(b.x, b.y, s.aimFrom(b.x, b.y), 78, { kind: 'big', color: '#ff8fb0' }); return 0.42; },
 };
 
 export interface Card { name: string; hp: number; time: number; fire: string; }
-export interface BossDef { name: string; kimo: boolean; fan: number; elite: boolean; cards: Card[]; }
+export interface BossDef { name: string; kimo: boolean; fan: number; elite: boolean; cards: Card[]; /** 选了对手时，Boss 是哪个角色 */ who?: string; }
+const card = (name: string, fire: string, hp = 120, time = 32): Card => ({ name, hp, time, fire });
+/** 对手：第一幕的关底先来试探两张，第三幕是正式的一场 */
+export const RIVALS: Record<string, { name: string; cards: Card[] }> = {
+  shitsu: { name: '小室', cards: [card('猫符「三道抓痕」', 'claw'), card('橘符「剥好的橘子」', 'orangePeel'), card('歌符「深夜合唱」', 'chorus', 130), card('「尾巴不要踩」', 'tail', 150, 36)] },
+  kaoru: { name: '海月薰', cards: [card('海月「漂流的伞」', 'jelly'), card('潮符「一涨一落」', 'tide'), card('星符「四叶草星座」', 'clover', 130), card('「月夜里的泡泡」', 'bubbles', 150, 36)] },
+  dousha: { name: '李豆沙', cards: [card('竹符「竹林小路」', 'bamboo'), card('墨镜「全反射」', 'mirror'), card('星符「旋转的银河」', 'galaxy', 130), card('花符「豆沙色的花」', 'flower', 150, 36)] },
+  ludis: { name: '露蒂丝', cards: [card('处方「一日三次」', 'dose'), card('缝合「十字针脚」', 'stitch'), card('忘却「艾宾浩斯曲线」', 'forget', 130), card('「院长查房」', 'rounds', 150, 36)] },
+  rinco: { name: '秋凛子', cards: [card('枫符「秋风一阵」', 'maple'), card('御币「四方结界」', 'barrier'), card('铃符「三声铃」', 'bell', 130), card('「落叶扫不完」', 'maple', 150, 36)] },
+  nanting: { name: '南町', cards: [card('侦探「放大镜」', 'lens'), card('夜符「通宵蹲点」', 'stakeout'), card('「线索都在这里」', 'web', 140, 34)] },
+  ling: { name: '病院坂灵', cards: [card('挂号「请等叫号」', 'queue'), card('「白色回廊」', 'corridor'), card('处方「一日三次」', 'dose', 140, 34)] },
+};
+export const rivalBoss = (who: string, act: number): BossDef | null => { const r = RIVALS[who]; if (!r || act === 1) return null; return { name: r.name, kimo: false, fan: -1, elite: false, who, cards: act === 0 ? r.cards.slice(0, 2).map(c => ({ ...c, hp: Math.round(c.hp * .85) })) : r.cards }; };
 export type FoeType = 'basic' | 'triple' | 'ring' | 'flood' | 'dash' | 'sniper' | 'gift';
 /** 三幕：每幕的小兵池、精英池、关底 Boss */
 export const ACTS: { name: string; sub: string; foes: FoeType[]; elites: BossDef[]; boss: BossDef }[] = [
@@ -207,11 +269,10 @@ export function makeMap(): NodeKind[][] {
 
 // ---------- 难度 ----------
 export type DiffId = 'easy' | 'normal' | 'hard' | 'lunatic';
-/** bullet 弹速、fire 开火频率、hp 敌人血量、spawn 刷怪速度、cap 同屏杂兵上限增减、life 血量增减、score 得分倍率 */
-export const DIFFS: Record<DiffId, { name: string; en: string; text: string; color: string; bullet: number; fire: number; hp: number; spawn: number; cap: number; life: number; score: number }> = {
-  // 对齐东方 Project 的 Easy / Normal / Hard / Lunatic：难度主要体现在弹幕的密度和速度上，敌人血量差得不多
-  easy: { name: '轻松', en: 'Easy', text: 'Easy：弹幕又慢又稀，血多两格。适合先熟悉玩法。', color: '#5ac88a', bullet: 0.85, fire: 0.85, hp: 0.85, spawn: 0.9, cap: -1, life: 2, score: 0.5 },
-  normal: { name: '普通', en: 'Normal', text: 'Normal：要认真躲的标准难度。', color: '#6fa6ee', bullet: 1.1, fire: 1.35, hp: 1, spawn: 1.1, cap: 0, life: 0, score: 1 },
-  hard: { name: '困难', en: 'Hard', text: 'Hard：弹更快更密，需要背板和擦弹。', color: '#ff9f1a', bullet: 1.25, fire: 1.7, hp: 1.15, spawn: 1.25, cap: 1, life: 0, score: 1.6 },
-  lunatic: { name: '豆沙船', en: 'Lunatic', text: 'kimo熊大量入侵！警告！警告！（弹幕速度与密度大幅上升，血量减少一格）', color: '#e83a5a', bullet: 1.4, fire: 2.1, hp: 1.3, spawn: 1.45, cap: 2, life: -1, score: 2.5 },
+/** 学东方的做法：四档速度几乎一样慢，难度来自密度（dens）、花样（符卡里的 lv）和开火节奏（fire） */
+export const DIFFS: Record<DiffId, { name: string; en: string; text: string; color: string; lv: number; dens: number; bullet: number; fire: number; hp: number; spawn: number; cap: number; life: number; score: number }> = {
+  easy: { name: '轻松', en: 'Easy', text: 'Easy：弹幕又慢又稀，血多两格。适合先熟悉玩法。', color: '#5ac88a', lv: 0, dens: 0.7, bullet: 0.85, fire: 0.85, hp: 0.85, spawn: 0.85, cap: -1, life: 2, score: 0.5 },
+  normal: { name: '普通', en: 'Normal', text: 'Normal：弹幕慢，但要认真找缝。', color: '#6fa6ee', lv: 1, dens: 1, bullet: 0.95, fire: 1, hp: 1, spawn: 1, cap: 0, life: 0, score: 1 },
+  hard: { name: '困难', en: 'Hard', text: 'Hard：弹更密、花样多一层，速度还是慢的。按住 Shift 慢慢钻。', color: '#ff9f1a', lv: 2, dens: 1.35, bullet: 1, fire: 1.12, hp: 1.12, spawn: 1.15, cap: 1, life: 0, score: 1.6 },
+  lunatic: { name: '豆沙船', en: 'Lunatic', text: 'kimo熊大量入侵！警告！警告！（弹幕铺满全屏，靠缝隙过活，血量减少一格）', color: '#e83a5a', lv: 3, dens: 1.75, bullet: 1.05, fire: 1.22, hp: 1.25, spawn: 1.3, cap: 2, life: -1, score: 2.5 },
 };

@@ -164,3 +164,12 @@ export function addDoushaAccessories(vrm: VRM) {
   const headBone = vrm.humanoid.getRawBoneNode('head');
   if (headBone) { braid.position.set(-0.088, -0.02, 0.065); headBone.add(braid); }
 }
+
+/** 睡成一个圈的灰猫（收留的那只流浪猫） */
+export function sleepyCat() {
+  const g = new THREE.Group(), L = (c: number) => new THREE.MeshLambertMaterial({ color: c }), grey = L(0x8f8f9a), dark = L(0x6c6c78), pink = L(0xf0a8a8), line = L(0x3a3440); const S = (m: THREE.Material, r: number, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 26, 18), m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); g.add(o); return o; };
+  const cushion = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.27, 0.07, 34), L(0xe8785a)); cushion.position.y = 0.035; const rim = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.042, 12, 40), L(0xf49a78)); rim.rotation.x = Math.PI / 2; rim.position.y = 0.075; g.add(cushion, rim);
+  const body = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.082, 18, 44, 5.3), grey); body.rotation.set(Math.PI / 2, 0, 0.7); body.position.y = 0.13; g.add(body); S(grey, 0.1, 0, 0.12, 0, 1, 0.8, 1); for (let i = 0; i < 5; i++) { const a = 2.2 + i * 0.42; const st = new THREE.Mesh(new THREE.TorusGeometry(0.083, 0.009, 8, 20, 2.2), dark); st.position.set(Math.cos(a) * 0.115, 0.13, Math.sin(a) * 0.115); st.rotation.set(0, -a, 0.45); g.add(st); }
+  const h = new THREE.Group(); h.position.set(0.1, 0.17, 0.1); h.rotation.set(0.25, 0.55, -0.3); g.add(h); const H = (m: THREE.Material, r: number, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); h.add(o); }; H(grey, 0.078, 0, 0, 0, 1.08, 0.92, 1); H(L(0xd8d4dc), 0.032, 0, -0.018, 0.06, 1.3, 0.8, 0.8); H(pink, 0.008, 0, -0.006, 0.086, 1.2, 0.8, 0.8); for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.ConeGeometry(0.029, 0.05, 14), grey); e.position.set(s * 0.045, 0.072, 0); e.rotation.z = -s * 0.25; h.add(e); const c = new THREE.Mesh(new THREE.TorusGeometry(0.013, 0.0028, 6, 14, Math.PI), line); c.position.set(s * 0.031, 0.008, 0.071); c.rotation.z = Math.PI; h.add(c); }
+  const tail = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.026, 10, 30, 1.9), dark); tail.rotation.set(Math.PI / 2, 0, -0.6); tail.position.y = 0.11; g.add(tail); return g;
+}

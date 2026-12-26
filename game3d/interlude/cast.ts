@@ -2,15 +2,15 @@
 // 间章的两位主角：加载、统一画风、动作、表情、摆动。
 //  - 豆沙：psplive 官方 3D 模型「熊猫大墨镜」李豆沙（模型制作 MoyerWind），Blender 转成 GLB。
 //  - 小室：VRoid 官方样例拼出来的（见 vrmchars.ts）。
-// 两人用同一套卡通着色（toonify），动作都来自 Quaternius Universal Animation Library（CC0），
-// 通过 Retargeter 实时套到各自的骨骼上。
+// 几个人用同一套卡通着色（toonify）；动作按各自的骨架现算（见 motion.ts）。
 // ============================================================
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
   VRM, VRMSpringBoneManager, VRMSpringBoneJoint, VRMSpringBoneCollider, VRMSpringBoneColliderShapeSphere,
 } from '@pixiv/three-vrm';
-import { Retargeter, UE_TO_DOUSHA } from './retarget';
+import { UE_TO_DOUSHA } from './retarget';
+import { Motion, type Style } from './motion';
 import { buildShitsu, makeBlinker, updateLap } from './vrmchars';
 import { charMaterial, newCharLight, type CharLight } from './gfx/toon';
 
@@ -37,17 +37,6 @@ function toonifyTree(root: THREE.Object3D, light: CharLight) {
   });
 }
 
-// ---------- 动作库 ----------
-interface AnimLib { scene: THREE.Object3D; clips: THREE.AnimationClip[]; }
-let libPromise: Promise<AnimLib> | null = null;
-export function loadAnimLib() {
-  libPromise ??= (async () => {
-    const [a, b] = await Promise.all([gltf.loadAsync(BASE + 'anim1.glb'), gltf.loadAsync(BASE + 'anim2.glb')]);
-    return { scene: a.scene, clips: [...a.animations, ...b.animations] };
-  })();
-  return libPromise;
-}
-
 /** UE 骨骼名 → VRoid（VRM）骨骼名 */
 export const UE_TO_VROID: Record<string, string> = {
   pelvis: 'J_Bip_C_Hips', spine_01: 'J_Bip_C_Spine', spine_02: 'J_Bip_C_Chest', spine_03: 'J_Bip_C_UpperChest',
@@ -68,49 +57,30 @@ for (const s of ['l', 'r'] as const) {
 // ---------- 演员 ----------
 export type Clip = 'Idle_Loop' | 'Idle_Talking_Loop' | 'Walk_Loop' | 'Jog_Fwd_Loop' | 'Interact' | 'PickUp_Table' | 'Sitting_Enter'
   | 'Sitting_Idle_Loop' | 'Sitting_Exit' | 'Sitting_Talking_Loop' | 'Fixing_Kneeling' | 'Dance_Loop' | 'Crouch_Idle_Loop'
-  | 'Walk_Carry_Loop' | 'Yes' | 'Idle_No_Loop' | 'Chest_Open' | 'Idle_FoldArms_Loop' | 'Consume';
+  | 'Walk_Carry_Loop' | 'Yes' | 'Idle_No_Loop' | 'Chest_Open' | 'Idle_FoldArms_Loop' | 'Consume' | 'Wave' | 'Bow' | 'Cheer';
 
 const _q = new THREE.Quaternion();
+/** 每个人的仪态：豆沙蹦蹦跳跳、小室文静、薰活泼爱背着手 */
+export const STYLE: Record<'dousha' | 'shitsu' | 'kaoru', Style> = {
+  dousha: { gap: .038, toe: 8, open: 19, rest: ['side'], lively: 1.2, bounce: 1.2, front: .19, swing: .5, lapz: .4 },
+  shitsu: { gap: .036, toe: 3, open: 8, rest: ['front', 'hold', 'side'], lively: .7, bounce: .8, front: .135 },
+  kaoru: { gap: .038, toe: 6, open: 15, rest: ['back', 'side', 'front'], lively: 1.3, bounce: 1.1, front: .18 },
+};
 export class Actor {
   /** 放进场景、可以移动/旋转的外层 */
   readonly object = new THREE.Group();
   light: CharLight = newCharLight(); headBone: THREE.Object3D | null = null;
-  private src: THREE.Object3D;
-  private mixer: THREE.AnimationMixer;
-  private actions = new Map<string, THREE.AnimationAction>();
   current = '';
-  private onceDone: (() => void) | null = null;
-  private retarget!: Retargeter;
+  motion: Motion;
   springs: VRMSpringBoneManager | null = null;
   extraUpdate: ((dt: number) => void)[] = [];
   face: Record<string, number> = {};
   private faceMeshes: THREE.Mesh[] = [];
 
-  constructor(public body: THREE.Object3D, lib: AnimLib, map: Record<string, string>, keep: Record<string, number> = {}) {
-    this.src = lib.scene.clone(true);
-    this.src.visible = false;
-    this.object.add(body, this.src);
-    this.mixer = new THREE.AnimationMixer(this.src);
-    for (const c of lib.clips) this.actions.set(c.name, this.mixer.clipAction(c));
-    // rest：源摆成 A_TPose 第一帧，目标保持自己的 rest
-    const tpose = this.actions.get('A_TPose');
-    if (tpose) { tpose.play(); this.mixer.setTime(0); }
-    this.retarget = new Retargeter(this.src, body, map, keep);
-    tpose?.stop();
-    this.mixer.addEventListener('finished', () => { const f = this.onceDone; this.onceDone = null; f?.(); });
-  }
+  constructor(public body: THREE.Object3D, map: Record<string, string>, style: Style) { this.object.add(body); this.motion = new Motion(this.object, body, map, style); }
 
-  /** 播动作。loop=false 时播完回调 done（并停在最后一帧） */
-  play(name: Clip, { fade = 0.25, loop = true, speed = 1, done }: { fade?: number; loop?: boolean; speed?: number; done?: () => void } = {}) {
-    if (this.current === name && loop) return;
-    const next = this.actions.get(name); if (!next) return;
-    const prev = this.actions.get(this.current);
-    next.reset(); next.setEffectiveTimeScale(speed); next.setEffectiveWeight(1);
-    next.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); next.clampWhenFinished = !loop;
-    next.play();
-    if (prev && prev !== next) prev.crossFadeTo(next, fade, false);
-    this.current = name; this.onceDone = done ?? null;
-  }
+  /** 播动作。loop=false 时播完回调 done */
+  play(name: Clip, o: { fade?: number; loop?: boolean; speed?: number; done?: () => void } = {}) { if (this.current === name && (o.loop ?? true)) return; this.current = name; this.motion.play(name, o); }
 
   setFaceMeshes(meshes: THREE.Mesh[]) { this.faceMeshes = meshes; }
   applyFace(extra: Record<string, number> = {}) {
@@ -122,8 +92,7 @@ export class Actor {
   }
 
   update(dt: number) {
-    this.mixer.update(dt);
-    this.retarget.apply();
+    this.motion.update(dt);
     this.body.updateMatrixWorld(true);
     for (const f of this.extraUpdate) f(dt);
     this.springs?.update(dt); this.aimHead();
@@ -200,11 +169,11 @@ function blinker(actor: Actor, rest: Record<string, number> = {}) {
 }
 const faceMeshes = (body: THREE.Object3D) => { const f: THREE.Mesh[] = []; body.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && m.morphTargetDictionary?.['まばたき'] !== undefined) f.push(m); }); return f; };
 export async function loadDousha(): Promise<Actor> {
-  const [g, lib] = await Promise.all([gltf.loadAsync(BASE + 'dousha.glb'), loadAnimLib()]);
+  const g = await gltf.loadAsync(BASE + 'dousha.glb');
   const body = g.scene;
   const light = newCharLight(); toonifyTree(body, light);
   // 上臂留一点张开：外套是滑肩款，毛领搭在上臂上
-  const actor = new Actor(body, lib, UE_TO_DOUSHA, { upperarm_l: 0.12, upperarm_r: 0.12 });
+  const actor = new Actor(body, UE_TO_DOUSHA, STYLE.dousha);
   actor.light = light; actor.headBone = body.getObjectByName('Head') ?? null; actor.captureHead();
   const { mgr } = springs(body, DOUSHA_RULES);
   if (!(globalThis as any).__nospring) actor.springs = mgr;
@@ -219,20 +188,35 @@ export async function loadDousha(): Promise<Actor> {
 /** 模型制作：婷_TiNg-（海月薰kaoru / psplive）。没有二次分发授权，文件不在仓库里：本地有就加载，没有返回 null */
 export async function loadKaoru(): Promise<Actor | null> {
   const url = BASE + 'kaoru.glb'; const r = await fetch(url).catch(() => null); if (!r?.ok) return null; const buf = await r.arrayBuffer(); if (new DataView(buf).getUint32(0, true) !== 0x46546c67) return null; // 开发服务器找不到文件时会给首页
-  const [g, lib] = await Promise.all([gltf.parseAsync(buf, BASE), loadAnimLib()]); const body = g.scene, light = newCharLight(); toonifyTree(body, light);
-  const actor = new Actor(body, lib, UE_TO_DOUSHA, { upperarm_l: 0.1, upperarm_r: 0.1 }); actor.light = light; actor.headBone = body.getObjectByName('Head') ?? null; actor.captureHead();
+  const g = await gltf.parseAsync(buf, BASE); const body = g.scene, light = newCharLight(); toonifyTree(body, light);
+  const actor = new Actor(body, UE_TO_DOUSHA, STYLE.kaoru); actor.light = light; actor.headBone = body.getObjectByName('Head') ?? null; actor.captureHead();
   actor.springs = springs(body, KAORU_RULES).mgr; actor.setFaceMeshes(faceMeshes(body)); actor.face = { 口角上げ: .4 }; blinker(actor); actor.play('Idle_Loop', { fade: 0 }); return actor;
+}
+
+// ---------- 替身 ----------
+/** 公开版的替身（tools/studio/people.py 生成，正常比例）：骨架是 VRoid 的，头发、衣摆、飘带是 S_ 开头的摆动骨骼 */
+const ALT_RULES: Rule[] = [
+  [/^S_ahoge/, { stiffness: 5, gravityPower: 0, dragForce: 0.6, hitRadius: 0.005 }, false],
+  [/^S_tail|^S_hair/, { stiffness: 1.5, gravityPower: 0.16, dragForce: 0.6, hitRadius: 0.012 }, false],
+  [/^S_charm/, { stiffness: 1.2, gravityPower: 0.35, dragForce: 0.5, hitRadius: 0.008 }, false],
+  [/^S_sash/, { stiffness: 1.8, gravityPower: 0.14, dragForce: 0.65, hitRadius: 0.012 }, true],
+  [/^S_coat|^S_skirt/, { stiffness: 3.4, gravityPower: 0.12, dragForce: 0.75, hitRadius: 0.03 }, true],
+];
+export async function loadAlt(file: string, style: Style): Promise<Actor> {
+  const g = await gltf.loadAsync(BASE + file), body = g.scene, light = newCharLight(); toonifyTree(body, light);
+  const actor = new Actor(body, UE_TO_VROID, style); actor.light = light; actor.headBone = body.getObjectByName('J_Bip_C_Head') ?? null; actor.captureHead();
+  actor.springs = springs(body, ALT_RULES).mgr; actor.setFaceMeshes(faceMeshes(body)); actor.face = { 口角上げ: .5 }; blinker(actor); actor.play('Idle_Loop', { fade: 0 }); return actor;
 }
 
 // ---------- 小室 ----------
 export async function loadShitsu(): Promise<Actor> {
-  const [c, lib] = await Promise.all([buildShitsu(BASE, { base: 'shitsu_base.vrm', hair: 'shitsu_hair.vrm', skirt: 'shitsu_skirt.vrm', legs: 'skin_legs.vrm' }), loadAnimLib()]);
+  const c = await buildShitsu(BASE, { base: 'shitsu_base.vrm', hair: 'shitsu_hair.vrm', skirt: 'shitsu_skirt.vrm', legs: 'skin_legs.vrm' });
   const vrm: VRM = c.vrm;
   vrm.humanoid.autoUpdateHumanBones = false; // 动作直接写原始骨骼
   // VRM 的原始骨骼里，人形骨骼在 rest 下保持原样；先把 normalized 的放松姿势撤掉
   vrm.humanoid.resetRawPose();
   const light = newCharLight(); toonifyTree(vrm.scene, light);
-  const actor = new Actor(vrm.scene, lib, UE_TO_VROID);
+  const actor = new Actor(vrm.scene, UE_TO_VROID, STYLE.shitsu);
   (actor as any).char = c; actor.light = light; actor.headBone = vrm.humanoid.getRawBoneNode('head'); actor.captureHead();
   const blink = makeBlinker(vrm);
   actor.extraUpdate.push(dt => {

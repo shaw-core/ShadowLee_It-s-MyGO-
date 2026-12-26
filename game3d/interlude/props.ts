@@ -474,3 +474,6 @@ export function iconSprite(kind: 'paw' | 'heart' | 'dots' | 'bang' | 'note') {
   s.scale.setScalar(0.22); s.renderOrder = 10;
   return s;
 }
+
+/** 手里拿的那只橘子 */
+export function makeOrangeFruit() { const g = new THREE.Group(); const o = new THREE.Mesh(new THREE.SphereGeometry(0.05, 22, 16), new THREE.MeshLambertMaterial({ color: 0xf7922a })); o.scale.y = 0.87; const lf = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), new THREE.MeshLambertMaterial({ color: 0x4f9a4a })); lf.position.set(0.008, 0.046, 0); lf.scale.set(1.8, 0.4, 0.9); lf.rotation.z = 0.4; const st = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.004, 0.012, 6), new THREE.MeshLambertMaterial({ color: 0x5a4a2a })); st.position.y = 0.046; g.add(o, lf, st); return g; }
