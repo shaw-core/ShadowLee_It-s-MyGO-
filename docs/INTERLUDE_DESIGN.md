@@ -71,9 +71,13 @@ python tools/studio/bake.py cafe --mid    # 正式画质
 - `world/bag.ts`：背包和展示架。
 - `arcade/`：音乐游戏（谱面在 `public/interlude/songs/`，由 `charts.ts` 按难度取用）、赛车、娃娃机。
 - `cards.ts`、`carve.ts`、`hanami.ts`、`tenhalf.ts`：四种桌游的规则和牌面，规则与之前一致；`tablecast.ts` 和 `cardTable.ts` 是围着桌子坐的 3D 场面。
-- `danmaku.ts`、`shipbg.ts`、`shipbullets.ts` 等：厕所大战。
+- `danmaku.ts`、`shipbg.ts`、`shipbullets.ts` 等：厕所大战。章节、关卡、道具和 Boss 的数值在 `danmakuData.ts`，全部对话在 `danmakuTalk.ts`，结局插画由 `tools/portraits/endings.mjs` 在家的场景里拍。
+- `core/bgmfiles.ts`：间章用的曲子和出处；哪个地方放哪首在 `world/` 各文件里用 `score.scene('<id>')` 指定。文件加载不到时退回 `core/tracks.ts` 里自己写的合成曲。
 - `cast.ts`、`motion.ts`：角色载入和动作。动作是按每个人的身材实时算出来的，不再用动作文件。
 - `outdoor/state.ts`：存档，键名和结构没有改，老存档可以直接用。
+
+### 入口
+「她们的房间」墙上只有一张照片，点它直接进间章（上面策划稿里的八张照片没有采用）。
 
 ### 角色模型
 公开版的海月薰、露蒂丝、秋凛子、南町、病院坂灵用的是自己做的替身（`alt_*.glb`）。如果本机的 `public/interlude/` 里有对应的 `kaoru.glb`、`lds.glb`、`rinco.glb`、`nanting.glb`、`ling.glb`，构建时会自动改用它们。这几个文件名已经写进 `.gitignore`，**没有权利人的书面同意不要提交，也不要把带着它们的 `dist` 发到网上**。
