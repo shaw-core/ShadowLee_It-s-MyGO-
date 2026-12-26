@@ -260,6 +260,7 @@ def wall(w, h, t, holes=(), col=True, skip=''):
         x0, x1, y0b, y1 = max(0, x0), min(w, x1), max(0, y0), min(h, y1)
         edge((x0, y1, 0), (x0, y0b, 0), [1, 0, 0]); edge((x1, y0b, 0), (x1, y1, 0), [-1, 0, 0]); edge((x1, y1, 0), (x0, y1, 0), [0, -1, 0])
         if y0 > 0: edge((x0, y0b, 0), (x1, y0b, 0), [0, 1, 0])
+        if y0 > .3: cs.append(cbox(x1 - x0, y1 - y0b, t * .6, ((x0 + x1) / 2, (y0b + y1) / 2, 0)))     # 窗洞：人和镜头都过不去
     edge((0, 0, 0), (0, h, 0), [-1, 0, 0]); edge((w, h, 0), (w, 0, 0), [1, 0, 0]); edge((0, h, 0), (w, h, 0), [0, 1, 0])
     F = np.concatenate(F); P = np.concatenate(P); N = np.concatenate(N).astype(float)
     a, b, c = P[F[:, 0]], P[F[:, 1]], P[F[:, 2]]; flip = np.einsum('ij,ij->i', np.cross(b - a, c - a), N[F[:, 0]]) < 0; F[flip] = F[flip][:, ::-1]
@@ -323,6 +324,9 @@ class Area(Group):
     def rectlight(s, x, y, z, w, h, color=0xfff0dc, power=40, rx=-90, ry=0, layer='lamp'): s.lights.append(dict(p=(x, y, z), c=color, w=power, area=(w, h), rx=rx, ry=ry, layer=layer))
     def spot(s, name, x, y, z): s.spots[name] = (round(x, 3), round(y, 3), round(z, 3)); return s
     def probe(s, x0, x1, z0, z1, y=0.0, step=1.0): s.probes.append((x0, x1, z0, z1, y, step))
+    def shell(s, x0, x1, z0, z1, h):
+        """没有窗的室内：外面再套一层，烘焙时外头的光不会从接缝漏进来"""
+        cx, cz = (x0 + x1) / 2, (z0 + z1) / 2; k = dict(col=False, dens=.02); s.b(x1 - x0, .2, z1 - z0, 'concrete', 0x808080, cx, h + .5, cz, **k); [s.b(.2, h + 1.6, z1 - z0, 'concrete', 0x808080, x, -1, cz, **k) for x in (x0, x1)]; [s.b(x1 - x0, h + 1.6, .2, 'concrete', 0x808080, cx, -1, z, **k) for z in (z0, z1)]
     def block(s, w, h, d, x, y, z, ry=0):
         """只有碰撞、看不见的空气墙"""
         p, f = cbox(w, h, d); s.cols.append((p @ rotm(0, ry).T + np.array([x, y + h / 2, z]), f))

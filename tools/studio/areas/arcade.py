@@ -1,5 +1,5 @@
 """电玩城：地毯、霓虹、太鼓、音游、推币机、抓娃娃、大头贴。"""
-from street import *
+from mascot import *
 from shotengai import claw, claw_arm, toys
 from town import gacha_machine
 def cab(n='arc0', c=0x5a3ad0, neon=0xff5ac8):
@@ -60,14 +60,14 @@ def build():
         a.light(xx0, 2.5, -.7, 0xffc0f0, 60, .3)
     for x, z, c in ((-3.25, -1.6, 0xe8483a), (3.2, .2, 0x3f8cf0), (5.6, -.7, 0xffc83a)): a.place(stool(0x3a3a44, .5, .16, 'leather', c), x, 0, z)
     # 东墙：柜台 + 奖品墙
-    ct = G(); ct.b(3.0, 1.05, .7, 'plain', 0x3a2a7a, 0, 0, 0, r=.03); ct.b(3.1, .05, .8, 'plain', 0xffffff, 0, 1.05, 0, r=.01); [ct.add(tube([(-1.45, y, .36), (1.45, y, .36)], .016, 6), 'emit', c, em=5, col=False) for y, c in ((.3, 0xff5ac8), (.6, 0x5ae0ff))]; [ct.add(plush_panda(.42, pal2(i)), None, at=(-1.2 + i * .42, 1.1, -.1), col=False) for i in range(4)]; a.place(ct, 8.3, 0, 3.6, -90); a.dyn('staff', critter('cat', 0x5a5a68, 0xff5ac8, 'cap'), (9.0, 0, 3.9), -90, npc=1)
+    ct = G(); ct.b(3.0, 1.05, .7, 'plain', 0x3a2a7a, 0, 0, 0, r=.03); ct.b(3.1, .05, .8, 'plain', 0xffffff, 0, 1.05, 0, r=.01); [ct.add(tube([(-1.45, y, .36), (1.45, y, .36)], .016, 6), 'emit', c, em=5, col=False) for y, c in ((.3, 0xff5ac8), (.6, 0x5ae0ff))]; [ct.add(plush_panda(.42, pal2(i)), None, at=(-1.2 + i * .42, 1.1, -.1), col=False) for i in range(4)]; a.place(ct, 8.3, 0, 3.6, -90); a.dyn('staff', mascot(27, 1.25, up=0.82), (9.0, 0, 3.9), -90, npc=2)
     sh = G(); [sh.b(3.0, .04, .34, 'plain', 0xf4f0ff, 0, y, 0, r=.01, col=False) for y in (1.3, 1.85, 2.4)]; [sh.add(plush_panda(rnd(.36, .44), pick([0xe03a34, 0x3f8cf0, 0xffc83a, 0x5ab06a])) if (i + j) % 3 else box(.3, .34, .24, .02, col=False), None if (i + j) % 3 else 'plain', pal2(i * 2 + j), (-1.25 + i * .5, y + (.02 if (i + j) % 3 else .19), 0), dens=.5, col=False) for j, y in enumerate((1.32, 1.87, 2.42)) for i in range(6)]; a.add(sh, None, at=(X - .2, 0, 3.6), ry=-90); a.light(8.9, 2.7, 3.6, 0xffe8d0, 40, .3)
     for i in range(6):
         for s_ in (-1, 1): q = G(); q.add(tube([(0, 0, 0), (0, .3, 0)], .006, 5), 'metal', STEEL, col=False); q.b(.62, .62, .05, 'plain', [0xff5ac8, 0x5a7aff, 0xffb040, 0x23c2a9, 0x9a5fe0, 0xff6a5a][i], 0, -.62, 0, r=.03, col=False); [q.add(decal(['sg_star', 'sg_note', 'sg_panda', 'sg_fish', 'sg_mic', 'sg_star'][i], .52, glow=1.8), None, at=(0, -.31, k * .028), ry=0 if k > 0 else 180) for k in (-1, 1)]; a.add(q, None, at=(s_ * 2.1, H - .28, -5.6 + i * 2.2), dens=.6)
     a.place(bench(1.6, 0xff5ac8, 0x3a3a5a), 3.4, 0, Z - .5, 180); a.place(bench(1.6, 0x5ac8ff, 0x3a3a5a), -3.4, 0, Z - .5, 180); a.place(plant_pot(.24, .44, 18, .7, .09, pot=0xff8ac0), 1.9, 0, Z - .4); a.place(plant_pot(.24, .44, 18, .7, .09, pot=0x5ac8ff), -1.9, 0, Z - .4)
     a.b(2.8, .1, .2, 'metal', STEEL, 0, 2.5, Z, col=False); a.b(2.8, 2.6, .02, 'emit', 0xffd0a0, 0, 0, Z + .6, em=.8, col=False); a.add(quad(2.7, 2.5), 'glass', 0xf0f8ff, (0, 1.25, Z + .05), ry=180, col=False); [a.b(.06, 2.5, .08, 'metal', STEEL, x, 0, Z, col=False) for x in (-1.36, 0, 1.36)]; a.block(3, 3, .1, 0, 0, Z - .05); a.b(2.6, .015, 1.2, 'plush', 0x5a3ad0, 0, 0, Z - .8, col=False)
     [a.add(decal(n, .62, glow=1.1), None, at=(X - .015, 1.6, z), ry=-90) for n, z in (('po_idol', .2), ('po_wink', .95), ('po_witch', -.55), ('po_cake', 6.2))]
-    for i, (k, c, t, p, x, z, r) in enumerate((('shiba', 0xe89a4a, 0x3f8cf0, 'headphones', 3.05, -.7, 90), ('rabbit', 0xfff4f0, 0xffc83a, 'bag', -8.4, -.1, -90), ('penguin', 0x3a4a6a, 0xe8583a, None, 1.75, -.4, -90), ('bear', 0xb98a5a, 0x5ab06a, 'cap', -5.75, -.7, 90), ('sheep', 0xf4f0ea, 0xff7ab0, 'headphones', -2.75, -5.75, 180), ('cat', 0xf0a050, 0x3ad0ff, 'scarf', 5.35, -5.7, 180))): a.dyn(f'npc{i}', critter(k, c, t, p), (x, 0, z), r, npc=1)
+    for i, (k, x, z, r) in enumerate(((13, 3.05, -.7, 90), (23, -8.4, -.1, -90), (22, 1.75, -.4, -90), (5, -5.75, -.7, 90), (16, -2.75, -5.75, 180), (1, 5.35, -5.7, 180))): a.dyn(f'npc{i}', mascot(k, 1.25), (x, 0, z), r, npc=2)
     a.probe(-9.0, 9.0, -6.2, 7.2, 0, 1.4)
     for n, p in dict(spawn=(0, 0, 6.2), exit=(0, 0, 7.2), taiko=(-7.6, 0, -5.45), mai=(-4.5, 0, -5.75), chuni=(3.1, 0, -5.7), race=(6.6, 0, -4.6), raceSeat=(7.1, .28, -4.6), pusher=(0, 0, 1.3), claw=(-8.35, 0, -2.6), claw2=(-8.35, 0, -1.35), puri=(-7.1, 0, 5.0), counter=(7.3, 0, 3.6)).items(): a.spot(n, *p)
     a.meta = dict(screens=dict(mai=dict(p=(-4.5, 1.32, -7.134), r=.575, ry=0), chuni=dict(p=(3.1, 1.74, -7.348), w=1.66, h=1.0, ry=0), taiko=dict(p=(-7.6, 2.025, -7.034), w=1.5, h=.95, ry=0), race=dict(p=(8.53, 1.36, -4.6), w=1.0, h=.6, ry=-90)), claws=[dict(p=(-9.4, 0, -2.6), ry=90), dict(p=(-9.4, 0, -1.35), ry=90)],

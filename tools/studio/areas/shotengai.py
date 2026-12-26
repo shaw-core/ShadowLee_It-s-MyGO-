@@ -1,5 +1,5 @@
 """商店街：带拱顶的小商店街，两排店面。沿 z 走，入口在 +z。"""
-from street import *
+from mascot import *
 from town import shop, counter_items, gacha_machine
 def claw(c=0xff7ab0, fill=False):
     """抓娃娃机。fill=False 的两台能玩：里面的娃娃由运行时放（要参与物理）"""
@@ -10,16 +10,16 @@ def claw_arm(): g = G(); g.add(cyl(.05, .09, 16, .042), 'metal', STEEL, col=Fals
 def prong(): g = G(); g.add(tube(bez((0, 0, 0), (0, -.05, .13), (0, -.12, .15), (0, -.185, .035), n=8), .0085, 7, taper=np.linspace(1.2, .7, 9)), 'metal', STEEL, col=False); g.add(sphere(.014, 8, 6), 'metal', GOLD, (0, -.185, .035), col=False); g.add(sphere(.013, 8, 6), 'metal', GOLD, col=False); return g
 def toys(a):
     """能抓的奖品（运行时复制多份参与物理）"""
-    def mini(k, c): g = critter(k, c, c); return G().add(g, None, sc=.27)
+    def mini(k): return mascot(k, .4)
     o = G(); o.add(sphere(.085, 16, 11, .9), 'plush', 0xff9422, (0, .08, 0), col=False); o.add(sphere(.018, 8, 5), 'plain', 0x3f7a3a, (0, .155, 0), col=False); o.add(leaf_blade(.06, .03), 'plain', 0x4f9a4a, (0, .155, 0), col=False); [o.add(sphere(.009, 7, 5), 'plain', INK, (s * .03, .095, .079), col=False) for s in (-1, 1)]
-    for i, t in enumerate((plush_panda(.36, 0xe03a34), mini('penguin', 0x3a4a7a), mini('cat', 0xf0a050), o)): a.dyn(f'toy{i}', t, (0, 0, 0), visible=False)
+    for i, t in enumerate((plush_panda(.36, 0xe03a34), mini(9), mini(26), o)): a.dyn(f'toy{i}', t, (0, 0, 0), visible=False)
     a.dyn('prong', prong(), (0, 0, 0), visible=False)
 def build():
     seed('shotengai'); a = Area('shotengai', lm=3072, sun=(-14, 10, 10), spp=(80, 48, 128)); a.chunk = 14; Z0, Z1 = -19, 8; W2 = 3.0
     a.b(6.0, .2, 30, 'paver', 0xf4e4d0, 0, -.2, -5.5); [a.b(.24, .004, 30, 'plain', 0xe08a5a, s * 1.6, 0, -5.5, col=False) for s in (-1, 1)]; [a.add(decal('paw' if i % 2 else 'sg_star', .5), None, at=(0, .004, 6 - i * 3.4), rx=-90) for i in range(8)]; a.b(40, .2, 6, 'asphalt', 0xa8a8b0, 0, -.2, 12.4, dens=.6); a.b(40, .2, 5, 'asphalt', 0xa8a8b0, 0, -.2, -23, dens=.5)
     # 左排（x −3，朝 +x）、右排（朝 −x）
     def L(g, z, s): a.add(g, None, at=(s * W2, 0, z), ry=-90 * s)
-    def tai(g, z): g.b(3.0, 1.0, .4, 'wood', 0xf0c878, 0, 0, z + .1, col=False); g.b(1.4, .1, .4, 'metal', 0x3a3a40, -.4, 1.0, z + .1, col=False); [g.add(fishcake(), None, at=(-.95 + i * .28, 1.12, z + .1 + (i % 2) * .1), ry=90, col=False) for i in range(5)]; [g.add(fishcake(), None, at=(.7 + i * .2, 1.05 + i * .02, z + .12), ry=70, col=False) for i in range(4)]; g.add(critter('shiba', 0xe89a4a, 0xf0a030, 'apron'), None, at=(.2, .3, z - .3), col=False)
+    def tai(g, z): g.b(3.0, 1.0, .4, 'wood', 0xf0c878, 0, 0, z + .1, col=False); g.b(1.4, .1, .4, 'metal', 0x3a3a40, -.4, 1.0, z + .1, col=False); [g.add(fishcake(), None, at=(-.95 + i * .28, 1.12, z + .1 + (i % 2) * .1), ry=90, col=False) for i in range(5)]; [g.add(fishcake(), None, at=(.7 + i * .2, 1.05 + i * .02, z + .12), ry=70, col=False) for i in range(4)]; g.add(mascot(21, 1.1, up=0.72), None, at=(.2, 0, z - .3), col=False)
     def panda(g, z): counter_items('toys')(g, z)
     def rec(g, z): shelf_goods(g, 3.2, 2.0, z - .25, ('lp',), 5, 0); g.b(2.6, .7, .45, 'wood', OAK, .3, 0, z + .15, col=False); [g.add(decal(f'lp{i % 4}', .28), None, at=(-.8 + i * .3, .86, z + .2), rx=-16, col=False) for i in range(8)]
     def yoro(g, z): shelf_goods(g, 3.6, 1.9, z - .2, ('bag', 'box', 'bread'), 5, 0)
@@ -49,7 +49,7 @@ def build():
     for i, x in enumerate((-12, -4.9 - 1.5, 6.4, 12.4)): a.place(street_lamp(4.2), x, 0, 9.8, 180); a.light(x, 3.7, 9.2, 0xffca88, 110, .12, halo=.7)
     for x, z, w, h, c, r, ry in ((-13, 20, 9, 7, 0xe8c8b8, 0x4a5a78, 180), (-3, 21, 9, 9, 0xc8d8d8, None, 180), (8, 20, 9, 6.5, 0xf0dcb8, 0x8a4a3a, 180), (18, 21, 9, 10, 0xb8c8d8, None, 180), (-14, 3, 8, 8, 0xd8d0e0, None, 0), (14, 3, 8, 7, 0xe8dcc0, 0x3a6a5a, 0), (-13, -9, 7, 7, 0xe8c0a8, 0x4a5a78, 0), (13, -9, 7, 9, 0xc8d8c8, None, 0), (-8, -26, 9, 9, 0xf0d8b8, None, 0), (7, -27, 10, 12, 0xb0b8d0, None, 0)): a.place(backdrop(w, 7, h, c, .6, r), x, 0, z, ry)
     a.block(30, 3, .2, 0, 0, 14); a.block(.2, 3, 8, -13.5, 0, 11); a.block(.2, 3, 8, 13.5, 0, 11); a.block(9, 3, .2, -8, 0, 8.2); a.block(9, 3, .2, 8, 0, 8.2)
-    nn = lambda n, g, x, z, r, **k: a.dyn(n, g, (x, 0, z), r, npc=1, **k); nn('npc0', critter('penguin', 0x3a4a6a, 0xffc83a, 'scarf'), -1.6, zc + .95, -90); nn('npc1', critter('rabbit', 0xfff4f0, 0xff8aa8, 'bag'), 1.5, zp + .4, 90); nn('npc2', critter('bear', 0xb98a5a, 0x3f6ad0, 'headphones'), 1.55, pos[(1, 1)] + .2, 90); nn('npc3', critter('sheep', 0xf4f0ea, 0x5ab06a, 'book'), .02, -3.0, 90); nn('npc4', critter('cat', 0xf0a050, 0x9a5fe0, 'cap'), 0, 0, 0, walk=[[-.9, 7], [-.9, -15]]); nn('npc5', critter('shiba', 0x4a4048, 0xe8583a, 'bag'), 0, 0, 0, walk=[[.95, -15.6], [.95, 6]]); nn('npc6', critter('frog', 0x6ab85a, 0x3f8cf0, None), 0, 0, 0, walk=[[-10, 10.2], [10, 10.2]])
+    nn = lambda n, g, x, z, r, **k: a.dyn(n, g, (x, 0, z), r, npc=2, **k); nn('npc0', mascot(9, 1.25), -1.6, zc + .95, -90); nn('npc1', mascot(25, 1.25), 1.5, zp + .4, 90); nn('npc2', mascot(2, 1.25), 1.55, pos[(1, 1)] + .2, 90); nn('npc3', mascot(10, 1.25), .02, -3.0, 90); nn('npc4', mascot(1, 1.25), 0, 0, 0, walk=[[-.9, 7], [-.9, -15]]); nn('npc5', mascot(13, 1.25), 0, 0, 0, walk=[[.95, -15.6], [.95, 6]]); nn('npc6', mascot(7, 1.25), 0, 0, 0, walk=[[-10, 10.2], [10, 10.2]])
     for r in ((-2.4, 2.4, -16.5, 7, 0, 1.2), (-12, 12, 8.6, 11, 0, 2.2)): a.probe(*r)
     for n, p in dict(spawn=(0, 0, 9.6), exit=(0, 0, 10.5), claw1=(-1.4, 0, zc + .95), claw2=(-1.4, 0, zc - .25), taiyaki=(-2.2, 0, pos[(-1, 0)]), gacha=(1.9, 0, zp + .65), records=(2.3, 0, pos[(1, 1)] + 1.2), cafe=(2.3, 0, pos[(1, 0)] - 1.3), cafeOut=(1.6, 0, pos[(1, 0)] - 1.3), recordsOut=(1.6, 0, pos[(1, 1)] + 1.2), panda=(2.1, 0, zp - .8)).items(): a.spot(n, *p)
     a.meta = dict(claws=[dict(p=(-2.42, 0, zc + dz), ry=90) for dz in (.95, -.25)], refl=[dict(p=(0, 2, 2)), dict(p=(0, 2, -9)), dict(p=(0, 2, 10.5))], planar=['paver', 'asphalt'], shadowBox=[(-14, -.5, -19), (14, 9, 15)]); return a

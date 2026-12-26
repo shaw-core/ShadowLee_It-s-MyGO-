@@ -1,5 +1,5 @@
 """家 · 地下影院：整面墙的大银幕、三级阶梯沙发座、放映窗、环绕音响、星空顶、小卖部。从后排进来，往上回一楼。"""
-from street import *
+from mascot import *
 from arcade import cab
 from backstage import amp, guitar
 def pool():
@@ -22,7 +22,7 @@ def build():
         for z in (-.65, -8.35): a.b(.36, y + .1, 1.3, 'fabric', 0x4a508c, x + .18, -.1, z, uvs=.5)
         a.add(led_strip(6.2, 0xffb060, 5), None, at=(x + .012, y + .13, -4.5), ry=90); [a.add(led_strip(1.2, 0x7ab0ff, 6), None, at=(x + .372, y - .03, z), ry=90) for z in (-.65, -8.35)]
     a.b(L + .2, .1, D + .2, 'plaster', 0x1c2248, L / 2, H, -D / 2, col=False); [a.add(sphere(rnd(.007, .016), 6, 4), 'emit', pick([0xfff4dc, 0xcfe0ff, 0xffffff]), (rnd(.6, 13.4), H - .004, rnd(-8.8, -.2)), em=rnd(3, 9), col=False) for _ in range(260)]
-    a.add(wall(L + .12, H, .12), 'plaster', NV, (-.06, 0, .06), ry=0); a.add(wall(L + .12, H, .12), 'plaster', NV, (L + .06, 0, -D - .06), ry=180); a.add(wall(D + .24, H, .12, [(1.0, 1.2, 2.3, 3.4), (4.0, 3.5, 5.24, 4.2)]), 'plaster', NV, (-.06, 0, .12), ry=90); a.add(wall(D + .12, H, .12), 'plaster', 0x0e1024, (L + .06, 0, .06), ry=90)
+    a.add(wall(L + .12, H, .12), 'plaster', NV, (-.06, 0, .06), ry=0); a.add(wall(L + .12, H, .12), 'plaster', NV, (L + .06, 0, -D - .06), ry=180); a.add(wall(D + .24, H, .12, [(1.0, 1.2, 2.3, 3.4), (4.0, 3.5, 5.24, 4.2), (5.6, 1.2, 6.54, 3.3)]), 'plaster', NV, (-.06, 0, .12), ry=90); a.add(wall(D + .12, H, .12), 'plaster', 0x0e1024, (L + .06, 0, .06), ry=90)
     # 侧墙：吸音软包 + 壁灯 + 环绕音箱
     for s, z, ry in ((-1, -.045, 180), (1, -D + .045, 0)):
         for i in range(6): x = 2.2 + i * 1.95; y0 = 1.2 if x < 5.4 else .8 if x < 7.7 else .4 if x < 10 else 0; a.b(1.62, 2.7, .09, 'fabric', [0x3a4684, 0x46529a][i % 2], x, y0 + .55, z, r=.03, s=2, col=False); [a.b(.02, 2.7, .1, 'metal', GOLD, x + q * .84, y0 + .55, z, col=False) for q in (-1, 1)] if i % 2 == 0 else None
@@ -44,13 +44,16 @@ def build():
     for y in (1.535, 1.985):
         x = -.68
         while x < .66: r = rnd(.035, .05); h = rnd(.14, .24); sh.add(lathe([(0, 0), (r, 0), (r, h * .65), (r * .4, h * .8), (r * .4, h), (0, h)], 12, col=False), 'plain', pick([0xffb01f, 0x35b36b, 0x2f8fe8, 0xff7fb0, 0xe8483a, 0xf4f0e0]), (x, y, 0), a=.25, col=False); x += r * 2 + .05
-    a.add(sh, None, at=(2.75, Y, -D + .15)); [a.place(pendant(0xffb03a, .16, 2.0, 9), x, H, -6.9) for x in (1.9, 3.2)]; [a.light(x, H - 2.15, -6.9, 0xffd09a, 40, .1, halo=.35) for x in (1.9, 3.2)]; a.light(2.4, Y + 2.2, -8.3, 0xffc890, 30, .2); a.dyn('clerk', critter('bear', 0xb98a5a, 0xe0342c, 'cap'), (2.55, Y, -7.75), 0, npc=1)
+    a.add(sh, None, at=(2.75, Y, -D + .15)); [a.place(pendant(0xffb03a, .16, 2.0, 9), x, H, -6.9) for x in (1.9, 3.2)]; [a.light(x, H - 2.15, -6.9, 0xffd09a, 40, .1, halo=.35) for x in (1.9, 3.2)]; a.light(2.4, Y + 2.2, -8.3, 0xffc890, 30, .2); a.dyn('clerk', mascot(3, 1.2, up=0.72), (2.55, Y, -7.75), 0, npc=2)
     # 放映窗、进门、海报灯箱
     a.b(.1, .7, 1.24, 'emit', 0xcfe0ff, -.2, 3.5, -4.5, em=1.1, col=False); a.add(casing(1.24, .7, GOLD, .16), None, at=(0, 3.5, -4.5), ry=90, col=False); a.place(projector(), .25, 3.62, -4.5); a.b(.4, .04, .5, 'wood', WALNUT, .2, 3.56, -4.5, col=False)
     a.add(casing(1.3, 2.2, GOLD, .18), None, at=(0, Y, -1.53), ry=90, col=False); [a.b(.3, .2 * (i + 1), 1.3, 'wood', 0xe0ac70, -.2 - i * .3, Y, -1.53) for i in range(5)]; [a.b(1.9, 3.2, .06, 'plaster', 0xfdf6ea, -1.0, Y, z, col=False) for z in (-.86, -2.2)]; a.b(.06, 2.4, 1.3, 'emit', 0xffe2b8, -1.75, Y + .9, -1.53, em=1.0, col=False); a.light(-.9, Y + 2.0, -1.53, 0xffe0b0, 40, .2); a.block(.1, 3, 1.4, -.65, Y, -1.53)
-    for n, z in (('po_idol', -3.0), ('po_light', -5.95)): a.b(.06, 1.02, .76, 'metal', GOLD, .03, Y + .85, z, r=.012, col=False); a.add(decal(n, .66, glow=.5), None, at=(.068, Y + 1.36, z), ry=90); a.light(.5, Y + 2.1, z, 0xffd8a0, 16, .1)
+    a.b(.06, 1.02, .76, 'metal', GOLD, .03, Y + .85, -3.0, r=.012, col=False); a.add(decal('po_idol', .66, glow=.5), None, at=(.068, Y + 1.36, -3.0), ry=90); [a.light(.5, Y + 2.3, z, 0xffd8a0, 16, .1) for z in (-3.0, -5.95)]
+    # 整面的大海报其实是一扇暗门（合页在 z −5.47），后面是一段窄楼梯
+    pd = G(); pd.b(.05, 2.1, .96, 'metal', GOLD, 0, 0, -.48, r=.012, col=False); pd.b(.012, 2.0, .86, 'plain', 0x16204a, .027, .05, -.48, col=False); pd.add(decal('po_light', .84, 1.176, glow=.55), None, at=(.036, 1.2, -.48), ry=90); [pd.add(sphere(.014, 8, 6), 'emit', 0xffe0a0, (.03, .12, -.12 - i * .12), em=5, col=False) for i in range(7)]; a.dyn('poster', pd, (.035, Y, -5.47)); a.add(casing(.98, 2.12, GOLD, .1, .05), None, at=(.01, Y, -5.95), ry=90, col=False)
+    [a.b(1.5, 2.3, .06, 'brick', 0xb08a80, -.86, Y - .2, -5.95 + s * .52, col=False) for s in (-1, 1)]; a.b(1.5, .06, 1.1, 'concrete', 0x6a6070, -.86, Y + 2.1, -5.95, col=False); [a.b(.3, .1, 1.0, 'concrete', 0x9a9098, -.27 - i * .3, Y - .1 - i * .16, -5.95, col=False) for i in range(5)]; a.b(.06, 2.6, 1.1, 'emit', 0xff9ac0, -1.6, Y - .7, -5.95, em=.7, col=False); a.light(-.9, Y + 1.5, -5.95, 0xffa0c0, 14, .15); a.block(.1, 3, 1.1, -.05, Y, -5.95)
     for x, z in ((2.2, -2.2), (2.2, -4.5), (5.0, -.8), (8.0, -8.0), (11.6, -1.4), (11.6, -7.6)): a.c(.07, .014, 'emit', 0xfff0d0, x, H - .015, z, em=9, col=False); a.light(x, H - .1, z, 0xffcfa0, 90, .08, 80, (x, 0, z))
     a.rectlight(7, H - .1, -D / 2, 11, 7, 0xb8c0ff, 150)
     a.probe(.8, 5.0, -6.2, -.8, 1.2, 1.1); a.probe(5.9, 7.4, -8.2, -.8, .8, 1.2); a.probe(8.2, 9.7, -8.2, -.8, .4, 1.2); a.probe(10.5, 12.6, -8.2, -.8, 0, 1.2)
-    for n, p in dict(spawn=(1.0, Y, -1.6), exit=(.5, Y, -1.53), screen=(12.2, 0, -4.5), sofaIn=(7.6, .8, -2.9), sofaD=(6.85, .8, -2.35), sofaS=(6.85, .8, -3.45), bar=(2.55, Y, -6.35), pop=(1.75, Y, -7.7), vending=(3.95, Y, -7.6)).items(): a.spot(n, *p)
+    for n, p in dict(spawn=(1.0, Y, -1.6), exit=(.5, Y, -1.53), screen=(12.2, 0, -4.5), sofaIn=(7.6, .8, -2.9), sofaD=(6.85, .8, -2.35), sofaS=(6.85, .8, -3.45), bar=(2.55, Y, -6.35), pop=(1.75, Y, -7.7), vending=(3.95, Y, -7.6), hatch=(.78, Y, -5.95)).items(): a.spot(n, *p)
     a.meta = dict(beam=[(.42, 3.7, -4.45), 8.0, 4.5], refl=[dict(p=(8, 2.4, -4.5), a=(0, 0, -9), b=(14, 5.7, 0))], exp=dict(dusk=1.3, night=1.3, rain=1.3, festival=1.3)); return a

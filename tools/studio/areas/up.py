@@ -1,5 +1,6 @@
 """家 · 二楼卧室：双人床、电脑桌、衣柜、漫画架、通往晾衣台的窗。"""
 from props import *
+from mascot import mascot
 H = 2.5
 def build():
     a = Area('up', lm=2048, sun=(-14, 10, 10), spp=(128, 64, 160), outdoor=False); W = 'plaster'; C = 0xf6f2fa; w, d = 5.6, 5.0       # x 0…5.6  z −5…0
@@ -8,7 +9,7 @@ def build():
     for z in (-1.25, -2.5, -3.75): a.b(w, .1, .13, 'wood', OAK, w / 2, H - .1, z, r=.012, col=False)
     # 南窗（窗台上有小企鹅和小黄鸭）、通晾衣台的玻璃门、东窗
     a.add(window(1.95, 1.48, 0xffffff, 2, 1), None, at=(1.965, 1.46, 0)); a.add(casing(.95, 2.1, OAK, .2, .06), None, at=(4.415, 0, 0)); gd = G(); gd.add(window(.9, 2.05, 0xffffff, 1, 2, .06, sill=False), None, at=(0, 1.03, 0)); a.dyn('glassDoor', gd, (4.415, 0, 0)); a.add(window(1.4, 1.15, 0xffffff, 2, 1), None, at=(w, 1.525, -2.34), ry=90); a.b(2.1, .035, .24, 'wood', OAK, 1.965, .69, -.14, r=.01, col=False); a.block(6, 2.4, .1, 3, 0, 0)
-    a.place(duck(1.25), 2.5, .725, -.15, 200); a.place(critter('penguin', 0x3a4a7a, 0x3a4a7a), 1.45, .725, -.16, 170, sc=.24, col=False); a.place(plant_pot(.07, .1, 12, .2, .04), 1.95, .725, -.15)
+    a.place(duck(1.25), 2.5, .725, -.15, 200); a.place(mascot(9, .36), 1.45, .725, -.16, 170, col=False); a.place(plant_pot(.07, .1, 12, .2, .04), 1.95, .725, -.15)
     for x in (.98, 2.98): a.place(curtain(.42, 1.86, 0x86b8f0, amp=.045, tie=True), x, .5, -.17)
     a.add(tube([(.6, 2.36, -.16), (3.4, 2.36, -.16)], .013, 8), 'metal', GOLD, col=False); a.place(curtain(.36, 2.2, 0xfff4e4, amp=.04), 3.86, .1, -.14); a.add(tube([(3.6, 2.36, -.14), (5.2, 2.36, -.14)], .013, 8), 'metal', GOLD, col=False)
     # 床（头朝西墙）、毛绒熊猫、床头柜、随身听

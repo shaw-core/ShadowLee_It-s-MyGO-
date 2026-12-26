@@ -7,7 +7,7 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const DOWN = new THREE.Vector3(0, -1, 0);
 export class Player {
   /** 物理位置；画出来的人在竖直方向上会稍微滞后一点，上下台阶才不会一格一格跳 */ at = new THREE.Vector3(); private vy = 0; ground = true; v = 0; heading = 0; moving = false; running = false; goal: THREE.Vector3 | null = null; private stuck = 0; private stepT = 0;
-  yaw = 0; pitch = .3; dist = 3.1; private cur = 3.1; look = new THREE.Vector3(); private idleLook = 9; private snapCam = true; near = false; fov = 46;
+  yaw = 0; pitch = .3; dist = 3.1; private cur = 3.1; look = new THREE.Vector3(); private idleLook = 9; private lift = 0; private snapCam = true; near = false; fov = 46;
   over: { pos: THREE.Vector3; look: THREE.Vector3; fov: number; k: number } | null = null;
   private seg = new THREE.Line3(); private box = new THREE.Box3(); private a = new THREE.Vector3(); private b = new THREE.Vector3(); private ray = new THREE.Ray(); private dir = new THREE.Vector3(); private t = new THREE.Vector3();
   /** 别的会动的东西（路人、公交车）：圆柱，推开玩家 */ pushers: { x: number; y: number; z: number; r: number }[] = [];
@@ -52,8 +52,17 @@ export class Player {
     if (this.over) { pos = this.over.pos; look = this.over.look; fov = this.over.fov; k = 1 - Math.exp(-dt * this.over.k); }
     else {
       this.idleLook += dt; if (this.moving && this.idleLook > 1.2) { const q = wrap(this.heading + Math.PI - this.yaw); if (Math.abs(q) < 2.5) this.yaw += q * dt * (.55 + this.v * .16); this.pitch += (.24 - this.pitch) * dt * .5; }
-      look = this.a.set(d.position.x, d.position.y + 1.22, d.position.z).clone(); const cp = Math.cos(this.pitch), dir = new THREE.Vector3(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp), rx = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); let m = this.dist; const b = w.A?.bvh;
-      if (b) for (const [u, v] of [[0, 0], [.16, .1], [-.16, .1], [.16, -.1], [-.16, -.1]]) { this.ray.origin.copy(look).addScaledVector(rx, u * .3); this.ray.origin.y += v * .3; this.t.copy(look).addScaledVector(dir, this.dist).addScaledVector(rx, u); this.t.y += v; this.ray.direction.copy(this.t).sub(this.ray.origin); const L = this.ray.direction.length(); this.ray.direction.divideScalar(L); const h = b.raycastFirst(this.ray, THREE.DoubleSide); if (h && h.distance < L) m = Math.min(m, Math.max(.28, h.distance / L * this.dist - .14)); }
+      look = this.a.set(d.position.x, d.position.y + 1.22, d.position.z).clone(); const rx = new THREE.Vector3(), dir = new THREE.Vector3(); const b = w.A?.bvh;
+      const arm = (pitch: number) => {
+        const cp = Math.cos(pitch); rx.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); dir.set(Math.sin(this.yaw) * cp, Math.sin(pitch), Math.cos(this.yaw) * cp); let m = this.dist; if (!b) return m;
+        for (const [u, v] of [[0, 0], [.16, .1], [-.16, .1], [.16, -.1], [-.16, -.1]]) { this.ray.origin.copy(look).addScaledVector(rx, u * .3); this.ray.origin.y += v * .3; this.t.copy(look).addScaledVector(dir, this.dist).addScaledVector(rx, u); this.t.y += v; this.ray.direction.copy(this.t).sub(this.ray.origin); const L = this.ray.direction.length(); this.ray.direction.divideScalar(L); const h = b.raycastFirst(this.ray, THREE.DoubleSide); if (h && h.distance < L) m = Math.min(m, Math.max(.28, h.distance / L * this.dist - .14)); }
+        return m;
+      };
+      // 刚传送过来、背后紧贴着墙：先转到旁边空旷的方向
+      if (this.snapCam && arm(this.pitch) < 1.6) { const y0 = this.yaw; let best = -9, by = y0; for (const o of [0, .45, -.45, .8, -.8, 1.15, -1.15, 1.6, -1.6, 2.2, -2.2, Math.PI]) { this.yaw = y0 + o; const q = Math.min(2.4, arm(this.pitch)) + Math.min(2.4, arm(this.pitch + .5)) * .3 - Math.abs(o) * .45; if (q > best + .04) { best = q; by = this.yaw; } } this.yaw = by; }
+      // 背后是墙的时候往上抬，从头顶俯看，不怼到背上
+      let up = 0, m = arm(this.pitch); if (m < 1.6) { let best = m; for (const l of [.3, .55, .8, 1.02]) { if (this.pitch + l > 1.3) break; const q = arm(this.pitch + l); if (q > best + .12) { best = q; up = l; } if (best > 1.75) break; } }
+      this.lift += (up - this.lift) * (this.snapCam ? 1 : 1 - Math.exp(-dt * (up > this.lift ? 9 : 2.6))); m = arm(this.pitch + this.lift);
       this.cur += (m - this.cur) * (this.snapCam ? 1 : 1 - Math.exp(-dt * (m < this.cur ? 22 : 3.6))); pos = look.clone().addScaledVector(dir, this.cur); look.addScaledVector(rx, .0); k = 1 - Math.exp(-dt * 16); this.near = this.cur < .62;
     }
     if (this.snapCam) { k = 1; this.snapCam = false; cam.fov = fov; cam.updateProjectionMatrix(); } cam.position.lerp(pos, k); this.look.lerp(look, k); if (Math.abs(cam.fov - fov) > .01) { cam.fov += (fov - cam.fov) * Math.min(1, k * 1.2); cam.updateProjectionMatrix(); } cam.lookAt(this.look);

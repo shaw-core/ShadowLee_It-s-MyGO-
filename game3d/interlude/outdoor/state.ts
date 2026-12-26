@@ -38,6 +38,8 @@ export interface OutdoorSave {
   visit?: string[];                                   // 今天请到家里来的人（换一天就回去）
   driver?: string; rival?: string;                    // 厕所大战：谁开船、对手是谁
   tableMe?: string; tableOpp?: string[];              // 桌游：自己和对手
+  cas?: { i: number; c: number; got: boolean; day: string }; solved?: number;   // 侦探委托：丢了什么、在哪、找到没有
+  gugu?: Record<string, number>;                      // 咕咕街小游戏最好成绩
   synth?: Record<string, any>;                        // 合成器自己存的音色
 }
 const KEY = 'shadowlee.interlude.outdoor';

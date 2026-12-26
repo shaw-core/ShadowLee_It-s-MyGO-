@@ -54,7 +54,7 @@ export class Ui {
     this.root.append(this.top, this.prompt, this.sayEl, this.bub, this.card, this.help, this.hand, x, this.stickEl, this.actEl, this.runEl); host.appendChild(this.root); this.touch(); this.coin();
   }
   private touch() {
-    if (!isTouch()) return; this.stickEl.style.display = ''; this.actEl.style.display = this.runEl.style.display = 'grid'; this.help.style.display = 'none'; const k = this.stickEl.firstChild as HTMLElement; let id = -1;
+    if (!isTouch()) return; this.stickEl.style.display = 'block'; this.actEl.style.display = this.runEl.style.display = 'grid'; this.help.style.display = 'none'; const k = this.stickEl.firstChild as HTMLElement; let id = -1;
     const mv = (e: PointerEvent) => { if (e.pointerId !== id) return; const r = this.stickEl.getBoundingClientRect(); let x = (e.clientX - r.left - r.width / 2) / 46, y = (e.clientY - r.top - r.height / 2) / 46; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } this.stick.x = x; this.stick.y = y; k.style.transform = `translate(${x * 40}px,${y * 40}px)`; }; const up = (e: PointerEvent) => { if (e.pointerId !== id) return; id = -1; this.stick.x = this.stick.y = 0; k.style.transform = ''; };
     this.stickEl.onpointerdown = e => { e.stopPropagation(); id = e.pointerId; this.stickEl.setPointerCapture(id); mv(e); }; this.stickEl.onpointermove = mv; this.stickEl.onpointerup = this.stickEl.onpointercancel = up;
     this.actEl.onpointerdown = e => { e.stopPropagation(); this.on.press(); }; this.runEl.onpointerdown = e => { e.stopPropagation(); this.touchRun = !this.touchRun; this.runEl.style.background = this.touchRun ? C.CORAL : C.INK; };
@@ -63,7 +63,7 @@ export class Ui {
   coin(add = 0) { this.coinEl.innerHTML = `${glyph('coin', C.INK, C.LEMON, 24)}${outdoor().wallet}`; if (add) { const p = el('iw-plus', (add > 0 ? '+' : '−') + Math.abs(add)); if (add < 0) p.style.color = C.CORAL; this.root.appendChild(p); setTimeout(() => p.remove(), 1300); } }
   /** 物品旁边的提示：键帽 + 图标 */
   showPrompt(icon: IconKind | null, x = 0, y = 0) { if (!icon) { if (this.promptKey) { this.prompt.style.display = 'none'; this.promptKey = ''; } return; } if (icon !== this.promptKey) { this.promptKey = icon; this.prompt.innerHTML = `<div class="k">E</div><div class="i"><img src="${iconURL(icon, 'none')}"/></div>`; this.prompt.style.display = 'flex'; } this.prompt.style.left = `${Math.max(6, Math.min(94, x * 100))}%`; this.prompt.style.top = `${Math.max(14, Math.min(86, y * 100))}%`; }
-  caption(text: string, sec = Math.max(3.4, 1.4 + text.length * .11)) { (this.card.lastChild as HTMLElement).textContent = text; this.card.style.display = ''; this.card.style.animation = 'none'; void this.card.offsetWidth; this.card.style.animation = 'iwFade .18s'; this.cardT = sec; }
+  caption(text: string, sec = Math.max(3.4, 1.4 + text.length * .11)) { (this.card.lastChild as HTMLElement).textContent = text; this.card.style.display = 'block'; this.card.style.animation = 'none'; void this.card.offsetWidth; this.card.style.animation = 'iwFade .18s'; this.cardT = sec; }
   pill(text: string, bottom = 120, ms = 1800) { const d = el('iw-pill', '', 'div', `bottom:${bottom}px`); d.textContent = text; this.root.appendChild(d); if (ms < 1e5) setTimeout(() => d.remove(), ms); return d; }
   /** 小室头顶的话 / 图标 */
   say(lines: readonly string[], sec = 2.8) { if (!lines.length) return; this.sayEl.textContent = lines[Math.floor(Math.random() * lines.length)]; this.saying = true; this.sayT = sec; this.bub.style.display = 'none'; }

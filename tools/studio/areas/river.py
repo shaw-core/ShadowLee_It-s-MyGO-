@@ -1,5 +1,16 @@
 """河堤：草坡、石阶、浅滩，对岸有电车和住宅楼。+z 是镇子方向，河在 −z。"""
-from street import *
+from mascot import *
+def log(L=1.7, r=.2):
+    """当凳子的原木"""
+    g = G(); g.add(cyl(r, L, 18, bev=.012), 'wood', 0xb89468, (-L / 2, r, 0), rz=-90); [(g.add(disc(r * .94, 20), 'wood', 0xe8c088, (s_ * (L / 2 + .003), r, 0), rz=-90 * s_, col=False), g.add(torus(r * .55, .008, 20, 5), 'plain', 0xb8824a, (s_ * (L / 2 + .002), r, 0), rz=90, col=False)) for s_ in (-1, 1)]; g.parts[0]['g'].col = cbox(r * 2, L, r * 2, (0, L / 2, 0)); return g
+def fire():
+    """一团火：外橙内黄的水滴形火苗，一根高的带几根矮的"""
+    T_ = [(0, 0), (.3, .03), (.46, .2), (.47, .42), (.36, .7), (.2, .98), (.08, 1.22), (0, 1.42)]; g = G()
+    def drop(x, z, w, h, c, em, lean=0): P_ = [(a_ * w, b_ * h) for a_, b_ in T_]; q = G().add(lathe(P_, 16, col=False), 'emit', c, em=em, col=False); g.add(q, None, at=(x, .1, z), rz=lean, col=False)
+    for x, z, w, h, l_ in ((0, 0, .62, .72, 0), (.2, .05, .4, .46, -13), (-.2, .06, .42, .52, 12), (.03, -.2, .4, .48, 0), (-.04, .2, .38, .4, 3)): drop(x, z, w, h, 0xff5a14, 1.7, l_); drop(x * 1.02, z + .02 * np.sign(z + .01), w * .74, h * .62, 0xff9a1e, 2.8, l_)
+    [drop(math.cos(q_) * .3, math.sin(q_) * .3, .2, .26, 0xffd23c, 3.6) for q_ in np.arange(.4, 6.2, 1.047)]; return g
+def campfire():
+    g = G(); [g.add(sphere(rnd(.13, .19), 10, 7, .7), 'rock', vary(0xb8b0a8, .14), (math.cos(a_) * .62, .05, math.sin(a_) * .62), ry=rnd(0, 360), col=False) for a_ in np.arange(0, 6.28, .524)]; [g.add(tube([(math.cos(a_) * .5, .05, math.sin(a_) * .5), (-math.cos(a_) * .06, .36, -math.sin(a_) * .06)], .065, 9), 'wood', 0x7a4a30, col=False) for a_ in np.arange(.3, 6.28, 1.047)]; g.add(disc(.5, 24), 'emit', 0xff7a2a, (0, .035, 0), em=1.6, col=False); return g
 def build():
     seed('river'); a = Area('river', lm=2048, sun=(-14, 10, 10), spp=(96, 64, 96)); a.chunk = 16
     # 堤顶小路 y=0；草坡降到 −2；河滩 −2；水面 −2.3
@@ -39,7 +50,12 @@ def build():
     a.dyn('train', tr, (70, .95, -41))
     # 小船、飞石、灯笼
     bt = G(); bt.add(prism([(-1.4, 0), (1.2, 0), (1.7, .38), (-1.55, .38)], .7), 'wood', 0xb0703a, rx=0); bt.b(2.4, .05, .5, 'wood', OAK, -.1, .3, 0, col=False); a.add(bt, None, at=(5.6, -2.36, -9.2), ry=24, col=False); a.add(tube(bez((4.2, -2.2, -8.8), (4, -2.1, -8), (3.8, -2.0, -7.4), n=6), .014, 5), 'fabric', 0xe8dcc0, col=False); a.c(.06, .6, 'wood', WALNUT, 3.8, -2.05, -7.4)
-    a.place(stone_lantern(), 2.0, -2, -5.0); a.light(2.0, -.85, -5.0, 0xffb060, 24, .12, halo=.4); npc = lambda n, g, x, y, z, r, **k: a.dyn(n, g, (x, y, z), r, npc=1, **k); npc('npc0', critter('frog', 0x6ab85a, 0xf0c040, 'cap'), 7.4, -2, -7.6, 180); a.add(tube([(7.5, -1.3, -7.8), (7.9, .2, -9.9)], .012, 5), 'wood', OAK, col=False); npc('npc1', critter('shiba', 0xe89a4a, 0x3f8cf0, 'scarf'), 0, 0, 0, 0, walk=[[-14, 3.6], [13, 3.6]])
+    a.place(stone_lantern(), 2.0, -2, -5.0); a.light(2.0, -.85, -5.0, 0xffb060, 24, .12, halo=.4); npc = lambda n, g, x, y, z, r, **k: a.dyn(n, g, (x, y, z), r, npc=2, **k); npc('npc0', mascot(14, 1.25), 7.4, -2, -7.6, 180); a.add(tube([(7.5, -1.3, -7.8), (7.9, .2, -9.9)], .012, 5), 'wood', OAK, col=False); npc('npc1', mascot(8, 1.25), 0, 0, 0, 0, walk=[[-14, 3.6], [13, 3.6]])
+    # 河滩篝火：粉丝团子围着火堆，小云飘在上面，小蝙蝠倒挂在樱花树枝上
+    X, Z, Y = -9.4, -6.1, -2; a.add(sphere(.95, 26, 6, .06), 'dirt', 0x9a8468, (X, Y, Z), col=False); a.place(campfire(), X, Y, Z); a.block(1.3, .5, 1.3, X, Y, Z); a.dyn('fire', fire(), (X, Y + .08, Z), 0); a.light(X, Y + .75, Z, 0xff9a4a, 150, .22, halo=.9); a.light(X, Y + 1.5, Z, 0xffa860, 60, .5)
+    for k, (dx, dz, ry) in enumerate(((0, 1.75, 0), (-1.85, .1, 90), (1.85, .1, 90))): a.place(log([2.3, 1.7, 1.7][k]), X + dx, Y, Z + dz, ry)
+    for i, (k, dx, dz, r_, up, sc_) in enumerate(((3, -.68, 1.75, 180, .4, .8), (26, -1.85, .5, 90, .4, .8), (25, -1.85, -.32, 90, .4, .8), (9, -1.3, -1.35, 40, 0, .95), (23, 1.5, -1.3, -50, 0, .95), (4, 1.85, .45, -90, .4, .78))): npc(f'npc{i + 2}', mascot(k, sc_, True), X + dx, Y + up, Z + dz, r_)
+    a.dyn('cloud', mascot(16, 1.0, True), (X - .3, Y + 2.7, Z - .5), 10); a.add(tube(bez((-9, 2.6, 1.0), (-8.7, 2.9, .2), (-8.2, 2.75, -.8), (-7.9, 2.6, -1.5), n=10), .05, 8, taper=np.linspace(1.2, .4, 11)), 'wood', 0x7a5238, col=False); a.dyn('bat', G().add(mascot(12, 1.05, True), None, rx=180, ry=180, at=(0, 0, 0)), (-8.25, 2.7, -.75), 180)
     for r in ((-14, 14, .5, 4.3, 0, 1.9), (-14, 14, -8, -4.4, -2, 1.9), (-1, 1, -4, 0, -1, 1.6)): a.probe(*r)
-    for n, p in dict(spawn=(0, 0, 3.4), exit=(0, 0, 4.3), skip=(0, -2, -7.9), bench=(-5.2, 0, .55), seat=(-5.2, 0, 1.0), water=(0, -2.34, -14)).items(): a.spot(n, *p)
+    for n, p in dict(spawn=(0, 0, 3.4), exit=(0, 0, 4.3), skip=(0, -2, -7.9), bench=(-5.2, 0, .55), seat=(-5.2, 0, 1.0), water=(0, -2.34, -14), fire=(X + .35, Y, Z + 1.15), log=(X + .35, Y + .4, Z + 1.72)).items(): a.spot(n, *p)
     a.meta = dict(refl=[dict(p=(0, 1.5, 0)), dict(p=(0, 0, -7))], planar=['water'], planarY=-2.34, planarAlways=1, shadowBox=[(-20, -3, -11), (20, 9, 6)]); return a

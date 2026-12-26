@@ -183,3 +183,15 @@ def bus_door(): g = G(); [g.b(.05, 1.9, .05, 'plain', 0x3a9a6a, 0, 0, s * .45, r
 def kei_truck(c=0xf4f2ea):
     g = G(); g.b(1.42, .42, 3.2, 'plain', c, 0, .34, 0, r=.05, a=.4); g.b(1.4, 1.1, 1.15, 'plain', c, 0, .72, .98, r=.14, s=3, a=.4); g.b(1.3, .5, .02, 'plain', 0x24303c, 0, 1.2, 1.56, a=.15, rx=0, col=False); [g.b(.012, .44, .7, 'plain', 0x24303c, s * .7, 1.22, 1.0, a=.15, col=False) for s in (-1, 1)]; [g.b(.05, .3, 1.85, 'plain', c, s * .68, .74, -.62, r=.01, a=.4) for s in (-1, 1)]; g.b(1.4, .3, .05, 'plain', c, 0, .74, -1.55, r=.01, a=.4)
     [g.add(cyl(.27, .16, 20, bev=.03), 'plain', 0x26262a, (s * .62 - .08, .27, z), rz=-90, col=False) for s in (-1, 1) for z in (-1.0, 1.05)]; [g.add(cyl(.09, .02, 14), 'plain', 0xfff4d0, (s * .5, .62, 1.6), rx=90, a=.2, col=False) for s in (-1, 1)]; [g.b(.5, .32, .42, 'paper', 0xd8a868, x, .76, z, r=.004, ry=rnd(-8, 8)) for x, z in ((-.3, -.3), (.28, -.4), (0, -1.0))]; g.b(.44, .28, .38, 'paper', 0xe0b478, -.2, 1.08, -.36, r=.004, ry=9); return g
+# ---------- 咕咕三家店共用 ----------
+TEAL = 0x22b2a6
+def dove3(s=1.0, c=0xffffff):
+    g = G(); g.add(sphere(.3, 22, 14, .8), 'plush', c, (0, .34, 0), sc=(.85, 1, 1.25), col=False); g.add(sphere(.17, 18, 12), 'plush', c, (0, .68, .24), col=False); g.add(cyl(.045, .12, 12, .004), 'plain', 0xffa02a, (0, .66, .39), rx=90, col=False); [g.add(sphere(.022, 9, 6), 'plain', INK, (x * .1, .73, .36), a=.2, col=False) for x in (-1, 1)]
+    [g.add(sphere(.24, 16, 10, .5), 'plush', shade(c, .86), (x * .23, .38, -.04), rz=x * 74, sc=(1, 1, 1.35), col=False) for x in (-1, 1)]; g.add(prism([(-.12, 0), (.12, 0), (.2, .3), (-.2, .3)], .05, col=False), 'plush', shade(c, .9), (0, .36, -.32), rx=-74, col=False); [g.add(tube([(x * .09, .12, .02), (x * .09, 0, .05)], .018, 6), 'plain', 0xffa02a, col=False) for x in (-1, 1)]; return G().add(g, None, sc=s)
+def agent(k=0):
+    """差评清零外勤小组的队员：企鹅，黑背心、战术头盔、墨镜、胸口的鸽子徽章"""
+    g = G(); g.add(critter('penguin', 0x3a4460, 0x1e2230, None), None); g.add(lathe([(.285, .8), (.292, .86), (.25, 1.0), (.12, 1.07), (0, 1.08)], 26, col=False), 'plain', 0x2a2f40, a=.6, col=False); g.b(.12, .06, .08, 'plain', 0x3a4058, 0, .93, .27, r=.015, col=False); [g.b(.13, .075, .02, 'plain', 0x0a0c12, x * .1, .725, .272, r=.02, a=.08, col=False) for x in (-1, 1)]; g.b(.08, .015, .02, 'plain', 0x0a0c12, 0, .765, .28, col=False)
+    g.b(.3, .24, .06, 'fabric', 0x2c3346, 0, .3, .2, r=.025, col=False); g.add(decal('squad', .15), None, at=(0, .43, .236)); [g.b(.07, .07, .05, 'fabric', 0x3a4460, x * .11, .27, .225, r=.015, col=False) for x in (-1, 1)]
+    if k == 1: g.b(.2, .26, .02, 'plain', 0x16161c, .24, .28, .16, r=.01, ry=-20, col=False); g.add(decal('review5', .17, .1, 1.4), None, at=(.247, .41, .173), ry=-20)
+    if k == 2: g.add(tube([(-.27, .02, .1), (-.27, 1.1, .1)], .014, 7), 'wood', 0xd8a868, col=False); g.add(sphere(.09, 12, 8, .8), 'plush', 0xff8ab0, (-.27, 1.12, .1), col=False)
+    return g

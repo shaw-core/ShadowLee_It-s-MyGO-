@@ -23,6 +23,7 @@ import { Player } from './player';
 import { Npcs } from './npc';
 import { setupHome, type HomeCtl } from './home';
 import { setupTown, type TownCtl } from './town';
+import { setupGugu } from './gugu';
 import { setupFar, type FarCtl } from './far';
 
 export const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -42,13 +43,16 @@ export type Carry = 'orange' | 'parcel' | 'paper' | 'panda';
 
 /** 每个区域的图形和落脚朝向 */
 export const AREAS: Record<string, { g: Glyph; ry: number }> = {
-  house: { g: 'house', ry: -90 }, base: { g: 'play', ry: 90 }, cell: { g: 'panda', ry: 180 }, up: { g: 'bed', ry: 0 }, roof: { g: 'roof', ry: 0 }, town: { g: 'town', ry: 90 }, river: { g: 'river', ry: 180 }, subway: { g: 'subway', ry: 180 }, car: { g: 'subway', ry: 90 }, terminus: { g: 'terminus', ry: 0 },
+  house: { g: 'house', ry: -90 }, base: { g: 'play', ry: 90 }, cell: { g: 'panda', ry: -90 }, up: { g: 'bed', ry: 0 }, roof: { g: 'roof', ry: 0 }, town: { g: 'town', ry: 90 }, river: { g: 'river', ry: 180 }, subway: { g: 'subway', ry: 180 }, car: { g: 'subway', ry: 90 }, terminus: { g: 'terminus', ry: 0 },
   shotengai: { g: 'shotengai', ry: 180 }, cafe: { g: 'shotengai', ry: 180 }, record: { g: 'phones', ry: 180 }, arcade: { g: 'arcade', ry: 180 }, beach: { g: 'beach', ry: 180 }, backstage: { g: 'backstage', ry: 180 },
+  gugu: { g: 'dove', ry: -90 }, clinic: { g: 'clinic', ry: 180 }, lab: { g: 'lab', ry: -90 }, agency: { g: 'lens', ry: 0 }, crema: { g: 'flame', ry: -90 },
 };
-const NEAR: Record<string, string[]> = { house: ['town', 'up'], up: ['house'], roof: ['up'], base: ['house'], cell: ['base'], town: ['house'], river: ['town'], subway: ['car'], car: ['subway'], shotengai: ['cafe'], cafe: ['shotengai'], record: ['shotengai'], arcade: [], beach: [], backstage: [], terminus: [] };
+/** 走路就能到的地方：菜单里有地图、能调天色 */
+const LOCAL = ['house', 'base', 'cell', 'up', 'roof', 'town', 'river', 'gugu', 'clinic', 'lab', 'agency', 'crema'];
+const NEAR: Record<string, string[]> = { house: ['town', 'up'], up: ['house'], roof: ['up'], base: ['house'], cell: ['base'], town: ['house'], river: ['town'], subway: ['car'], car: ['subway'], shotengai: ['cafe'], cafe: ['shotengai'], record: ['shotengai'], arcade: [], beach: [], backstage: [], terminus: [], gugu: ['clinic'], clinic: ['gugu', 'lab'], lab: ['clinic'], agency: ['gugu'], crema: ['gugu'] };
 /** 家附近可以从地图直接过去的地方：[区域, 落脚点, 朝向] */
-const TRAVEL: Record<string, [string, string, number]> = { house: ['house', 'doorIn', 90], roof: ['roof', 'spawn', 0], konbini: ['town', 'k_front', 0], park: ['town', 'p_bench', 0], shrine: ['town', 's_front', 180], river: ['river', 'spawn', 180], subway: ['subway', 'spawn', 180], bus: ['town', 'busStop', 90] };
-const PLACES: Place[] = [{ id: 'house', g: 'house', x: -19.6, y: 6.4, c: C.CORAL }, { id: 'konbini', g: 'konbini', x: -5.3, y: -15, c: '#35a86a' }, { id: 'park', g: 'park', x: 12, y: 6, c: '#5da84a' }, { id: 'shrine', g: 'shrine', x: -22.2, y: -24, c: '#e0543c' }, { id: 'river', g: 'river', x: 23, y: -30, c: '#1fa8e8' }, { id: 'subway', g: 'subway', x: 14.6, y: -12.4, c: '#ff8a1f' }, { id: 'bus', g: 'bus', x: 23, y: 1.6, c: '#2fa88a' }];
+const TRAVEL: Record<string, [string, string, number]> = { house: ['house', 'doorIn', 90], roof: ['roof', 'spawn', 0], konbini: ['town', 'k_front', 0], park: ['town', 'p_bench', 0], shrine: ['town', 's_front', 180], river: ['river', 'spawn', 180], subway: ['subway', 'spawn', 180], bus: ['town', 'busStop', 90], gugu: ['gugu', 'spawn', -90] };
+const PLACES: Place[] = [{ id: 'house', g: 'house', x: -19.6, y: 6.4, c: C.CORAL }, { id: 'konbini', g: 'konbini', x: -5.3, y: -15, c: '#35a86a' }, { id: 'park', g: 'park', x: 12, y: 6, c: '#5da84a' }, { id: 'shrine', g: 'shrine', x: -22.2, y: -24, c: '#e0543c' }, { id: 'gugu', g: 'dove', x: -30, y: -9, c: '#22b2a6' }, { id: 'river', g: 'river', x: 23, y: -30, c: '#1fa8e8' }, { id: 'subway', g: 'subway', x: 14.6, y: -12.4, c: '#ff8a1f' }, { id: 'bus', g: 'bus', x: 23, y: 1.6, c: '#2fa88a' }];
 
 export const TIERKEY = 'shadowlee.interlude.quality';
 function autoTier(): Tier {
@@ -79,7 +83,7 @@ export class World {
     const P = this.hooks.progress; P(.04); let n = 0; const wait = <T,>(p: Promise<T>) => p.then(x => { P(.06 + .9 * ++n / 3); return x; }); const start = this.getArea('house');
     const [d, s] = await Promise.all([wait(loadDousha()), wait(loadShitsu()), wait(start)]); if (this.dead) return; this.dousha = d; this.shitsu = s; this.stage.scene.add(d.object, s.object);
     this.crown = makeCrown(); this.crown.visible = false; this.crown.position.set(.03, .27, 0); this.crown.rotation.z = .18; this.crown.scale.setScalar(1.15); this.phones = makeHeadphones(); this.phones.visible = false; this.phones.position.set(0, .095, -.01); this.phones.scale.set(1.5, 1.35, 1.35); d.headBone?.add(this.crown, this.phones);
-    this.bind(); this.home = setupHome(this); this.town = setupTown(this); this.far = setupFar(this); await this.home.ready; this.enter(await start, 'spawn', AREAS.house.ry * D2R); this.stage.renderer.compile(this.stage.scene, this.stage.camera); this.step(1 / 60); P(1);
+    this.bind(); this.home = setupHome(this); this.town = setupTown(this); this.far = setupFar(this); setupGugu(this); await this.home.ready; this.enter(await start, 'spawn', AREAS.house.ry * D2R); this.stage.renderer.compile(this.stage.scene, this.stage.camera); this.step(1 / 60); P(1);
   }
   getArea(id: string) { let p = this.cache.get(id); if (!p) { p = this.stage.load(id); p.catch(() => this.cache.delete(id)); this.cache.set(id, p); } this.order = [...this.order.filter(x => x !== id), id]; return p; }
   private evict() { const max = this.tier === 'high' ? 3 : 2; while (this.order.length > max) { const id = this.order.find(x => x !== this.area); if (!id) return; this.order = this.order.filter(x => x !== id); const p = this.cache.get(id); this.cache.delete(id); p?.then(a => a !== this.A && a.dispose()); } }
@@ -147,10 +151,10 @@ export class World {
   /** 盖一层界面（菜单、地图、背包）：打开时不能走 */
   cover(open: (close: () => void) => void) { this.overlay++; this.keys.clear(); this.ui.showPrompt(null); let on = true; open(() => { if (on) { on = false; this.overlay--; this.keys.clear(); } }); }
   menu() {
-    if (this.going || this.overlay) return; if (this.modal) { this.modal.esc?.(); return; } const near = ['house', 'base', 'cell', 'up', 'roof', 'town', 'river'].includes(this.area); sfx('click');
+    if (this.going || this.overlay) return; if (this.modal) { this.modal.esc?.(); return; } const near = LOCAL.includes(this.area); sfx('click');
     this.cover(close => { const rows: Row[] = []; if (near) rows.push({ g: 'map', c: C.MINT, act: () => { close(); this.map(); } }); rows.push({ g: 'album', c: C.LEMON, act: () => { close(); this.bag(); } }, { g: 'phones', c: '#ff9ac8', act: () => { close(); openWalkman(); } }, { g: 'gear', c: '#8ab0ff', act: () => { close(); this.quality(); } }, { g: 'door', c: C.CORAL, act: () => { close(); this.hooks.exit(); } }); openMenu(this.host, rows, close, 'panda'); });
   }
-  map() { if (this.modal || this.going || this.overlay) return; if (!['house', 'base', 'cell', 'up', 'roof', 'town', 'river'].includes(this.area)) return; const here = this.area === 'town' ? this.town.zone() : ['house', 'base', 'cell', 'up', 'roof'].includes(this.area) ? 'house' : 'river'; this.cover(close => openMap(this.host, here, PLACES, id => { close(); const t = TRAVEL[id]; if (t) void this.go(t[0], t[1], { ry: t[2], g: PLACES.find(p => p.id === id)!.g, door: false }); }, close)); }
+  map() { if (this.modal || this.going || this.overlay) return; if (!LOCAL.includes(this.area)) return; const here = this.area === 'town' ? this.town.zone() : ['house', 'base', 'cell', 'up', 'roof'].includes(this.area) ? 'house' : this.area === 'river' ? 'river' : 'gugu'; this.cover(close => openMap(this.host, here, PLACES, id => { close(); const t = TRAVEL[id]; if (t) void this.go(t[0], t[1], { ry: t[2], g: PLACES.find(p => p.id === id)!.g, door: false }); }, close)); }
   bag() { if (this.modal || this.going || this.overlay) return; this.cover(close => { void import('./bag').then(m => m.openBag(this, close)); }); }
   private quality() { this.cover(close => { const t: [Tier, string][] = [['high', '★★★'], ['medium', '★★'], ['low', '★']]; openMenu(this.host, t.map(([k, s]) => ({ g: 'gear' as Glyph, label: s, c: k === this.tier ? C.MINT : C.LEMON, act: () => { close(); void this.setTier(k); } })), close, 'gear'); }); }
   /** 换画质：整个渲染器重建，人物和位置留着 */
@@ -186,7 +190,7 @@ export class World {
     this.t += dt; for (const w of [...this.tweens]) { w.t += dt; const k = Math.min(1, w.t / w.d); w.f(k); if (k >= 1) { this.tweens.splice(this.tweens.indexOf(w), 1); w.end?.(); } } for (const x of [...this.timers]) if ((x.t -= dt) <= 0) { this.timers.splice(this.timers.indexOf(x), 1); x.f(); }
     this.busy = Math.max(0, this.busy - dt); this.modal?.update?.(dt); const view = this.modal?.view?.() ?? null; if (!view) { this.npcs.tick(dt); this.player.move(dt); for (const t of this.ticks) if (t.a === this.area || t.a === '*') t.f(dt); } else for (const t of this.ticks) if (t.a === '*') t.f(dt);
     this.music(); this.dousha.update(dt); if (!view) for (const a of this.others) if (a.object.visible) a.update(dt); if (!view) { if (this.modalCam) this.modalCam(this.stage.camera, dt); else this.player.camera(dt); } this.dousha.object.visible = view ? true : !this.player.near && !this.home.hidden && !this.modal?.solo; this.lights(dt);
-    const it = this.nearest(), q = it?.p(); if (it && q) { const s = this.project(V(q.x, q.y + it.h, q.z)); this.ui.showPrompt(typeof it.icon === 'function' ? it.icon() : it.icon, s?.x ?? .5, s?.y ?? .5); } else this.ui.showPrompt(null);
+    const it = this.nearest(), q = it?.p(); if (it && q) { const s = this.project(V(q.x, q.y + it.h, q.z)); if (this.player.over && (!s || s.x < .04 || s.x > .96 || s.y < .06 || s.y > .96)) this.ui.showPrompt(null); else this.ui.showPrompt(typeof it.icon === 'function' ? it.icon() : it.icon, s?.x ?? .5, s?.y ?? .5); } else this.ui.showPrompt(null);
     this.ui.update(dt, this.home.bubbleAt(), this.player.moving); if ((this.preT -= dt) < 0 && !this.going) { this.preT = 1e9; if (this.tier !== 'low') for (const n of (NEAR[this.area] ?? []).slice(0, 1)) if (!this.cache.has(n)) void this.getArea(n).then(() => this.evict(), () => {}); }
     if (this.noRender) return; if (this.modal?.calm && !this.wipe.busy) { this.calmT -= dt; if (this.calmT > 0) return; this.calmT = .1; } if (view) this.stage.render(dt, this.me, 3.2, view.scene, view.cam); else { this.stage.camera.updateMatrixWorld(); this.stage.render(dt, V(this.me.x, this.me.y + .8, this.me.z)); }
   }

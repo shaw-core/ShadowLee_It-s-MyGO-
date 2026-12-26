@@ -1,5 +1,5 @@
 """地铁车厢内部：能走进去、能坐下、能抓吊环。窗外的隧道和夜景由运行时的着色器滚动。x 是行进方向。"""
-from street import *
+from mascot import *
 DOORS = [-4.6, 0, 4.6]
 def strap(): g = G(); g.add(tube([(0, 0, 0), (0, -.24, 0)], .009, 5), 'fabric', 0xf4efe2, col=False); g.add(torus(.052, .009, 18, 6), 'plain', 0xffffff, (0, -.29, 0), rx=90, col=False); return g
 def leaf(): g = G(); [g.b(w, h, .05, 'plain', 0xf08a3a, x, y, 0, a=.45, col=False) for w, h, x, y in ((.66, .85, 0, 0), (.66, .2, 0, 1.85), (.12, 1.0, -.27, .85), (.12, 1.0, .27, .85))]; g.add(quad(.42, 1.0), 'glass', 0xe8f4ff, (0, 1.35, 0), col=False); return g
@@ -27,7 +27,7 @@ def build():
     for i in range(6): x = -5.75 + i * 2.3; a.add(decal(['po_idol', 'po_cake', 'po_light', 'po_wink', 'po_sheep', 'po_witch'][i], .28), None, at=(x, H - .22, .012)); a.add(decal(['po_cake', 'po_wink', 'po_witch', 'po_idol', 'po_heart', 'po_light'][i], .28), None, at=(x, H - .22, -.012), ry=180); a.b(.3, .02, .02, 'metal', STEEL, x, H - .02, 0, col=False)
     # 窗外：两张长幕布，运行时换成滚动的隧道/城市
     [a.dyn(['outN', 'outS'][s > 0], G().add(quad(24, 3.4), 'emit', 0x1a2040, em=.3, col=False), (0, 1.3, s * 2.6), 0 if s < 0 else 180) for s in (-1, 1)]
-    for i, (kk, c, t, p, x, z, r) in enumerate((('cat', 0xf0a050, 0x3f8cf0, 'book', -2.6, -1.13, 0), ('bear', 0xf4ece0, 0x9a5fe0, 'headphones', 2.9, 1.13, 180), ('rabbit', 0xfff4f0, 0x5ab0a0, 'bag', 6.1, -1.13, 0), ('penguin', 0x3a4a6a, 0xffc83a, 'scarf', -6.1, 1.13, 180))): a.dyn(f'npc{i}', critter(kk, c, t, p, sit=True), (x, .48, z), r, npc=1)
+    for i, (kk, x, z, r) in enumerate(((14, -2.6, -1.06, 0), (19, 2.9, 1.06, 180), (25, 6.1, -1.06, 0), (8, -6.1, 1.06, 180))): a.dyn(f'npc{i}', mascot(kk, .82, True), (x, .48, z), r, npc=2)
     a.probe(-6, 6, -.8, .8, 0, 1.2)
     for n, p in dict(spawn=(0, 0, .7), seatN=(2.3, .48, -1.1), seatS=(-2.4, .48, 1.1), seatNIn=(2.3, 0, -.5), seatSIn=(-2.4, 0, .5), map=(0, 0, -.75), stand=(1.2, 0, 0), **{f'door{i}': (d, 0, .85) for i, d in enumerate(DOORS)}).items(): a.spot(n, *p)
     a.meta = dict(refl=[dict(p=(0, 1.4, 0), a=(-6.8, 0, -1.42), b=(6.8, 2.34, 1.42))], exp=dict(dusk=1.0, night=1.0, rain=1.0, festival=1.0), noSky=1); return a

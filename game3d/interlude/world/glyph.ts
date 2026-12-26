@@ -1,6 +1,6 @@
 // 街区里用的单色图形（时段、地点、菜单）。画面上尽量不出现字，所以全部用图形表示。
 export type Glyph = 'dusk' | 'night' | 'rain' | 'festival' | 'house' | 'bed' | 'roof' | 'konbini' | 'park' | 'shrine' | 'river' | 'subway' | 'bus' | 'shotengai' | 'beach' | 'arcade' | 'backstage' | 'terminus' | 'town'
-  | 'map' | 'phones' | 'gear' | 'door' | 'play' | 'album' | 'coin' | 'run' | 'panda' | 'menu' | 'ticket' | 'close';
+  | 'map' | 'phones' | 'gear' | 'door' | 'play' | 'album' | 'coin' | 'run' | 'panda' | 'menu' | 'ticket' | 'close' | 'dove' | 'clinic' | 'lab' | 'lens' | 'flame';
 const P: Record<Glyph, string> = {
   dusk: '<circle cx="32" cy="36" r="12"/><path d="M4 48h56v5H4zM12 57h40v4H12z"/><path d="M32 8v10M10 16l7 8M54 16l-7 8M4 36h9M51 36h9" stroke="C" stroke-width="5" stroke-linecap="round"/>',
   night: '<path d="M42 6a27 27 0 1 0 16 38A24 24 0 0 1 42 6z"/><path d="M50 12l2.4 5.6L58 20l-5.6 2.4L50 28l-2.4-5.6L42 20l5.600-2.400z"/>',
@@ -33,6 +33,11 @@ const P: Record<Glyph, string> = {
   menu: '<path d="M6 12l52-3v9L6 21zM6 29l46-2v9L6 38zM6 46l52-3v9L6 55z"/>',
   ticket: '<path d="M4 16h56v10a6 6 0 0 0 0 12v10H4V38a6 6 0 0 0 0-12z"/><path d="M42 18v28" stroke="K" stroke-width="3" stroke-dasharray="4 4"/>',
   close: '<path d="M12 12l40 40M52 12L12 52" stroke="C" stroke-width="9" stroke-linecap="round"/>',
+  dove: '<path d="M6 22l22 6c2-10 8-16 16-16 6 0 10 3 12 8l7 3-7 3c0 16-10 26-24 26-12 0-18-6-21-14L4 40l10-4z"/><circle cx="46" cy="20" r="2.600" fill="K"/><path d="M28 52v8M36 52v8" stroke="C" stroke-width="3.500"/>',
+  clinic: '<path d="M23 4h18v19h19v18H41v19H23V41H4V23h19z"/><path d="M18 28l11 3c1-5 4-8 8-8 3 0 5 1.500 6 4l4 1.500-4 1.500c0 8-5 13-12 13-6 0-9-3-10.500-7L17 37l5-2z" fill="K"/>',
+  lab: '<path d="M22 4h20v6h-3v14l17 28a6 6 0 0 1-5 9H13a6 6 0 0 1-5-9l17-28V10h-3z"/><path d="M20 42h24l6 10H14z" fill="K"/><circle cx="28" cy="48" r="3"/><circle cx="38" cy="47" r="2"/>',
+  lens: '<path d="M41 39l19 19" stroke="C" stroke-width="10" stroke-linecap="round"/><circle cx="25" cy="25" r="21"/><circle cx="25" cy="25" r="14" fill="K"/><path d="M16 25l7 2c1-4 3-6 6-6 2 0 4 1 5 3l3 1-3 1c0 5-3 9-8 9-4 0-6-2-7-5z"/>',
+  flame: '<path d="M34 3c3 12 18 18 18 36a20 20 0 0 1-40 0c0-9 5-13 8-20 3 3 5 6 5 10 6-6 10-14 9-26z"/><path d="M33 34c2 6 8 8 8 14a9 9 0 0 1-18 0c0-6 7-8 10-14z" fill="K"/>',
 };
 /** c：图形颜色；k：镂空颜色 */
 export const glyph = (g: Glyph, c = '#fff6e6', k = '#1c1530', size?: number) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" ${size ? `width="${size}" height="${size}"` : ''} fill="${c}" stroke="none">${P[g].replace(/"C"/g, `"${c}"`).replace(/"K"/g, `"${k}"`)}</svg>`;
