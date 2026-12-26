@@ -77,7 +77,9 @@ export class Ui {
   }
   clear() { this.cardT = 0; this.card.style.display = 'none'; this.showPrompt(null); }
   /** 小游戏和直播时收起走路用的界面 */
-  hud(on: boolean) { if (on === this.shown) return; this.shown = on; for (const e of [this.top, this.help, this.stickEl, this.actEl, this.runEl]) e.style.visibility = on ? '' : 'hidden'; if (!on) this.showPrompt(null); }
+  /** 小玩法里只留上面的钱，走路的提示先收起来 */
+  hints(on: boolean) { for (const e of [this.help, this.stickEl, this.actEl, this.runEl]) e.style.opacity = on ? '' : '0', e.style.pointerEvents = on ? '' : 'none'; }
+  hud(on: boolean) { if (on === this.shown) return; this.shown = on;  for (const e of [this.top, this.help, this.stickEl, this.actEl, this.runEl]) e.style.visibility = on ? '' : 'hidden'; if (!on) this.showPrompt(null); }
   vis(on: boolean) { this.root.style.visibility = on ? '' : 'hidden'; }
   dispose() { this.root.remove(); }
 }

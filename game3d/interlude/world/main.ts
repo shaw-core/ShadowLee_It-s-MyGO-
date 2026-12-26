@@ -33,7 +33,7 @@ export const isNight = () => outdoor().mode === 'night' || outdoor().mode === 'f
 export interface VillaHooks { progress(p: number): void; photo(url: string): void; exit(): void }
 /** 进行中的小游戏 / 坐下 / 看东西。没写 free 就不能走路 */
 export interface Modal {
-  update?(dt: number): void; press?(): void; key?(code: string, down: boolean, e: KeyboardEvent): boolean | void; esc?(): void; end?(): void; free?: boolean; hud?: boolean; /** 镜头贴着机器看，豆沙先不画 */ solo?: boolean;
+  update?(dt: number): void; press?(): void; key?(code: string, down: boolean, e: KeyboardEvent): boolean | void; esc?(): void; end?(): void; free?: boolean; hud?: boolean; /** false = 有自己的按键提示，走路的那排收起来 */ keys?: boolean; /** 镜头贴着机器看，豆沙先不画 */ solo?: boolean;
   /** 自己的 3D 场景（赛车、豆沙船） */ view?(): { scene: THREE.Scene; cam: THREE.PerspectiveCamera } | null;
   /** 只有 2D 屏幕在动时，3D 画面每秒画几次就够 */ calm?: boolean; music?: string | null;
 }
@@ -142,8 +142,8 @@ export class World {
     this.player.goal = null; this.sitAt(this.dousha, seat, ry, o.clip); this.player.heading = ry; let i = 0, t = o.lines ? .2 : 0, age = 0; if (o.cam) this.camTo(o.cam.pos, o.cam.look, o.cam.fov ?? 44, 3);
     const up = () => { this.endModal(); }; this.setModal({ hud: true, music: undefined, update: dt => { age += dt; if (o.lines && i < o.lines.length && (t -= dt) <= 0) { this.card(o.lines[i++]); t = 3; } o.update?.(dt); }, press: () => { if (o.ask) o.ask(); else if (age > .4) up(); }, key: (k, down) => { if (down && age > .4 && /^(Key[WASD]|Arrow|Escape)/.test(k)) { up(); return true; } }, esc: up, end: () => { this.camFree(); this.player.place(back, ry, this.player.yaw); this.player.camera(0); this.dousha.play('Idle_Loop', { fade: .2 }); o.end?.(); } });
   }
-  setModal(m: Modal) { this.endModal(true); this.modal = m; this.ui.showPrompt(null); this.ui.hud(m.hud ?? false); this.keys.clear(); }
-  endModal(silent = false) { const m = this.modal; if (!m) return; this.modal = null; this.modalCam = null; m.end?.(); this.ui.hud(true); this.keys.clear(); void silent; this.ui.coin(); }
+  setModal(m: Modal) { this.endModal(true); this.modal = m; this.ui.showPrompt(null); this.ui.hud(m.hud ?? false); this.ui.hints(!!m.free || m.keys !== false); this.keys.clear(); }
+  endModal(silent = false) { const m = this.modal; if (!m) return; this.modal = null; this.modalCam = null; m.end?.(); this.ui.hud(true); this.ui.hints(true); this.keys.clear(); void silent; this.ui.coin(); }
   /** 盖一层界面（菜单、地图、背包）：打开时不能走 */
   cover(open: (close: () => void) => void) { this.overlay++; this.keys.clear(); this.ui.showPrompt(null); let on = true; open(() => { if (on) { on = false; this.overlay--; this.keys.clear(); } }); }
   menu() {
