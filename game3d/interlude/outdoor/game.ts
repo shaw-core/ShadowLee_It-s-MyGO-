@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { outdoor, saveOutdoor, SkyMode } from './state';
 import { PlaceId, AreaId, UP_ORIGIN, FLOOR as F } from '../homeScene';
 import { DOORS } from './placesFar';
+import type { BeatPanel, ClawMachine } from './arcadeProps';
 import { synthTone, synthNoise } from '../../../core/audio';
 import { score } from '../../../core/score';
 import { LETTER_CARDS } from '../carve';
@@ -63,9 +64,9 @@ export class OutdoorGame {
   private rain: THREE.LineSegments | null = null;
   private stars: THREE.Points | null = null;
   // 音游
-  private rhythm: { notes: number[]; t: number; score: number; combo: number; el: HTMLDivElement; lane: HTMLDivElement; bpm: number; hitAt: number } | null = null;
+  private rhythm: { panel: BeatPanel; notes: number[]; t: number; score: number; combo: number; el: HTMLDivElement; lane: HTMLDivElement; bpm: number; hitAt: number } | null = null;
   // 抓娃娃
-  private claw: { x: number; dir: number; target: number; el: HTMLDivElement; done: boolean } | null = null;
+  private claw: { rig: ClawMachine; x: number; dir: number; target: number; el: HTMLDivElement; done: boolean } | null = null;
   private bgmOverride: string | null = null;
   private stageShow = 0;
 
@@ -198,8 +199,8 @@ export class OutdoorGame {
     // ---------------- 商店街 ----------------
     const sg = X('shotengai');
     reg('shotengai', sg('exit'), 1.3, 'play', () => true, () => this.rideHome());
-    reg('shotengai', sg('claw1'), 1.0, 'hand', () => !this.claw, () => this.startClaw());
-    reg('shotengai', sg('claw2'), 1.0, 'hand', () => !this.claw, () => this.startClaw());
+    reg('shotengai', sg('claw1'), 1.0, 'hand', () => !this.claw, () => this.startClaw(1));
+    reg('shotengai', sg('claw2'), 1.0, 'hand', () => !this.claw, () => this.startClaw(2));
     reg('shotengai', sg('taiyaki'), 1.2, 'hand', () => true, () => { if (!this.pay(1)) return; this.v.oneShot('Consume', 1.6); this.card(pick(['刚出炉的鲷鱼烧，红豆馅烫得要命。', '这次买的是奶油馅的。……下次给小室也带一个。'])); });
     reg('shotengai', sg('gacha'), 1.2, 'star', () => true, () => this.capsule());
     reg('shotengai', sg('records'), 1.2, 'note', () => true, () => this.records());
@@ -260,7 +261,7 @@ export class OutdoorGame {
   private cleanup() {
     this.timers.forEach(clearTimeout); this.timers = [];
     if (this.stageShow > 0) { this.stageShow = 0; this.v.camOverride = null; }
-    this.rhythm?.el.remove(); this.rhythm = null; this.claw?.el.remove(); this.claw = null;
+    this.rhythm?.el.remove(); this.rhythm = null; this.claw?.rig.reset(); this.claw?.el.remove(); this.claw = null;
     this.meter(false); this.skip = null; if (this.swing) { this.swing.seat.rotation.x = 0; this.swing = null; }
     this.lock = false;
   }
@@ -890,22 +891,28 @@ export class OutdoorGame {
     const cur = this.bgmOverride ?? 'card_letter'; this.bgmOverride = list[(list.indexOf(cur) + 1) % list.length];
     this.act(); this.card('从唱片箱里抽了一张，店长帮忙放上了唱机。');
   }
-  private startClaw() {
+  private startClaw(which?: number) {
     if (!this.pay(1)) return;
     this.lock = true;
     const el = document.createElement('div'); el.className = 'od-meter'; el.style.bottom = '140px';
     const target = 0.15 + Math.random() * 0.7;
     el.innerHTML = `<i style="left:${(target - 0.06) * 100}%;width:12%;background:#ffd0e0"></i><b></b>`; this.ui.appendChild(el);
-    this.claw = { x: 0, dir: 1, target, el, done: false };
+    // 商店街有两个独立的互动点，电玩城沿用整排共用的互动点，选玩家正前方的机台演出。
+    const place = this.v.areas[this.area].place;
+    const i = which ?? THREE.MathUtils.clamp(Math.round((place.root.worldToLocal(this.me.clone()).x + 5) / 1.4), 0, 3);
+    const rig = place.objs['crane' + i] as ClawMachine;
+    rig.reset(); rig.aim(0, target);
+    this.claw = { rig, x: 0, dir: 1, target, el, done: false };
     this.card('抓娃娃：爪子移到粉色那格（娃娃正上方）的时候按 E 放下去。');
   }
-  private tickClaw(dt: number) { const c = this.claw!; if (c.done) return; c.x += c.dir * dt * 0.55; if (c.x > 1) { c.x = 1; c.dir = -1; } if (c.x < 0) { c.x = 0; c.dir = 1; } (c.el.querySelector('b') as HTMLElement).style.left = `calc(${c.x * 100}% - 3px)`; }
+  private tickClaw(dt: number) { const c = this.claw!; if (c.done) return; c.x += c.dir * dt * 0.55; if (c.x > 1) { c.x = 1; c.dir = -1; } if (c.x < 0) { c.x = 0; c.dir = 1; } c.rig.aim(c.x, c.target); (c.el.querySelector('b') as HTMLElement).style.left = `calc(${c.x * 100}% - 3px)`; }
   private clawDrop() {
     const c = this.claw!; c.done = true; synthTone(330, 0.3, 'sawtooth', 0.03, 200);
     const off = Math.abs(c.x - c.target); const ok = off < 0.06 ? Math.random() < 0.85 : off < 0.1 ? Math.random() < 0.35 : false;
+    c.rig.drop(ok, off < 0.1);
     setTimeout(() => {
       c.el.remove(); this.claw = null; this.lock = false;
-      if (ok) { const o = outdoor(); const p = pick(PRIZES); if (!o.prizes.includes(p)) o.prizes.push(p); saveOutdoor(); this.card(`抓到了！是${p}！`); synthTone(1046, 0.1, 'square', 0.05); synthTone(1568, 0.16, 'square', 0.05, undefined, 0.12); }
+      if (ok) { const o = outdoor(); const p = pick(PRIZES); c.rig.award(PRIZES.indexOf(p)); if (!o.prizes.includes(p)) o.prizes.push(p); saveOutdoor(); this.card(`抓到了！是${p}！`); synthTone(1046, 0.1, 'square', 0.05); synthTone(1568, 0.16, 'square', 0.05, undefined, 0.12); }
       else this.card(off < 0.1 ? '抓住了……又从爪子里滑下去了！' : '爪子扑了个空。');
     }, 900);
   }
@@ -913,9 +920,8 @@ export class OutdoorGame {
   // ---------------- 电玩城 ----------------
   private pusher() {
     if (!this.pay(1)) return;
-    const pl = this.v.areas.arcade.place; const plate = pl.objs.plate as THREE.Object3D;
-    let k = 0; const push = () => { k += 0.04; plate.position.z = -0.5 + Math.sin(k * Math.PI) * 0.35; if (k < 1) requestAnimationFrame(push); }; push();
     const win = Math.random() < 0.15 ? 3 : Math.random() < 0.4 ? 2 : Math.random() < 0.5 ? 1 : 0;
+    this.v.areas.arcade.place.objs.plate.push(win);
     setTimeout(() => { if (win) { this.coin(win); for (let i = 0; i < win; i++) synthTone(1500 + i * 120, 0.05, 'square', 0.04, undefined, i * 0.08); } this.card(win ? `哗啦——掉下来 ${win} 枚！（熊猫币 ${outdoor().wallet} 枚）` : '硬币卡在边上，就差一点……'); }, 900);
     this.act();
   }
@@ -929,18 +935,20 @@ export class OutdoorGame {
     el.style.cssText = 'position:absolute;left:50%;bottom:110px;transform:translateX(-50%);width:min(80vw,640px);height:70px;border:4px solid #4a3b33;border-radius:16px;background:rgba(30,20,48,.85);overflow:hidden;box-shadow:0 5px 0 #4a3b33';
     el.innerHTML = '<div style="position:absolute;left:60px;top:8px;width:50px;height:50px;border-radius:50%;border:4px solid #fff;box-sizing:border-box"></div><div class="lane" style="position:absolute;inset:0"></div><div class="sc" style="position:absolute;right:12px;top:8px;color:#fff;font-weight:900;font-size:16px"></div>';
     this.ui.appendChild(el);
-    this.rhythm = { notes, t: 0, score: 0, combo: 0, el, lane: el.querySelector('.lane') as HTMLDivElement, bpm, hitAt: -1 };
+    const panel = this.v.areas.arcade.place.objs[kind] as BeatPanel;
+    this.rhythm = { panel, notes, t: 0, score: 0, combo: 0, el, lane: el.querySelector('.lane') as HTMLDivElement, bpm, hitAt: -1 };
     score.scene(kind === 'taiko' ? 'card_hanami' : 'arcade');
     this.card(kind === 'taiko' ? '太鼓：鼓点滚到白圈里的时候按 E 敲下去！' : '音游：音符到圈里的时候按 E！');
   }
   private tickRhythm(dt: number) {
     const r = this.rhythm!; r.t += dt; const W = r.el.clientWidth, SPEED = 260, HIT_X = 85;
+    r.panel.beat(r.t * r.bpm * Math.PI / 30);
     let html = '';
     for (const n of r.notes) { const x = HIT_X + (n - r.t) * SPEED; if (x < -30 || x > W + 30) continue; html += `<div style="position:absolute;left:${x - 22}px;top:13px;width:44px;height:44px;border-radius:50%;background:#e85d4a;border:4px solid #fff;box-sizing:border-box"></div>`; }
     r.lane.innerHTML = html;
     (r.el.querySelector('.sc') as HTMLElement).textContent = `${r.score}  ×${r.combo}`;
     // 漏掉的音符
-    while (r.notes.length && r.notes[0] < r.t - 0.2) { r.notes.shift(); r.combo = 0; }
+    while (r.notes.length && r.notes[0] < r.t - 0.2) { r.notes.shift(); r.combo = 0; r.panel.flash(false); }
     if (!r.notes.length && r.t > 1) this.endRhythm();
   }
   private rhythmHit() {
@@ -949,6 +957,7 @@ export class OutdoorGame {
     if (d < 0.09) { r.score += 100 + r.combo * 5; r.combo++; r.notes.shift(); synthTone(196, 0.08, 'sine', 0.08, 120); }
     else if (d < 0.18) { r.score += 50; r.combo++; r.notes.shift(); synthTone(196, 0.06, 'sine', 0.06, 140); }
     else { r.combo = 0; synthTone(120, 0.05, 'square', 0.03); }
+    r.panel.flash(r.combo > 0);
   }
   private endRhythm() {
     const r = this.rhythm!; r.el.remove(); this.rhythm = null; this.lock = false;

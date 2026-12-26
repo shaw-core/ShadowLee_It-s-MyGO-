@@ -8,6 +8,8 @@ import {
 } from './kit';
 import { surface } from '../surface';
 import { skyline } from './skyline';
+import { stroll } from './pedestrians';
+import { clawMachine, coinBed, beatPanel } from './arcadeProps';
 import { fitCar, fitConcourse, fitPlatform, fitShops, fitArcade, fitBackstage } from './placeDetails';
 
 // 喷漆金属、站台安全玻璃、磨亮的地砖分别响应高光；保留少量间接天光。
@@ -158,8 +160,11 @@ export function buildSubway(O: THREE.Vector3): Place {
   for (let i = 0; i < 3; i++) { const c = car(9); c.position.x = (i - 1) * 9.1; c.rotation.y = Math.PI; train.add(c); }
   const head = point(train, 0xfff2dc, 0, 14, 14, 1.5, 0);
   root.add(shell(70, 14, 30, 0x16161c, 0, 0, -4));
-  // 站台上的几个乘客剪影
-  for (const [x, col] of [[-15, 0x6a6e86], [7, 0x8a6a5a], [12, 0x5a7a6a]] as const) { const f = figure(col); f.position.set(x, -2.0, -3.9); f.rotation.y = Math.PI; tagAll(f, false); root.add(f); }
+  const passengers = [stroll(0x6a6e86, 0, -15, -2, -3.9, true), stroll(0x8a6a5a, 1, 7, -2, -3.9, true),
+    stroll(0x5a7a6a, 2, 12, -2, -3.9, true)];
+  for (const { person } of passengers) {
+    groundShadows(person, 0, [[0, 0, 0.38, 0.28]]); root.add(person);
+  }
   point(root, 0xf2f6ff, 4.0, 18, 0, 1.2, -2.5, true); point(root, 0xf2f6ff, 2.5, 14, -12, 1.2, -2.5); point(root, 0xf2f6ff, 2.5, 14, 12, 1.2, -2.5);
   point(root, 0xf2f6ff, 4.4, 14, 0, 3.4, -10);
   point(root, 0xffe2bf, 2.8, 9, -5.8, 3.25, -11.3);
@@ -168,6 +173,7 @@ export function buildSubway(O: THREE.Vector3): Place {
   return {
     root, spawn: w(-6, 0, -10.0), yaw: 0, profile: 'indoor', fog: [0x1a1a22, 30, 80],
     spots: { exit: w(-6, 1.2, -13.3), ticket: w(5.5, 0, -12.8), gate: w(0.4, 0, -8), board: w(-8, -2, -3.6), arrive: w(2.25, -2, -1.0), ...Object.fromEntries(DOORS.map((d, i) => ['door' + i, w(d, -2, -0.2)])) },
+    anim: (_dt, t) => passengers.forEach(p => p.tick(t)),
     objs: { train, head, ...Object.fromEntries(psd.map((d, i) => ['psd' + i, d])) },
   };
 }
@@ -184,8 +190,7 @@ export function buildShotengai(O: THREE.Vector3): Place {
     root.add(decal(0.28, L, toon(0x846057), s * 3.36, 0.005, 0));
   }
   groundShadows(root, 0.006, [[-3.5, 0, 0.85, L], [3.5, 0, 0.85, L], [-2.6, -15.5, 1.1, 1.1],
-    [-2.6, -12.5, 1.1, 1.1], [2.8, -6, 0.5, 3.6], [2.4, -14, 1.2, 2.6], [-2.8, -6, 0.6, 2.1],
-    [-1.5, 6, 0.4, 0.4], [1.8, -2, 0.4, 0.4], [0.6, 14, 0.4, 0.4], [-2.1, -9, 0.4, 0.4]]);
+    [-2.6, -12.5, 1.1, 1.1], [2.8, -6, 0.5, 3.6], [2.4, -14, 1.2, 2.6], [-2.8, -6, 0.6, 2.1]]);
   // 拱顶：半透明的拱形采光顶 + 钢拱
   const girder = surface('metal', 0x7a8490);
   for (let z = -L / 2; z <= L / 2; z += 4) { const a = M(new THREE.TorusGeometry(Wd / 2 + 0.2, 0.06, 6, 24, Math.PI), girder, 0, 5.0, z, false); root.add(a); }
@@ -259,15 +264,8 @@ export function buildShotengai(O: THREE.Vector3): Place {
   // 中间吊着的灯笼和彩旗
   for (let z = -18; z <= 18; z += 6) root.add(lanternString(V(-Wd / 2, 4.2, z), V(Wd / 2, 4.2, z), 6));
   // 抓娃娃机（两台）、扭蛋机墙、鲷鱼烧摊、唱片箱
-  const claw = (x: number, z: number, col: number) => {
-    const g = new THREE.Group(); g.position.set(x, 0, z); root.add(g);
-    g.add(B(1.1, 0.9, 1.1, toon(col), 0, 0.45, 0, 0.05)); g.add(M(new THREE.BoxGeometry(1.0, 1.1, 1.0), cover, 0, 1.45, 0, true, false));
-    g.add(B(1.1, 0.3, 1.1, toon(col), 0, 2.15, 0, 0.05)); g.add(panel(0.9, 0.22, glow(0xffffff, 1.3), 0, 2.15, 0.56, 0));
-    for (let i = 0; i < 8; i++) g.add(S(0.12, toon([0xffffff, 0x222222, 0xffc0cb, 0x9ad0ff][i % 4]), (rnd() - 0.5) * 0.7, 1.0 + rnd() * 0.15, (rnd() - 0.5) * 0.7));
-    const crane = new THREE.Group(); crane.position.set(0, 1.85, 0); g.add(crane); crane.add(C(0.01, 0.01, 0.3, steel, 0, 0.12, 0, 6, false)); for (let k = 0; k < 3; k++) { const f = B(0.02, 0.16, 0.02, enamel, Math.cos(k * 2.1) * 0.06, -0.06, Math.sin(k * 2.1) * 0.06, 0.005, false); f.rotation.z = 0.4; crane.add(f); }
-    point(g, 0xffd0e0, 0.6, 3, 0, 1.6, 0.6); return { g, crane };
-  };
-  const c1 = claw(-2.6, -15.5, 0xff6b8a), c2 = claw(-2.6, -12.5, 0x6fb7ff);
+  const c1 = clawMachine(root, -2.6, -15.5, 0xff6b8a, true, 0);
+  const c2 = clawMachine(root, -2.6, -12.5, 0x6fb7ff, true, 1);
   const gacha = new THREE.Group(); gacha.position.set(2.8, 0, -6); gacha.rotation.y = -Math.PI / 2; root.add(gacha);
   for (let i = 0; i < 6; i++) for (let lv = 0; lv < 2; lv++) { const x = -1.5 + i * 0.6, y = 0.55 + lv * 0.95; gacha.add(B(0.55, 0.9, 0.5, toon([0xff6b8a, 0xffd25a, 0x6fb7ff, 0x7fd08a][(i + lv) % 4]), x, y, 0, 0.04)); gacha.add(M(new THREE.SphereGeometry(0.2, 12, 10), cover, x, y + 0.12, 0.2, false, false)); }
   const taiyaki = stall('#e85d4a', '#fff4e8', 2.6); taiyaki.position.set(2.4, 0, -14); taiyaki.rotation.y = -Math.PI / 2; tagAll(taiyaki); root.add(taiyaki);
@@ -275,8 +273,11 @@ export function buildShotengai(O: THREE.Vector3): Place {
   const steam: THREE.Mesh[] = []; for (let i = 0; i < 4; i++) { const s = S(0.1, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.2, depthWrite: false }), 2.2, 1.1, -14); root.add(s); steam.push(s); }
   const crates = new THREE.Group(); crates.position.set(-2.8, 0, -6); root.add(crates);
   for (let i = 0; i < 3; i++) { crates.add(B(0.6, 0.5, 0.6, surface('wood', 0xb98b5e), 0, 0.25, -1 + i * 0.7, 0.02)); for (let k = 0; k < 6; k++) crates.add(panel(0.5, 0.5, toon([0x222, 0xe85d4a, 0x3a78d6, 0xffd25a][(i + k) % 4]), 0.0, 0.45, -1.2 + i * 0.7 + k * 0.06, Math.PI / 2)); }
-  // 行人剪影 + 两头：一头是地铁站入口（回家），一头是拐角（墙）
-  for (const [x, z, col] of [[-1.5, 6, 0x6a6e86], [1.8, -2, 0x8a6a5a], [0.6, 14, 0x5a7a6a], [-2.1, -9, 0xa06a8a]] as const) { const f = figure(col); f.position.set(x, 0, z); f.rotation.y = rnd() * 6; tagAll(f, false); root.add(f); }
+  const shoppers = [stroll(0x6a6e86, 0, -1.5, 0, 6, false), stroll(0x8a6a5a, 1, 1.8, 0, -2, false),
+    stroll(0x5a7a6a, 2, 0.6, 0, 14, false), stroll(0xa06a8a, 3, -2.1, 0, -9, false)];
+  for (const { person } of shoppers) {
+    groundShadows(person, 0, [[0, 0, 0.38, 0.28]]); root.add(person);
+  }
   const st = new THREE.Group(); st.position.set(0, 0, L / 2 - 0.6); root.add(st);
   st.add(F(Wd, 6, 0.3, toon(0xe8e4dc), 0, 3, 0.4)); st.add(panel(2.4, 2.6, toon(0x1a1a22), 0, 1.3, 0.24, Math.PI)); st.add(panel(2.6, 0.6, glowT(signTex('#2f9e6e', '#fff', 'train'), 1.05), 0, 3.0, 0.24, Math.PI));
   root.add(F(Wd, 6, 0.3, toon(0xe8e4dc), 0, 3, -L / 2 - 0.2));
@@ -288,8 +289,12 @@ export function buildShotengai(O: THREE.Vector3): Place {
   return {
     root, spawn: w(0, 0, L / 2 - 3.4), yaw: Math.PI, profile: 'outdoor', fog: [0xd8b8a8, 20, 60],
     spots: { exit: w(0, 0, L / 2 - 1.4), claw1: w(-1.85, 0, -15.5), claw2: w(-1.85, 0, -12.5), taiyaki: w(1.5, 0, -14), gacha: w(1.9, 0, -6), records: w(-2.0, 0, -6), cafe: w(-2.6, 0, 2), panda: w(2.6, 0, 2) },
-    objs: { crane1: c1.crane, crane2: c2.crane },
-    anim: (_dt, t) => steam.forEach((s, i) => { const k = (t * 0.35 + i / 4) % 1; s.position.y = 1.1 + k * 0.7; (s.material as THREE.MeshBasicMaterial).opacity = 0.22 * (1 - k); s.scale.setScalar(0.5 + k); }),
+    objs: { crane1: c1, crane2: c2 },
+    anim: (dt, t) => {
+      c1.tick(dt); c2.tick(dt);
+      shoppers.forEach(walker => walker.tick(t));
+      steam.forEach((s, i) => { const k = (t * 0.35 + i / 4) % 1; s.position.y = 1.1 + k * 0.7; (s.material as THREE.MeshBasicMaterial).opacity = 0.22 * (1 - k); s.scale.setScalar(0.5 + k); });
+    },
   };
 }
 
@@ -322,13 +327,11 @@ export function buildArcade(O: THREE.Vector3): Place {
   // 推币机（中间一台大的）
   const pusher = new THREE.Group(); pusher.position.set(2.2, 0, -2.8); root.add(pusher);
   pusher.add(B(2.4, 1.0, 1.6, toon(0xffd25a), 0, 0.5, 0, 0.06)); pusher.add(M(new THREE.BoxGeometry(2.2, 0.8, 1.4), cover, 0, 1.4, 0, true, false)); pusher.add(B(2.4, 0.5, 1.6, toon(0xffd25a), 0, 2.05, 0, 0.06));
-  const coinsI = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.045, 0.045, 0.012, 12), surface('metal', 0xf2c94c), 120); const mt = new THREE.Matrix4();
-  for (let i = 0; i < 120; i++) { mt.makeRotationFromEuler(new THREE.Euler(rnd() * 0.3, 0, rnd() * 0.3)); mt.setPosition(-0.9 + rnd() * 1.8, 1.02 + rnd() * 0.04, -0.5 + rnd() * 1.0); coinsI.setMatrixAt(i, mt); }
-  coinsI.userData.keepMat = true; coinsI.userData.noCollide = true; pusher.add(coinsI);
-  const plate = B(2.0, 0.08, 0.5, enamel, 0, 1.1, -0.5, 0.01, false); pusher.add(plate);
-  point(pusher, 0xfff0b0, 0.48, 3, 0, 1.6, 0.6);
-  // 两排娃娃机 + 大头贴机
-  for (let i = 0; i < 4; i++) { const g = new THREE.Group(); g.position.set(-5 + i * 1.4, 0, 3.8); g.rotation.y = Math.PI; root.add(g); g.add(B(1.2, 2.2, 1.1, toon([0xff6b8a, 0x6fb7ff, 0x7fd08a, 0xb388eb][i]), 0, 1.1, 0, 0.06)); g.add(panel(1.0, 1.0, glowT(signTex('#6a507e', '#ffe4ea', 'claw'), 0.95), 0, 1.4, 0.56, 0)); }
+  const bed = coinBed(pusher);
+  point(pusher, 0xfff0b0, 0.38, 2.1, 0, 1.61, 0.35);
+  const drums = beatPanel(taiko, true), pads = beatPanel(rhythm, false);
+  const claws = [0xff6b8a, 0x6fb7ff, 0x7fd08a, 0xb388eb].map((color, i) =>
+    clawMachine(root, -5 + i * 1.4, 3.8, color, false, i));
   const fabric = paint(256, 256, c => {
     for (let i = 0; i < 256; i++) {
       const t = Math.sin(i * Math.PI / 16);
@@ -355,7 +358,12 @@ export function buildArcade(O: THREE.Vector3): Place {
   return {
     root, spawn: w(3.8, 0, -1.35), yaw: -1.2, profile: 'indoor', fog: [0x1a1428, 18, 40],
     spots: { exit: w(6, 0, -4.4), taiko: w(-4.5, 0, -2.6), rhythm: w(-1.6, 0, -2.9), pusher: w(2.2, 0, -1.6), claw: w(-3, 0, 2.6), puri: w(5, 0, 2.0) },
-    objs: { plate, coinsI },
+    objs: { plate: bed.plate, coinsI: bed.coins, taiko: drums, rhythm: pads,
+      ...Object.fromEntries(claws.map((rig, i) => ['crane' + i, rig])) },
+    anim: dt => {
+      bed.tick(dt); drums.tick(dt); pads.tick(dt);
+      claws.forEach(rig => rig.tick(dt));
+    },
   };
 }
 

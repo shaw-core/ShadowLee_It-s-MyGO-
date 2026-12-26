@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { surface } from '../surface';
 import { paint, panel, toon, signTex } from './kit';
 
-type Part = [w: number, h: number, d: number, color: number, x: number, y: number, z: number, rx?: number, ry?: number, rz?: number];
+export type Part = [w: number, h: number, d: number, color: number, x: number, y: number, z: number, rx?: number, ry?: number, rz?: number];
 const box = new THREE.BoxGeometry();
 const cylinder = new THREE.CylinderGeometry(0.5, 0.5, 1, 16);
 const ball = new THREE.SphereGeometry(0.5, 12, 8);
@@ -13,7 +13,7 @@ const solid = toon(0xffffff);
 const metal = surface('metal', 0xffffff);
 let bounce: THREE.MeshBasicMaterial;
 
-function batch(root: THREE.Object3D, parts: Part[], geo: THREE.BufferGeometry = box, mat: THREE.Material = solid) {
+export function batch(root: THREE.Object3D, parts: Part[], geo: THREE.BufferGeometry = box, mat: THREE.Material = solid) {
   const mesh = new THREE.InstancedMesh(geo, mat, parts.length);
   const transform = new THREE.Object3D();
   parts.forEach(([w, h, d, color, x, y, z, rx = 0, ry = 0, rz = 0], i) => {
@@ -23,7 +23,7 @@ function batch(root: THREE.Object3D, parts: Part[], geo: THREE.BufferGeometry = 
   });
   mesh.userData.keepMat = mesh.userData.noCollide = true;
   mesh.receiveShadow = mat === solid || mat === metal;
-  root.add(mesh);
+  root.add(mesh); return mesh;
 }
 
 /** 对应灯具的低强度漫反射，用同一张柔边贴图覆盖地面和墙面。 */
@@ -318,7 +318,18 @@ export function fitArcade(root: THREE.Group) {
   for (const s of [-1, 1]) {
     const x = -4.5 + s * 0.45;
     trim.push([0.16, 0.68, 0.16, 0xdf8b48, x, 0.49, -3.25]);
-    for (const y of [0.8, 1.125]) disks.push([0.66, 0.058, 0.66, 0xf7d080, x, y, -3.25]);
+    for (const y of [0.8, 1.125]) {
+      disks.push([0.66, 0.058, 0.66, 0xf7d080, x, y, -3.25]);
+      for (let i = -4; i <= 4; i++) {
+        const a = i * 0.36;
+        disks.push([0.031, 0.024, 0.031, 0x9b6149, x + 0.327 * Math.sin(a), y, -3.25 + 0.327 * Math.cos(a), -flat, 0, -a]);
+      }
+    }
+    for (let i = -3; i <= 3; i++) {
+      const a = i * 0.43;
+      for (const sign of [-1, 1]) trim.push([0.018, 0.29, 0.022, 0xe5935e, x + 0.316 * Math.sin(a),
+        0.962, -3.25 + 0.316 * Math.cos(a), 0, a, sign * 0.406]);
+    }
     for (const dx of [-0.12, 0.12]) disks.push([0.028, 0.42, 0.028, 0xd99d5a, x + dx, 1.184, -3.24, flat, dx * 2]);
     disks.push([0.26, 0.05, 0.26, 0x77405a, x, 0.61, -3.59, flat]);
     bulbs.push([0.058, 1.83, 0.08, cream, -4.5 + 0.85 * s, 1.32, -3.564]);
@@ -330,6 +341,10 @@ export function fitArcade(root: THREE.Group) {
     bulbs.push([0.05, 1.92, 0.045, s > 0 ? pink : blue, -1.6 + 0.6 * s, 1.1, -3.627]);
   }
   trim.push([1.24, 0.14, 0.31, 0x7a6b98, -1.6, 0.79, -3.64]);
+  for (let i = -3; i <= 3; i++) {
+    disks.push([0.129, 0.059, 0.129, i % 2 ? blue : pink, -1.6 + 0.153 * i, 0.889, -3.575]);
+    bulbs.push([0.096, 0.024, 0.026, i % 2 ? blue : pink, -1.6 + 0.153 * i, 0.784, -3.479]);
+  }
   for (let i = 0; i < 24; i++) {
     const a = Math.PI * i / 12;
     bulbs.push([0.074, 0.035, 0.02, [blue, cream, pink][Math.floor(i / 8)], -1.6 - 0.4 * Math.sin(a), 1.5 + 0.4 * Math.cos(a), -3.67, 0, 0, a]);
@@ -341,7 +356,7 @@ export function fitArcade(root: THREE.Group) {
     for (const z of [-2.09, -3.51]) trim.push([0.11, 0.87, 0.11, 0xe5af5a, 2.2 + s * 1.1, 1.41, z]);
     bulbs.push([0.045, 0.73, 0.045, cream, 2.2 + s * 1.1, 1.41, -2.024], [0.24, 0.045, 0.07, cream, 2.2 + s * 0.9, 0.8, -1.95]);
   }
-  for (let i = -3; i <= 3; i++) bulbs.push([0.13, 0.13, 0.055, i % 2 ? cream : pink, 2.2 + i * 0.29, 2.05, -1.96, 0, 0, Math.PI / 4]);
+  for (const i of [-3, -2, 2, 3]) bulbs.push([0.13, 0.13, 0.055, i % 2 ? cream : pink, 2.2 + i * 0.29, 2.05, -1.96, 0, 0, Math.PI / 4]);
   // 入场即能看到机柜侧面。沿玻璃下缘做金属压条，侧板压出奖章和散热格栅。
   for (const s of [-1, 1]) {
     const x = 2.2 + s * 1.2;
@@ -355,14 +370,6 @@ export function fitArcade(root: THREE.Group) {
         [0.25, 0.04, 0.25, 0xffde89, x + s * 0.035, 0.53, z, 0, 0, Math.PI / 2]);
       trim.push([0.02, 0.018, 0.84, 0x976044, x + s * 0.008, 0.17 + 0.038 * i, -2.8]);
     }
-  }
-  // 娃娃机控制台与取物窗
-  for (let i = 0; i < 4; i++) {
-    const x = -5 + i * 1.4;
-    trim.push([1.05, 0.13, 0.24, 0xf8ebea, x, 0.82, 3.21], [0.61, 0.32, 0.06, steel, x, 0.4, 3.225]);
-    bulbs.push([0.84, 0.06, 0.04, cream, x, 2.04, 3.232]);
-    disks.push([0.042, 0.11, 0.042, steel, x - 0.24, 0.939, 3.16], [0.086, 0.058, 0.086, pink, x - 0.24, 1.008, 3.16],
-      [0.13, 0.024, 0.13, 0xd65781, x + 0.25, 0.9, 3.16]);
   }
   trim.push([1.35, 0.1, 0.11, 0xb76094, 5, 2.06, 2.25]);
   bulbs.push([1.73, 0.059, 0.07, cream, 5, 2.25, 2.29]);

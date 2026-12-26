@@ -9,6 +9,7 @@ import { details, type Detail } from '../roomDetails';
 import { surface } from '../surface';
 import { makeStreetLamp, makeStreetTree } from '../streetProps';
 import { makeCat } from './placesNear';
+import { pedestrian } from './pedestrians';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const glowT = (t: THREE.Texture, k = 1.05) => new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(k, k, k), toneMapped: false });
@@ -215,7 +216,14 @@ export function buildStreetExtras(): StreetExtras {
   const targets: THREE.Object3D[] = [];
   for (let i = 0; i < 5; i++) { const t = C(0.12, 0.12, 0.03, toon(i % 2 ? 0xffffff : 0xe85d4a), -8.7 - 0.8 + i * 0.4, 1.55, -5.65, 16, false); t.rotation.x = Math.PI / 2; festival.add(t); targets.push(t); }
   objs.targets = Object.assign(new THREE.Group(), { userData: { list: targets } });
-  for (let i = 0; i < 8; i++) { const f = figure([0x6a6e86, 0x8a6a5a, 0x5a7a6a, 0xa06a8a][i % 4]); f.position.set(-15 + rnd() * 12, 0, -3.4 + rnd() * 1.2); f.rotation.y = rnd() * 6; tagAll(f, false); festival.add(f); }
+  // 避开南侧 20cm 高的人行道边沿和外楼梯，给捞金鱼、射击摊正前方留出空隙。
+  const visitors = [[-12.69, -3.09], [-13.66, -3.24], [-7.36, -3.13], [-10.57, -3.08],
+    [-14.42, -3.5], [-3.72, -2.31], [-5.56, -4.12], [-9.64, -3.12]];
+  for (const [i, [x, z]] of visitors.entries()) {
+    const { person } = pedestrian([0x6a6e86, 0x8a6a5a, 0x5a7a6a, 0xa06a8a][i % 4], 1.6, i % 4);
+    person.position.set(x + (rnd() - 0.5) * 0.12, 0, z + (rnd() - 0.5) * 0.08); person.rotation.y = rnd() * 6;
+    festival.add(person);
+  }
   const fLight = new THREE.PointLight(0xffb070, 2.2, 14, 2); fLight.position.set(-10, 3, -4); festival.add(fLight);
   tagAll(festival, false);
 
