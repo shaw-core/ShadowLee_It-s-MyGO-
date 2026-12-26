@@ -600,6 +600,35 @@ const T: TrackDef[] = [
     bass: { inst: 'tri', style: 'octave', vol: 0.4 },
     drums: { kick: 'x...x...x...x...', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', vol: 0.38 },
   },
+  // ---------------- 赛车机（八十年代夜路的感觉，王道进行） ----------------
+  {
+    id: 'race', title: '末班高速', bpm: 152, space: 0.4,
+    chords: ['Fmaj7', 'G', 'Em7', 'Am7', 'Fmaj7', 'G', 'C', 'E7', 'Fmaj7', 'G', 'Em7', 'Am7', 'Dm7', 'G', 'Am7', 'Am7'],
+    lead: {
+      inst: 'saw', vol: 0.21, bars: [
+        'e5 - c5 e5 - a5 - g5',
+        '- d5 - g5 - b5 a5 g5',
+        'g5 - e5 g5 - b5 - d6',
+        'c6 - - b5 a5 - e5 -',
+        'a5 - c6 - e6 - d6 c6',
+        'b5 - g5 - d6 - - b5',
+        'c6 - - g5 e5 g5 c6 e6',
+        'd6 - b5 - g#5 - b5 -',
+        'e6 - - c6 - a5 c6 e6',
+        'd6 - - b5 - g5 b5 d6',
+        'b5 - g5 b5 - d6 - e6',
+        'c6 - a5 - e5 - a5 c6',
+        'f6 - e6 d6 - a5 d6 f6',
+        'e6 - d6 - b5 - g5 b5',
+        'a5 - - e5 a5 c6 e6 a6',
+        'g6 - e6 - c6 - a5 .',
+      ],
+    },
+    arp: { inst: 'chipArp', style: 'up16', vol: 0.12, oct: 0 },
+    pad: { inst: 'pad', vol: 0.16 },
+    bass: { inst: 'softbass', style: 'octave', vol: 0.42 },
+    drums: { kick: 'x...x...x...x...', snare: '....x.......x...', clap: '....x.......x...', hat: '..x...x...x...x.', ohat: '..x...x...x...x.', fill: { snare: '....x...x.x.xxxx' }, vol: 0.46 },
+  },
   // ---------------- 终点站：空荡的低鸣 ----------------
   {
     id: 'terminus', title: '终点站', bpm: 60, space: 1.0,
