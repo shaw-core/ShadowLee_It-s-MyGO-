@@ -3,7 +3,7 @@ name: Deploy Vite app to GitHub Pages
 on:
   push:
     branches: [ main ]   # 每次 push 到 main 就自动重新部署
-  workflow_dispatch:      # 也可以手动在 Actions 页面点运行
+  workflow_dispatch:      # 也可以手动在 Actions 页面点运行；其他分支有更新时由 preview.yml 触发
 
 permissions:
   contents: read
@@ -12,10 +12,44 @@ permissions:
 
 concurrency:
   group: "pages"
-  cancel-in-progress: true
+  # 不打断正在跑的部署：其他分支每次推送也会触发部署，推得密时互相取消会让正式版一直发不出去
+  # 排队的只保留最新一次，所以不会越积越多
+  cancel-in-progress: false
 
 jobs:
+  # 分支预览版：https://shaw-core.github.io/ShadowLee_It-s-MyGO-/preview/（规则见 tools/build-previews.mjs）
+  # 单独一个任务、只给只读权限：分支里的代码碰不到正式版的构建结果，失败了也不影响正式版部署
+  previews:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0   # 需要所有分支
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build previews
+        run: node tools/build-previews.mjs previews
+
+      - name: Upload previews
+        uses: actions/upload-artifact@v4
+        with:
+          name: previews
+          path: previews
+          retention-days: 1
+
   build:
+    needs: previews
+    if: ${{ !cancelled() }}   # 预览版失败也照常部署正式版
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -32,6 +66,13 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Add previews
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: previews
+          path: dist/preview
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
@@ -39,6 +80,7 @@ jobs:
 
   deploy:
     needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages
