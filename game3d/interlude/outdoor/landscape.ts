@@ -43,6 +43,8 @@ function foliage() {
 }
 
 function garden() {
+  // 礁石、沙丘和警示砖也用了类似的几何体，单独绘制，避免跟着草木摇动。
+  const rock = foliage(), fixed = batch(new THREE.IcosahedronGeometry(1, 0), false);
   const crowns = foliage();
   const small = batch(new THREE.IcosahedronGeometry(1, 0), false);
   const stems = batch(new THREE.ConeGeometry(1, 1, 4), false);
@@ -78,10 +80,10 @@ function garden() {
       }
     }
   };
-  return { canopy, flowers, leaf: crowns.put, bud: small.put, stem: stems.put, box: wood.put,
+  return { canopy, flowers, rock: rock.put, fixed: fixed.put, leaf: crowns.put, bud: small.put, stem: stems.put, box: wood.put,
     draw(root: THREE.Group) {
       crowns.draw(root, 'leaves'); small.draw(root, 'leaves'); stems.draw(root, 'stems');
-      wood.draw(root); roots.draw(root);
+      wood.draw(root); roots.draw(root); rock.draw(root); fixed.draw(root);
     } };
 }
 
@@ -136,7 +138,7 @@ export function riverbank(root: THREE.Group) {
     const x = -6.9 + i * 0.36, z = -10.35 + j * 0.36;
     g.box(0xdeb16b, x, 2.406, z, 0.349, 0.006, 0.349);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++)
-      g.bud(0xfad78d, x + a * 0.104, 2.408, z + b * 0.104, 0.031, 0.011, 0.031);
+      g.fixed(0xfad78d, x + a * 0.104, 2.408, z + b * 0.104, 0.031, 0.011, 0.031);
   }
   for (let i = 0; i < 10; i++) {
     const y = (i + 1) * 0.24 + 0.004;
@@ -231,17 +233,17 @@ export function shrineGarden(root: THREE.Group, trees: THREE.Group[]) {
   for (const s of [-1, 1]) {
     for (const z of [-6, -2, 0.91]) {
       const x = s * 2.75;
-      g.leaf(0x69874b, x, 1.988, z, 0.72, 0.066, 0.63);
+      g.rock(0x69874b, x, 1.988, z, 0.72, 0.066, 0.63);
       for (let j = 0; j < 7; j++) {
         const a = j * 0.9, d = 0.11 + noise(j + z) * 0.1;
-        g.bud(0x948e77, x + Math.sin(a) * 0.59, 2.014, z + Math.cos(a) * 0.51, d, d * 0.56, d * 0.86, a);
+        g.fixed(0x948e77, x + Math.sin(a) * 0.59, 2.014, z + Math.cos(a) * 0.51, d, d * 0.56, d * 0.86, a);
       }
       g.flowers(x, 2.024, z, 0.55, 0.48, 27, 0xd899de);
     }
     for (let i = 0; i < 5; i++) g.flowers(s * (2.25 + i * 0.1), 0, 4 + i * 1.25, 0.51, 0.76, 40, 0xffb1af);
     for (const z of [0, -4]) {
       const x = 2.6 * s;
-      g.bud(0x93877c, x, 3.72, z, 0.097, 0.12, 0.097);
+      g.fixed(0x93877c, x, 3.72, z, 0.097, 0.12, 0.097);
       g.box(0x7e7262, x, 3.2, z + 0.242, 0.018, 0.24, 0.018);
       g.box(0x7e7262, x, 3.2, z + 0.242, 0.25, 0.018, 0.018);
     }
@@ -329,8 +331,8 @@ export function shore(root: THREE.Group, water: THREE.Mesh) {
     for (let i = 0; i < 10; i++) {
       const x = s * (20 + 5 * i), h = 2.3 + i * 0.63 + noise(i + s) * 3.2;
       const z = 63 - 2.1 * i + 4 * Math.sin(i * 1.21 + s);
-      g.leaf(0x78707a, x, -1.2, z, 7, h, 7, i + s);
-      g.leaf(i % 3 ? 0x496b5b : 0x58785b, x + s, h * 0.73 - 0.95, z, 5.8, h * 0.33, 4.8, i);
+      g.rock(0x78707a, x, -1.2, z, 7, h, 7, i + s);
+      g.rock(i % 3 ? 0x496b5b : 0x58785b, x + s, h * 0.73 - 0.95, z, 5.8, h * 0.33, 4.8, i);
       // 松林错开高度，树干埋入岩层，靠海的一侧树冠较矮。
       for (let j = -2; j <= 2; j++) {
         const px = x + j * 1.06, y = h * 0.98 - 1.24 + noise(j * 8 + i) * 1.4;
@@ -341,7 +343,7 @@ export function shore(root: THREE.Group, water: THREE.Mesh) {
       }
       for (let j = 0; j < 4; j++) {
         const r = 1.4 + 2.1 * noise(i * 5 + j);
-        g.bud(j % 2 ? 0x776e70 : 0x757482, x + j * 1.8 - 3, -0.46, z - 5 - j, r, r * 0.75, r * 1.28, i + j);
+        g.fixed(j % 2 ? 0x776e70 : 0x757482, x + j * 1.8 - 3, -0.46, z - 5 - j, r, r * 0.75, r * 1.28, i + j);
       }
     }
     for (let i = 0; i < 8; i++) {
@@ -352,15 +354,15 @@ export function shore(root: THREE.Group, water: THREE.Mesh) {
     // 两侧沙丘收住沙滩边缘，退潮时也看不到地面和天空的直角接缝。
     for (let i = 0; i < 8; i++) {
       const z = -17 + 3.8 * i, h = 1.2 + noise(z) * 2.2 - i * 0.12;
-      g.leaf(0xb39378, s * 41.3, -0.17, z, 5.22, h, 4.8, i);
-      g.leaf(0x7c964b, s * 41.7, h * 0.69, z, 4.65, h * 0.39, 3.86, i);
+      g.rock(0xb39378, s * 41.3, -0.17, z, 5.22, h, 4.8, i);
+      g.rock(0x7c964b, s * 41.7, h * 0.69, z, 4.65, h * 0.39, 3.86, i);
     }
   }
   const lx = 31, lz = 44;
-  g.leaf(0x777683, lx, -0.5, lz, 5.8, 3.25, 5.9);
+  g.rock(0x777683, lx, -0.5, lz, 5.8, 3.25, 5.9);
   for (let i = 0; i < 9; i++) {
     const a = 0.7 * i, r = 1.3 + 1.2 * noise(i);
-    g.bud(0x696677, lx + Math.sin(a) * 4.6, -0.58, lz + Math.cos(a) * 5, r * 1.2, r, r, a);
+    g.fixed(0x696677, lx + Math.sin(a) * 4.6, -0.58, lz + Math.cos(a) * 5, r * 1.2, r, r, a);
   }
   root.add(C(0.73, 1.02, 5.8, toon(0xfff5db), lx, 4.5, lz, 12, false));
   root.add(C(0.84, 0.88, 0.86, toon(0xc75248), lx, 5.46, lz, 12, false));
@@ -401,8 +403,11 @@ export function shore(root: THREE.Group, water: THREE.Mesh) {
       fade.addColorStop(0, '#e9f8ffd6'); fade.addColorStop(0.1, '#75c6d6b0');
       fade.addColorStop(0.68, '#4eb0bf88'); fade.addColorStop(1, '#75c6d600');
       c.fillStyle = fade; c.fillRect(x, y, 1, 220);
-      c.fillStyle = '#fff7e9e0'; c.fillRect(x, y, 1, 4 + noise(x) * 9);
-      c.fillStyle = '#fff8e5a0'; c.fillRect(x, y + 90 + Math.sin(k * 5) * 11, 1, noise(x * 1.6) * 6);
+      const surge = Math.sin(k * 4 + Math.sin(k * 9)) * .35 + Math.cos(k * 11) * .15;
+      c.fillStyle = '#fff7e9c0'; c.fillRect(x, y, 1, 2 + (noise(x) + surge + .5) * 5);
+      if (noise(x * 1.6) + surge > .46) {
+        c.fillStyle = '#fff8e584'; c.fillRect(x, y + 90 + Math.sin(k * 5) * 11 + 16 * surge, 1, 2 + noise(x) * 4);
+      }
       c.fillStyle = '#ffffffa0'; c.fillRect(x, y + noise(x * 1.27) * 58, 3 + noise(x) * 4, 2);
     }
   });

@@ -39,7 +39,7 @@ function windows() {
 }
 
 /** 远景：一圈低矮的城市剪影（窗户在夜里会亮），挡住世界尽头 */
-export function skyline(radius: number, n: number, seed = 1, groundCol = 0x8a8f7a, groundY = -0.18, baseY = 0, rail?: 'roof' | 'river') {
+export function skyline(radius: number, n: number, seed = 1, groundCol = 0x8a8f7a, groundY = -0.18, baseY = 0, site?: 'roof' | 'river' | 'street') {
   const g = new THREE.Group();
   let state = Math.round(1000 * seed);
   const rnd = () => (state = state * 16807 % 2147483647) / 2147483647;
@@ -65,9 +65,9 @@ export function skyline(radius: number, n: number, seed = 1, groundCol = 0x8a8f7
   const block = (a: number, r: number, y: number, w: number, h: number, tint: number, variant: number) => {
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     // 天台与河堤的两条铁路需要把整栋楼和屋顶一起避开。
-    if (rail === 'river' && Math.abs(x - 14) < w * .71 + 2.3) return;
-    if (rail === 'roof' && Math.abs(z + 22) < w * .71 + .9) return;
-    if (rail === 'roof') bases.push([x, z, w, w]);
+    if (site === 'river' && Math.abs(x - 14) < w * .71 + 2.3) return;
+    if (site === 'roof' && Math.abs(z + 22) < w * .71 + .9) return;
+    if (site === 'roof') bases.push([x, z, w, w]);
     const angle = .18 + seed + (variant % 3 - 1) * .17;
     const finish = (part: THREE.BufferGeometry) => towers.push(part.rotateY(angle).translate(x, y, z));
     const geo = new THREE.BoxGeometry(w, h, w);
@@ -125,7 +125,7 @@ export function skyline(radius: number, n: number, seed = 1, groundCol = 0x8a8f7
     block(a + 0.13, radius * (0.48 + rnd() * 0.17), y, 6 + rnd() * 4, 4 + rnd() * 4, 0.87, i + 1);
   }
   // 从晾衣台俯视时能看到相邻街坊的低矮坡顶，和远处的站前公寓错层。
-  if (rail === 'roof') {
+  if (site === 'roof') {
     for (let i = 0; i < 9; i++) {
       const a = i * Math.PI * 2 / 9 + .12;
       block(a, 13 + rnd() * 1.6, baseY - .4, 5.4 + rnd() * 1.1, 4.2 + rnd() * .95, .91, 1 + (i % 2));
@@ -133,6 +133,7 @@ export function skyline(radius: number, n: number, seed = 1, groundCol = 0x8a8f7
     groundShadows(g, groundY, bases);
   }
   g.add(M(mergeGeometries(towers), mat, 0, 0, 0, false, false));
+  if (site === 'street') return g; // 街道已有延伸至远处的柏油地面
   // 远处的地面（不然地平线下面会露出背景色）
   const gr = new THREE.Mesh(new THREE.CircleGeometry(260, 48), new THREE.MeshToonMaterial({ color: groundCol }));
   gr.rotation.x = -Math.PI / 2; gr.position.y = groundY; gr.receiveShadow = true; gr.userData.keepMat = true; gr.userData.noCollide = true; g.add(gr);

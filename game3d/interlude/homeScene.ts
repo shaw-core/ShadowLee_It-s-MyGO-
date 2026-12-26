@@ -16,6 +16,7 @@ import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUti
 import { MeshBVH } from 'three-mesh-bvh';
 import { buildBedroom, type Bedroom } from './bedroom';
 import { shadeBaked, wetAsphalt } from './lighting';
+import { skyline } from './outdoor/skyline';
 import { finishStreet } from './outdoor/surfaceDetail';
 import type { Place } from './outdoor/kit';
 import { buildKonbini, buildPark, buildRiver, buildShrine, buildRoof, buildBeach } from './outdoor/placesNear';
@@ -359,7 +360,10 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
   for (const [par, o] of extra) par.add(o);
 
   if (id === 'street') {
-    // 地面兜底改用深暖灰柏油贴图（搭配傍晚霞雾，彻底消灭 400m 亮米色砖块荒漠穿帮！）
+    // 从门廊和车站看出去，街尾接到下一排屋顶。最近的建筑也在街区边界之外。
+    const blocks = skyline(78, 34, .83, 0, 0, 0, 'street');
+    blocks.position.set(-2, 0, -4);
+    root.add(blocks);
     const groundTex = asphaltFallback();
     groundTex.repeat.set(90, 90);
     const groundMat = new THREE.MeshToonMaterial({ map: groundTex, color: 0xb8b2bc, gradientMap: gradient() });

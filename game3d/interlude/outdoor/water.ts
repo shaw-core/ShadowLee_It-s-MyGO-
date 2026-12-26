@@ -38,7 +38,8 @@ export function sea(width: number, depth: number, tint: number) {
           vec2 p = world.xz;
           // 两组斜交的长浪和细碎的横向波锋。远处削减高频分量，压住水平线处的闪烁。
           float phase = 4.3 * p.y + .83 * p.x + 1.1 * sin(1.4 * p.x + time * .58) + time * 1.55;
-          float crest = sin(phase) * .56 + .44 * sin(8.5 * p.y - p.x * 1.1 - time * 1.9);
+          float crossWave = sin(dot(p, vec2(1.36, -.79)) + .67 * time) + .58 * cos(p.y * 2.13 + time);
+          float crest = sin(phase + .71 * crossWave) * .56 + .44 * sin(8.5 * p.y - p.x * 1.1 - time * 1.9 - crossWave);
           float fine = cos(3.6 * phase - time * 3.) * (1. - smoothstep(7., 36., range));
           vec2 ripple = vec2(cos(phase * .7 + p.x * 2.), crest + .22 * fine);
           vec2 st = mirror.xy / mirror.w + ripple * vec2(.004, .021) * min(1., 20. / range);
@@ -55,6 +56,8 @@ export function sea(width: number, depth: number, tint: number) {
           track *= smoothstep(3., 14., range) * (1. - smoothstep(.22, .60, eye.y));
           result += mix(vec3(.31, .135, .03), vec3(.14, .32, .58), dim) * track * weather;
           float glint = smoothstep(.73, 1.12, crest + .22 * fine) * (.15 + sunPath);
+          // 打散平行的亮纹，远处只留下较宽的月光。
+          glint *= (.75 + .2 * crossWave) * (1. - smoothstep(14., 50., range));
           result += mix(vec3(.95, .58, .25), vec3(.39, .63, .95), dim) * glint * weather;
           gl_FragColor = vec4(result, 1.);
         }`,
