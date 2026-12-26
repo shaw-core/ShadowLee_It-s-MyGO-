@@ -47,7 +47,8 @@ export function buildSubway(O: THREE.Vector3): Place {
   for (let i = 0; i < 3; i++) { tvm.add(B(0.9, 1.8, 0.6, toon(0xd9dde2), i * 1.0 - 1, 0.9, 0, 0.04)); tvm.add(panel(0.6, 0.45, glow(0x8fd0ff, 1.15), i * 1.0 - 1, 1.15, 0.31, 0)); }
   root.add(panel(4.5, 1.0, toon(0xffffff, paint(512, 128, c => { c.fillStyle = '#fafafa'; c.fillRect(0, 0, 512, 128); const cols = ['#2f9e6e', '#e85d4a', '#3a78d6', '#ffb000']; cols.forEach((col, i) => { c.strokeStyle = col; c.lineWidth = 10; c.beginPath(); c.moveTo(30, 24 + i * 26); c.bezierCurveTo(160, 24 + i * 26 + (i - 1.5) * 20, 340, 24 + i * 26 - (i - 1.5) * 20, 482, 24 + i * 26); c.stroke(); for (let k = 0; k < 6; k++) { c.fillStyle = '#fff'; c.beginPath(); c.arc(30 + k * 90, 24 + i * 26, 7, 0, 7); c.fill(); c.strokeStyle = '#333'; c.lineWidth = 2; c.stroke(); } }); })), 5.5, 2.4, -13.98, 0));
   for (const x of [-4, 0, 4]) root.add(B(2.4, 0.05, 0.25, glow(0xf4f8ff, 1.4), x, 3.78, -10, 0.01, false));
-  // 往南下到站台的宽楼梯
+  // 往南下到站台的宽楼梯，补齐站厅地板与第一级之间的缝隙。
+  root.add(F(4, 0.1, 0.2, floorT, 0, -0.05, -5.9));
   for (let i = 0; i < 10; i++) root.add(F(4, 2.0 - i * 0.2, 0.42, toon(0xffffff, concreteTex('#cfc9be')), 0, (2.0 - i * 0.2) / 2 - 2.0, -5.6 + i * 0.42));
   for (const sx of [-1, 1]) { root.add(F(0.2, 2.0, 4.2, tileW, sx * 2.1, -1.0, -3.8)); }   // 楼梯两边的矮墙
   wall(root, 0.3, 4.2, -2.1, -3.8, -1); wall(root, 0.3, 4.2, 2.1, -3.8, -1);
@@ -55,9 +56,12 @@ export function buildSubway(O: THREE.Vector3): Place {
   root.add(F(40, 0.2, 6, floorT, 0, -2.1, -2.6));
   root.add(decal(40, 0.3, toon(0xffd23c, paint(64, 64, c => { c.fillStyle = '#ffd23c'; c.fillRect(0, 0, 64, 64); c.fillStyle = '#e0b020'; for (let y = 8; y < 64; y += 16) for (let x = 8; x < 64; x += 16) { c.beginPath(); c.arc(x, y, 4, 0, 7); c.fill(); } })), 0, -1.99, 0.0));
   for (const sx of [-1, 1]) root.add(F(18, 3.6, 0.2, tileW, sx * 11, -0.2, -5.7));
-  root.add(F(40, 0.2, 10, toon(0xf0f0ee), 0, 1.7, -1));
-  for (let x = -18; x <= 18; x += 6) { root.add(B(0.6, 3.6, 0.6, toon(0xffffff, tileTex('#2f9e6e', '#1f7a52', 4, [1, 4], 8)), x, -0.2, -3.2, 0.03)); }
-  for (let x = -16; x <= 16; x += 4) root.add(B(2.6, 0.05, 0.22, glow(0xf4f8ff, 1.35), x, 1.58, -2.5, 0.01, false));
+  // 站台顶板避开楼梯井，立柱不再穿过楼梯中间。
+  const ceiling = toon(0xf0f0ee);
+  for (const sx of [-1, 1]) root.add(F(17.8, 0.2, 10, ceiling, sx * 11.1, 1.7, -1));
+  root.add(F(4.4, 0.2, 5.4, ceiling, 0, 1.7, 1.3));
+  for (const x of [-18, -12, -6, 6, 12, 18]) { root.add(B(0.6, 3.6, 0.6, toon(0xffffff, tileTex('#2f9e6e', '#1f7a52', 4, [1, 4], 8)), x, -0.2, -3.2, 0.03)); }
+  for (const x of [-16, -12, -8, -4, 4, 8, 12, 16]) root.add(B(2.6, 0.05, 0.22, glow(0xf4f8ff, 1.35), x, 1.58, -2.5, 0.01, false));
   // 屏蔽门（半高）：每节车厢两扇，平时关着，列车停稳后打开
   const psd: THREE.Mesh[] = [];
   for (let x = -18; x <= 18; x += 1.6) {
@@ -256,7 +260,7 @@ export function buildBackstage(O: THREE.Vector3): Place {
   const w = (x: number, y: number, z: number) => V(O.x + x, O.y + y, O.z + z);
   return {
     root, spawn: w(0, 0, 11.8), yaw: Math.PI, profile: 'indoor', fog: [0x18141e, 14, 36],
-    spots: { exit: w(0, 0, 12.6), mirror: w(5.4, 0, 6), sofa: w(3.4, 0, 7.2), desk: w(4.6, 0, 4.9), rack: w(2.0, 0, 4.6), stageDoor: w(0, 0, -0.4), stage: w(0, 0, -6) },
+    spots: { exit: w(0, 0, 12.6), mirror: w(5.4, 0, 6), sofa: w(3.4, 0, 7.2), desk: w(4.6, 0, 4.9), rack: w(2.0, 0, 4.6), stageDoor: w(0, 0, -0.4), stage: w(0, 0, -5.55) },
     objs: { crowd, stageLight, ...Object.fromEntries(spots.map((s, i) => ['beam' + i, s])) },
   };
 }

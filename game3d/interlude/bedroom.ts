@@ -153,15 +153,16 @@ export async function buildBedroom(): Promise<Bedroom> {
   // 枕头 ×2 + 淡粉色小抱枕
   for (const z of [bcz - 0.36, bcz + 0.36]) { const p = add(rbox(0.36, 0.13, 0.58, toon(0xffffff), bx1 - 0.3, 0.57, z, 0.06)); p.rotation.z = 0.24; }
   const cushion = add(rbox(0.16, 0.26, 0.32, toon(0xf6bfd2), bx1 - 0.50, 0.61, bcz - 0.34, 0.06)); cushion.rotation.z = 0.32;
-  // 床头柜 + 暖光台灯
-  add(rbox(0.42, 0.5, 0.4, woodL, bx1 - 0.24, 0.25, bz1 + 0.3, 0.02));
-  add(fbox(0.3, 0.01, 0.02, woodD, bx1 - 0.24, 0.32, bz1 + 0.1 - 0.005)).castShadow = false;
-  add(mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.22, 16), toon(0xf2e0c8), bx1 - 0.26, 0.61, bz1 + 0.3));
-  const shade = add(mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.16, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xf4d4a2, side: THREE.DoubleSide }), bx1 - 0.26, 0.8, bz1 + 0.3, false));
+  // 床头柜放在床北侧的过道边，南侧窗台与床之间容不下角色的碰撞胶囊。
+  const sideZ = bz0 - 0.3;
+  add(rbox(0.42, 0.5, 0.4, woodL, bx1 - 0.24, 0.25, sideZ, 0.02));
+  add(fbox(0.3, 0.01, 0.02, woodD, bx1 - 0.24, 0.32, sideZ - 0.205)).castShadow = false;
+  add(mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.22, 16), toon(0xf2e0c8), bx1 - 0.26, 0.61, sideZ));
+  const shade = add(mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.16, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xf4d4a2, side: THREE.DoubleSide }), bx1 - 0.26, 0.8, sideZ, false));
   shade.userData.noCollide = true;
   // 床头柜上的随身听（按 E 打开随身听）：小机身 + 圆形转盘窗 + 缠着线的耳机
   {
-    const wk = new THREE.Group(); wk.position.set(bx1 - 0.12, 0.505, bz1 + 0.2); wk.rotation.y = -0.4; root.add(wk);
+    const wk = new THREE.Group(); wk.position.set(bx1 - 0.36, 0.505, sideZ - 0.12); wk.rotation.y = -0.4; root.add(wk);
     const body = mesh(rgeo(0.11, 0.03, 0.08, 0.01), toon(0x3a78d6), 0, 0.015, 0, false); body.userData.noCollide = true; wk.add(body);
     const win = mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.004, 16), toon(0xdfe8f6), -0.02, 0.031, 0, false); win.userData.noCollide = true; wk.add(win);
     for (const x of [0.02, 0.036]) { const b = mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.006, 8), toon(0xffffff), x, 0.032, 0.02, false); b.userData.noCollide = true; wk.add(b); }
@@ -306,7 +307,7 @@ export async function buildBedroom(): Promise<Bedroom> {
   const lights: THREE.Light[] = [];
   const main = new THREE.PointLight(0xfff0dc, 3.2, 9, 2); main.position.set(cx, W.h - 0.25, cz);
   main.castShadow = true; main.shadow.mapSize.set(1024, 1024); main.shadow.bias = -0.002; main.shadow.radius = 4; main.shadow.camera.near = 0.1;
-  const bedLamp = new THREE.PointLight(0xffb870, 0.55, 2.6, 2); bedLamp.position.set(bx1 - 0.4, 0.8, bz1 + 0.3);
+  const bedLamp = new THREE.PointLight(0xffb870, 0.55, 2.6, 2); bedLamp.position.set(bx1 - 0.4, 0.8, sideZ);
   const deskLamp = new THREE.PointLight(0xffd9a0, 0.35, 2.0, 2); deskLamp.position.set(dx + 0.2, 1.05, dz - 0.4);
   const win = new THREE.SpotLight(0xffb48a, 7.5, 8, 0.75, 0.8, 1.5); win.position.set((wx0 + wx1) / 2, 2.0, W.z1 + 1.2); win.target.position.set(-0.2, 0, -6.4);
   const strandGlow = new THREE.PointLight(0xffc27a, 0.65, 4, 2); strandGlow.position.set(1.6, 2.2, W.z1 - 0.5);

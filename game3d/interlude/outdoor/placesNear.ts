@@ -60,7 +60,12 @@ export function buildKonbini(O: THREE.Vector3): Place {
   root.add(F(0.12, H, D, wallM, W / 2 + 0.06, H / 2, 0));
   // 门面（南墙）：大玻璃窗 + 自动门，窗外是傍晚的街
   const glass = new THREE.MeshBasicMaterial({ color: 0xdff0ff, transparent: true, opacity: 0.16, depthWrite: false });
-  root.add(F(W, 0.5, 0.12, wallM, 0, 0.25, D / 2 + 0.06));
+  // 中间两根门柱之间留出落地玻璃门，与门垫和出口共用中心线。
+  const entryX = (-1.6 + 1.0) / 2;
+  root.add(F(2.9, 0.5, 0.12, wallM, -3.05, 0.25, D / 2 + 0.06));
+  root.add(F(3.5, 0.5, 0.12, wallM, 2.75, 0.25, D / 2 + 0.06));
+  root.add(F(2.6, 0.5, 0.04, glass, entryX, 0.25, D / 2 + 0.06));
+  root.add(F(0.05, H - 0.55, 0.07, toon(0x9aa0a8), entryX, (H - 0.55) / 2, D / 2 + 0.06));
   root.add(F(W, 0.55, 0.12, wallM, 0, H - 0.27, D / 2 + 0.06));
   for (const x of [-4.4, -1.6, 1.0, 4.4]) root.add(F(0.12, H, 0.14, toon(0x9aa0a8), x, H / 2, D / 2 + 0.06));
   const glassWall = M(new THREE.BoxGeometry(W, H - 1.05, 0.04), glass, 0, 0.5 + (H - 1.05) / 2, D / 2 + 0.06, true, false); root.add(glassWall);
@@ -122,13 +127,13 @@ export function buildKonbini(O: THREE.Vector3): Place {
   for (let i = 0; i < 5; i++) { const s = M(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25, depthWrite: false }), 3.4, 1.3, -0.3, false, false); root.add(s); steam.push(s); }
   root.add(B(0.6, 0.5, 0.55, toon(0xffffff), 3.4, 1.3, 1.85, 0.03)); root.add(panel(0.5, 0.36, glow(0xffc477, 1.15), 3.08, 1.3, 1.85, -Math.PI / 2));
   // 杂志架（窗边）
-  root.add(B(3.0, 1.1, 0.4, toon(0xd9dde2), -2.6, 0.55, D / 2 - 0.3, 0.02));
-  for (let i = 0; i < 12; i++) { const mg = panel(0.2, 0.28, toon([0xff8fab, 0x8ecae6, 0xffd166, 0xb5e48c][i % 4]), -3.9 + i * 0.22, 0.95, D / 2 - 0.52, Math.PI); mg.rotation.x = -0.25; root.add(mg); }
+  root.add(B(2.6, 1.1, 0.4, toon(0xd9dde2), -2.95, 0.55, D / 2 - 0.3, 0.02));
+  for (let i = 0; i < 12; i++) { const mg = panel(0.2, 0.28, toon([0xff8fab, 0x8ecae6, 0xffd166, 0xb5e48c][i % 4]), -4.1 + i * 0.21, 0.95, D / 2 - 0.52, Math.PI); mg.rotation.x = -0.25; root.add(mg); }
   // 入口地垫 + 门口的店招（门外看得到）
-  root.add(decal(1.6, 0.9, toon(0x4a5a6a), -2.9, 0.008, D / 2 - 0.6));
+  root.add(decal(1.6, 0.9, toon(0x4a5a6a), entryX, 0.008, D / 2 - 0.6));
   root.add(panel(W, 0.45, glowTexMat(signTex('#ffffff', '#222', 'konbini'), 1.05), 0, H - 0.27, D / 2 + 0.13, Math.PI));
   // 夜里门外的流浪猫（只在晚上显示）
-  const cat = makeCat(0x8a8a90); cat.position.set(-3.4, 0, D / 2 + 0.9); cat.rotation.y = Math.PI * 0.9; tagAll(cat, false); cat.visible = false; root.add(cat);
+  const cat = makeCat(0x8a8a90); cat.position.set(1.65, 0, D / 2 + 0.65); cat.rotation.y = Math.PI * 0.9; tagAll(cat, false); cat.visible = false; root.add(cat);
   // 灯：冷白主光（投影）+ 冷柜补光 + 热食柜暖光
   point(root, 0xf2f6ff, 2.0, 12, 0, H - 0.3, -0.4, true);
   point(root, 0xf2f6ff, 1.0, 9, -2.5, H - 0.3, 1.6);
@@ -136,8 +141,8 @@ export function buildKonbini(O: THREE.Vector3): Place {
   point(root, 0xffc98a, 0.6, 3, 3.0, 1.5, 1.2);
   const w = (x: number, z: number) => V(O.x + x, O.y, O.z + z);
   return {
-    root, spawn: w(-2.9, 2.6), yaw: Math.PI, profile: 'indoor',
-    spots: { exit: w(-2.9, 3.05), snack: w(-0.8, -0.3), drink: w(-0.5, -2.6), icecream: w(-3.3, 1.35), bread: w(-3.8, -0.6), register: w(2.75, 0.6), oden: w(2.75, -0.3), magazine: w(-2.6, 2.75), cat: w(-3.0, 3.0) },
+    root, spawn: w(entryX, 2.1), yaw: Math.PI, profile: 'indoor',
+    spots: { exit: w(entryX, 3.1), snack: w(-0.8, -0.3), drink: w(-0.5, -2.6), icecream: w(-3.3, 1.35), bread: w(-3.8, -0.6), register: w(2.75, 1.4), oden: w(2.75, -0.3), magazine: w(-2.3, 2.75), cat: w(1.65, 3.1) },
     objs: { cat },
     anim: (_dt, t) => steam.forEach((s, i) => { const k = (t * 0.4 + i / 5) % 1; s.position.y = 1.3 + k * 0.6; s.position.x = 3.4 + Math.sin(t + i) * 0.05; (s.material as THREE.MeshBasicMaterial).opacity = 0.25 * (1 - k); s.scale.setScalar(0.6 + k); }),
   };
@@ -255,8 +260,13 @@ export function buildRiver(O: THREE.Vector3): Place {
   for (const z of [-15, 15]) bridge.add(B(2.4, 4, 2.4, toon(0xbab3a8), 0, 0.5, z, 0.05, false));
   for (let i = -16; i <= 16; i += 1) for (const x of [-1.9, 1.9]) bridge.add(C(0.03, 0.03, 0.9, toon(0x6a7a8a), x, 3.45, i, 6, false));
   // 堤顶护栏、长椅（河边步道上）、路灯
-  for (let x = -29; x <= 29; x += 1.2) root.add(C(0.03, 0.03, 0.9, toon(0x8a96a4), x, topY + 0.45, -10.1, 6));
-  root.add(F(60, 0.04, 0.06, toon(0x8a96a4), 0, topY + 0.88, -10.1));
+  // 护栏在 x=-6 的台阶口断开，保留整段 2.2 米的通路。
+  const rail = toon(0x8a96a4);
+  for (const [left, right] of [[-30, -7.1], [-4.9, 30]]) {
+    const count = Math.ceil((right - left) / 1.2);
+    for (let i = 0; i <= count; i++) root.add(C(0.03, 0.03, 0.9, rail, left + (right - left) * i / count, topY + 0.45, -10.1, 6));
+    root.add(F(right - left, 0.04, 0.06, rail, (left + right) / 2, topY + 0.88, -10.1));
+  }
   const b = bench(1.8); b.position.set(2, 0, -2.6); b.rotation.y = Math.PI; tagAll(b); root.add(b);
   for (const x of [-12, 12]) { const l = makeStreetLamp(); l.position.set(x, 0, -3.6); l.rotation.y = -Math.PI / 2; tagAll(l, false); root.add(l); }
   // 萤火虫（夜里才亮）
