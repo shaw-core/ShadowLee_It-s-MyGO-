@@ -1,13 +1,14 @@
 // ============================================================
 // 厕所大战 · 豆沙船（肉鸽弹幕射击）——逻辑层
 //
-// 直播 = 和一群捣乱的 Kimo熊（观众）对抗：它们发的评论就是子弹。第三幕的关底是 Kimo熊 本熊。
+// 合租的房子客厅隔音不好，直播间搭在厕所里。直播 = 和观众打弹幕战：它们发的评论就是子弹。
 //   · WASD 移动；主武器自动往前打（开局三选一：星星 / 激光 / 音波）
 //   · Q / 右键：次元转移——把画面里所有弹幕送去漫画次元，几秒后才回来（回来之前碰不到你）
 //   · 空格：开麦（清屏）；J / K：技能；Shift：慢速；V / Tab：第一人称驾驶舱
-// 一局 = 三幕，每幕在节点地图上选路：战斗 / 精英 / 事件 / 商店 / 休息 → 关底 Boss。
+// 一局 = 三层，每层随机抽一个章节，在连着线的节点地图上选路，最后是随机的 Boss（打之前打之后有对话）。
+// 路上的选择决定第三层去哪、走到哪个结局（见 danmakuData.ts 开头）。
 // 发育：道具（可叠加）、藏品（永久被动）、主武器满级 + 对应藏品进化、同标签凑 3 件触发流派加成。
-// 内容表在 danmakuData.ts，画面由 cockpit.ts 画成 3D。
+// 内容表在 danmakuData.ts，台词在 danmakuTalk.ts，对话 / 地图 / 结局的界面在 dkscene.ts，画面由 cockpit.ts 画成 3D。
 // ============================================================
 import { emoteUrl, voiceUrl } from '../../core/fanAssets';
 import { synthTone, synthNoise } from '../../core/audio';
@@ -17,7 +18,9 @@ import { dkStyles, panel, card, button, cutin, TITLE } from './dkui';
 import { Meta, GEARS, saveMeta, pushRecord } from './streamMeta';
 import { KIMO_FANS, fanAvatar } from './kimoFans';
 import type { Api } from './danmakuData';
-import { WEAPONS, WeaponId, ITEMS, ITEM, ItemDef, SETS, Tag, EVENTS, EventDef, C, ACTS, BossDef, FoeType, NodeKind, NODE_INFO, makeMap, DIFFS, DiffId, rivalBoss } from './danmakuData';
+import { WEAPONS, WeaponId, ITEMS, ITEM, ItemDef, SETS, Tag, EVENTS, EventDef, C, BossDef, FoeType, EventId, NodeKind, MapNode, Stage, STAGES, Chapter, CHAPTERS, AFTER, RIVALS, LETTERS_NEED, NOTES_NEED, NOISE_MAX, makeFloor, DIFFS, DiffId, rivalBoss } from './danmakuData';
+import { Line, PROLOGUE, INTRO, TALK, ENDINGS, LOSE, VISITS, VISIT_ALT, LETTERS, PILOT, HANDOVER } from './danmakuTalk';
+import { sceneStyles, talk, Say, Face, mapView, noiseBar, letterView, endingView, endPic, talkPic, hdPic, small } from './dkscene';
 
 export const W = 1100, H = 900;              // 场地变大：Kimo熊 在上面，豆沙在下面，中间留出走位空间
 const FWD = -Math.PI / 2;
@@ -32,7 +35,7 @@ export interface Bullet {
 }
 export interface Shot { x: number; y: number; vx: number; vy: number; dmg: number; homing: boolean; pierce: number; split?: boolean; assist?: number; }
 export type { FoeType };
-export interface Foe { x: number; y: number; vx: number; vy: number; r: number; hp: number; max: number; type: FoeType; cd: number; t: number; fan: number; state: number; tx: number; ty: number; hitT: number; }
+export interface Foe { x: number; y: number; vx: number; vy: number; r: number; hp: number; max: number; type: FoeType; cd: number; t: number; fan: number; state: number; tx: number; ty: number; hitT: number; /** 从旁边滑进来 */ slide?: boolean; }
 export interface Pick { x: number; y: number; vx: number; vy: number; kind: 'gift' | 'heart' | 'orange' | 'bomb' | 'big'; }
 export interface Puff { x: number; y: number; t: number; color: string; r: number; }
 export interface EBeam { x: number; y: number; a: number; t: number; warn: number; dur: number; w: number; spin: number; follow: boolean; }
@@ -53,7 +56,6 @@ const SKILL: Record<SkillId, { icon: IconKind; cd: number; name: string; text: s
   beam: { icon: 'bolt', cd: 18, name: '大激光', text: '三秒内一直往前打一道很粗的激光。' },
 };
 const SKILL_IDS = Object.keys(SKILL) as SkillId[];
-type EventId = 'wifi' | 'pot' | 'alarm' | 'window' | 'orange' | 'parcel';
 const EVENT_ICON: Record<EventId, IconKind> = { wifi: 'wifi', pot: 'pot', alarm: 'alarm', window: 'window', orange: 'orange', parcel: 'paw' };
 export const BAR_COLORS = ['#ff4f86', '#ff9f1a', '#3d8bff', '#22b573', '#a35cff'];
 const VOICES = ['other_06.mp3', 'jiejie_02.mp3', 'other_09.mp3', 'baobao_02.mp3', 'mama_01.mp3', 'other_00.mp3'];
@@ -62,8 +64,10 @@ const VOICES = ['other_06.mp3', 'jiejie_02.mp3', 'other_09.mp3', 'baobao_02.mp3'
 /** E 切换的两种形态名字 */
 const FORM_NAME: Record<WeaponId, [string, string]> = { star: ['散射', '集中'], laser: ['直射', '三叉'], wave: ['扇形', '音墙'] };
 const STAR_K = 2.0, STAR_ASSIST = 0, LASER_K = 1.6, WAVE_K = 0.85;
-/** 敌人血量倍率（普通难度下仍然要认真打）：杂兵 ×1.7，精英 ×2.6，Boss ×2.8；符卡限时相应 ×1.5 */
+/** 敌人血量倍率（普通难度下仍然要认真打）；符卡限时相应 ×1.5 */
 const MOB_HP = 1.7, ELITE_HP = 2.6, BOSS_HP = 2.8, CARD_TIME = 1.5;
+/** 每层的血量：跟着「正常挑道具」的伤害成长走；同一层越往右再多一点 */
+const FLOOR_HP = [1, 1.6, 2.35], STEP_HP = 0.05, FLOOR = ['第一层', '第二层', '最后一层'];
 const FOE_HP: Record<FoeType, number> = { basic: 6, triple: 8, ring: 9, flood: 10, dash: 5, sniper: 7, gift: 14 };
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
@@ -76,7 +80,7 @@ const RARITY_COLOR = ['', '#c9b8a6', '#6fa6ee', '#ffb02e'];
 
 export interface RunResult { won: boolean; gifts: number; peak: number; }
 export type ReactKind = 'hit' | 'bomb' | 'dodge' | 'kill' | 'graze' | 'boss' | 'phase' | 'win' | 'lose' | 'heal' | 'gift' | 'skill' | 'event' | 'warp';
-export interface StreamHooks { react?(k: ReactKind): void; layer?(l: 0 | 1): void; heat?(viewers: number): void; view?(): void; /** 选好的对手（没有就是 Kimo熊 自己来） */ rival?(): string | null; /** 对手的头像 */ face?(who: string): string; }
+export interface StreamHooks { react?(k: ReactKind): void; layer?(l: 0 | 1): void; heat?(viewers: number): void; view?(): void; /** 选好的对手（没有就随机） */ rival?(): string | null; /** 对手的头像 */ face?(who: string): string; /** 谁坐在船上 */ pilot?(): string; /** 能来连麦的人 */ guests?(): string[]; /** 把这个人的模型请进来 */ invite?(who: string): Promise<unknown>; }
 
 export class StreamRun {
   private root: HTMLDivElement; private fx: HTMLCanvasElement; private ctx: CanvasRenderingContext2D;
@@ -92,7 +96,8 @@ export class StreamRun {
   private skills: (SkillId | null)[] = [null, null]; private skillCd = [0, 0]; private cdMul = 1;
   shieldT = 0; slowT = 0; catT = 0; beamT = 0; private goldT = 0;
   warpCd = 0; warpMax = 8; private warpCharges = 1; private warpStock = 1; private warpDur = 2.6;
-  private dmg = 1; private rate = 1; private multi = 0; private grazeR = 26; private grazeMul = 1; private iTime = 1.2; private speed = 280; private magnetR = 70;
+  /** 常驻加成都是「加上去」的，最后只乘一次 */
+  private dmgAdd = 0; private rateAdd = 0; private multi = 0; private grazeBase = 26; private iTime = 1.2; private speedBase = 280; private magnetR = 70;
   private tipValue = 1; private cats = 0; private grazeStacks: number[] = []; private grazeCount = 0; private giftCount = 0; private giftSinceRain = 0;
   /** 拿到的道具（id → 层数）和藏品 */
   items: Record<string, number> = {}; relics: string[] = [];
@@ -100,7 +105,16 @@ export class StreamRun {
   bullets: Bullet[] = []; myShots: Shot[] = []; foes: Foe[] = []; picks: Pick[] = []; puffs: Puff[] = []; eBeams: EBeam[] = []; waves: Wave[] = [];
   beams: { x: number; y: number; a: number; t: number; w: number; life: number }[] = [];
   drones: { x: number; y: number }[] = [];
-  act = 0; step = -1; map: NodeKind[][] = []; node: NodeKind | null = null;
+  /** 第几层（0–2）、这一层的章节、画哪个背景 */
+  act = 0; chapter: Chapter = CHAPTERS.open; scene = 0; step = -1; private row = 0; private trail: number[] = []; map: MapNode[][] = []; node: NodeKind | null = null; stage: Stage | null = null;
+  private bossDef: BossDef = CHAPTERS.open.bosses[0]; private used = new Set<string>(); private path: string[] = []; private rule = ''; private ruleT = 0; private beat = false; private batch = 0;
+  /** 动静 0–10；letters 收下的信；notes 开过几次门；cracked 动静到过顶 */
+  noise = 0; letters: { text: string; from: string }[] = []; notes = 0; private cracked = false; private visits = [...VISITS].sort(() => Math.random() - .5); private mics = 0; private fights = 0; private dry = 0; private curtainOn = false;
+  private hush = 0; private partyT = 0; private listT = 0; private rewindT = 0; private knockT = 6;
+  /** 正在对话（能动，不开火）/ 收尾那段（打不掉也不掉血） */
+  talking = false; peace = false; private stopTalk = () => {}; private pilot = 'dousha';
+  /** 船在屏幕上的位置（0–1），画面层每帧写 */
+  screen = { x: .5, y: .8 };
   private segT = 0; private spawnT = 0; private between = true; private segLen = 20;
   boss: Boss | null = null;
   event: EventId | null = null; private wind = 0; private smoke: { x: number; y: number; r: number; vx: number }[] = []; private laggy = false;
@@ -111,11 +125,11 @@ export class StreamRun {
   private ended = false;
 
   constructor(private host: HTMLElement, private meta: Meta, private onEnd: (r: RunResult) => void, private hooks: StreamHooks = {}) {
-    ensureStyles(); dkStyles();
+    ensureStyles(); dkStyles(); sceneStyles(); this.pilot = hooks.pilot?.() ?? 'dousha';
     // 难度由开播前选的档位决定（标题界面）；不再按通关次数自动变难
     this.lvl = DIFFS[meta.level ?? 'normal'];
     const g = meta.gear;
-    this.dmg = 1 + g.mic * 0.18; this.grazeR = 26 + g.light * 8; this.iTime = 1.2 + g.phones * 0.35; this.speed = 280 + g.chair * 25;
+    this.dmgAdd = g.mic * 0.12; this.grazeBase = 26 + g.light * 6; this.iTime = 1.2 + g.phones * 0.35; this.speedBase = 280 + g.chair * 20;
     this.maxHp = this.hp = Math.max(1, 3 + g.heart + this.lvl.life);
     this.root = div(host, 'position:absolute;inset:0;z-index:40;font-family:system-ui,sans-serif;user-select:none;pointer-events:none;animation:vfade .4s'); this.root.classList.add('dk');
     this.fx = document.createElement('canvas'); this.fx.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'; this.root.appendChild(this.fx);
@@ -124,7 +138,7 @@ export class StreamRun {
     this.bind();
     this.resize();
     this.last = performance.now();
-    if (!meta.tut) this.startTutorial(); else this.chooseWeapon();
+    if (!meta.tut) this.startTutorial(); else this.opening();
     const loop = () => { if (!this.running) return; this.raf = requestAnimationFrame(loop); const now = performance.now(); const dt = Math.min(0.033, (now - this.last) / 1000); this.last = now; if (!this.paused) this.tick(dt); };
     loop();
     (window as any).__run = this;
@@ -148,25 +162,24 @@ export class StreamRun {
     else this.items[def.id] = (this.items[def.id] ?? 0) + 1;
     switch (def.id) {
       case 'wup': this.wlv = Math.min(5, this.wlv + 1); break;
-      case 'dmg': this.dmg *= 1.2; break;
-      case 'rate': this.rate *= 1.15; break;
+      case 'dmg': this.dmgAdd += 0.2; break;
+      case 'rate': this.rateAdd += 0.12; break;
       case 'multi': this.multi++; break;
       case 'catgun': this.cats++; break;
-      case 'light': this.grazeR *= 1.4; this.grazeMul *= 2; break;
-      case 'warpcd': this.warpMax *= 0.75; break;
       case 'warplong': this.warpDur += 1.5; break;
       case 'tip': this.tipValue++; break;
       case 'magnet': this.magnetR *= 2.2; break;
       case 'iframe': this.iTime += 0.5; break;
       case 'pillow': this.shield++; break;
       case 'voice': this.bombs++; break;
-      case 'swift': this.speed *= 1.15; break;
+      case 'foam': this.addNoise(-2); break;
       case 'twowarp': this.warpCharges = 2; this.warpStock = 2; break;
-      case 'edgeball': this.grazeR *= 1.5; break;
+      case 'megaphone': this.bombs += 2; break;
       case 'catclub': this.cats += 2; break;
       case 'orange': this.maxHp++; this.hp++; break;
       case 'glass': this.maxHp = 1; this.hp = 1; break;
     }
+    this.warpMax = 8 * (1 - 0.2 * this.lv('warpcd')); this.cdMul = Math.max(0.4, 1 - 0.15 * this.lv('warmup') - (this.has('playlist') ? 0.2 : 0));
     this.checkEvolve();
     const now = this.activeSets().filter(t => !before.has(t));
     for (const t of now) setTimeout(() => this.banner(`流派「${SETS[t]!.name}」`, SETS[t]!.text, true), 400);
@@ -176,23 +189,41 @@ export class StreamRun {
     const w = WEAPONS[this.weapon];
     if (!this.evolved && this.wlv >= 5 && this.has(w.evoRelic)) { this.evolved = true; setTimeout(() => this.banner(`进化「${w.evo}」`, w.evoText, true), 600); synthTone(523, 0.3, 'triangle', 0.07); synthTone(784, 0.4, 'triangle', 0.07, undefined, 0.15); synthTone(1046, 0.5, 'triangle', 0.07, undefined, 0.3); }
   }
-  /** 战斗伤害倍率：王冠、刀尖上跳舞、榜一大哥、金麦克风、玻璃大炮、流派 */
+  get grazeR() { return this.grazeBase * (1 + 0.3 * this.lv('light') + (this.has('edgeball') ? 0.5 : 0)); }
+  private get speed() { return this.speedBase * (1 + 0.12 * this.lv('swift') + (this.has('slippers') ? 0.08 : 0)); }
+  /** 战斗伤害倍率 = (1 + 常驻) × (1 + 条件)。条件加成超过 +150% 的部分打对折，免得后期一秒蒸发 */
   private dmgMul(src: 'main' | 'cat' | 'other' = 'main') {
-    let m = this.dmg;
-    if (this.has('crown') && this.hp >= this.maxHp) m *= 1.4;
-    if (this.has('glass')) m *= 2;
-    if (this.goldT > 0) m *= 2;
-    const gs = this.grazeStacks.length; if (gs) m *= 1 + Math.min(0.4, gs * 0.02);
-    if (this.setOn('礼物')) m *= 1 + Math.min(0.4, this.giftCount * 0.002);
-    if (src === 'main' && this.setOn(WEAPONS[this.weapon].tag)) m *= 1.3;
-    if (src === 'cat' && this.has('catclub')) m *= 1.5;
-    return m;
+    let c = 0; const gs = this.grazeStacks.length;
+    if (this.has('crown') && this.hp >= this.maxHp) c += 0.35;
+    if (this.has('comeback') && this.hp === 1) c += 0.5;
+    if (this.goldT > 0) c += 1;
+    if (this.rewindT > 0) c += 0.5;
+    if (gs) c += Math.min(0.4, gs * 0.02);
+    if (this.setOn('礼物')) c += Math.min(0.4, this.giftCount * 0.002);
+    if (this.setOn('安静')) c += Math.min(0.4, this.hush * 0.02);
+    if (this.noise <= 3) c += 0.15 * this.lv('whisper');
+    if (this.noise >= 7 && this.has('knock')) c += 0.5;
+    c += this.noise * 0.025 * this.lv('loud');
+    if (this.focus) c += 0.15 * this.lv('focusup');
+    if (src === 'main' && this.setOn(WEAPONS[this.weapon].tag)) c += 0.3;
+    if (c > 1.5) c = 1.5 + (c - 1.5) * 0.5;
+    return (1 + this.dmgAdd) * (1 + c) * (this.has('glass') ? 1.7 : 1) * (src === 'cat' && this.has('catclub') ? 1.5 : 1);
   }
   private fireRate() {
-    let r = this.rate;
-    if (this.lv('combo')) r *= 1 + Math.floor(this.combo / 10) * 0.1 * this.lv('combo');
-    if (this.setOn('连击') && this.combo >= 20) r *= 2;
+    let r = 1 + this.rateAdd;
+    if (this.lv('combo')) r += Math.min(0.4, Math.floor(this.combo / 10) * 0.08 * this.lv('combo'));
+    if (this.setOn('连击') && this.combo >= 20) r += 0.6;
+    if (this.partyT > 0) r += 0.4; if (this.listT > 0) r += 0.3;
     return r;
+  }
+  /** 高光时刻：这一下是不是双倍 */
+  private crit() { const p = 0.08 * this.lv('crit') + (this.has('clipper') ? 0.12 : 0); return p && Math.random() < p ? (this.has('clipper') ? 2.5 : 2) : 1; }
+  /** 动静：开麦、精英、吵闹的选择会涨；安静打完一关会降 */
+  private addNoise(n: number) {
+    const o = this.noise; this.noise = clamp(o + n, 0, NOISE_MAX); if (this.noise === o) return;
+    if (n > 0) synthNoise(0.12, 0.05, 500); else synthTone(420, 0.12, 'sine', 0.04, 300);
+    if (this.noise >= NOISE_MAX && !this.cracked) { this.cracked = true; this.after(0.8, () => this.banner('桌子响了一声', '好像裂了一条缝', true)); synthNoise(0.3, 0.1, 260, 1, 0.2); }
+    this.renderHud();
   }
 
   // ============================================================ HUD
@@ -200,7 +231,8 @@ export class StreamRun {
     const r = this.root;
     this.hud.top = div(r, 'position:absolute;left:0;top:10px;display:flex;align-items:center;z-index:3');
     this.hud.wave = div(r, 'position:absolute;left:16px;top:60px;display:flex;align-items:center;gap:4px;z-index:3;font:900 13px system-ui;background:rgba(28,21,48,.72);padding:3px 14px 3px 10px;transform:skewX(-10deg)');
-    this.hud.boss = div(r, 'position:absolute;left:50%;top:6px;transform:translateX(-50%);width:min(44vw,560px);display:none;z-index:3');
+    this.hud.noise = div(r, 'position:absolute;left:16px;top:92px;z-index:3');
+    this.hud.boss = div(r, 'position:absolute;left:max(50%,min(520px,62%));top:6px;transform:translateX(-50%);width:min(44vw,560px);display:none;z-index:3');
     this.hud.bottom = div(r, 'position:absolute;left:18px;bottom:12px;display:flex;align-items:flex-end;gap:9px;z-index:3');
     this.hud.build = div(r, 'position:absolute;right:14px;bottom:14px;display:flex;flex-direction:column;align-items:flex-end;gap:5px;z-index:3;max-width:44vw;pointer-events:auto');
     this.hud.event = div(r, 'position:absolute;right:18px;top:108px;z-index:3');
@@ -210,16 +242,36 @@ export class StreamRun {
     this.tip = div(r, TIP_CSS);
     const ex = div(r, 'position:absolute;right:12px;top:10px;width:40px;height:40px;background:#1c1530;clip-path:polygon(6px 0,100% 3px,calc(100% - 5px) 100%,0 calc(100% - 4px));display:grid;place-items:center;cursor:pointer;z-index:5;pointer-events:auto',
       '<svg viewBox="0 0 20 20" width="16" height="16"><path d="M4 4l12 12M16 4L4 16" stroke="#fff6e6" stroke-width="3.2" stroke-linecap="round"/></svg>');
-    ex.addEventListener('click', () => this.finish(false));
+    ex.addEventListener('click', () => { this.quit = true; this.finish(false); });
   }
-  private bossFace(b: Boss) { return b.def.who ? this.hooks.face?.(b.def.who) ?? '' : b.def.kimo ? 'data:image/svg+xml;utf8,' + encodeURIComponent(kimoSvg(b.ci >= 2 ? 'angry' : 'happy').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')) : fanAvatar(b.def.fan).toDataURL(); }
+  private bossFace(b: { def: BossDef; ci: number }) { const d = b.def; return d.who ? this.hooks.face?.(d.who) ?? '' : d.kimo ? talkPic(b.ci >= 2 ? 'kimo_grin' : 'kimo_normal') : d.look || d.gear ? talkPic(d.look ?? 'bear_' + d.gear) : fanAvatar(d.fan).toDataURL(); }
+  // ---- 对话：把 [谁, 表情, 话] 变成立绘 ----
+  private face(who: Line[0], face: string, def?: BossDef): Face {
+    if (who === 'me') { const p = this.pilot, name = RIVALS[p]?.name ?? p; return p === 'dousha' ? { key: 'me', name, pic: hdPic('dousha_' + (face || 'normal')), color: '#ffd21f', pitch: 640 } : p === 'shitsu' ? { key: 'me', name, pic: hdPic('novus_' + (face || 'normal')), color: '#ff9a5c', pitch: 470 } : { key: 'me', name, pic: this.hooks.face?.(p) ?? '', color: '#7fe0c0', sq: true }; }
+    if (who === 'dousha') return { key: 'dousha', name: '李豆沙', pic: hdPic('dousha_' + (face || 'normal')), color: '#ffd21f', pitch: 640 };
+    if (who === 'shitsu' || def?.who === 'shitsu') return { key: 'shitsu', name: '小室', title: def?.title, pic: hdPic('novus_' + (face || 'normal')), color: '#ff9a5c', pitch: 470 };
+    if (who === 'kimo' || def?.kimo) return { key: 'kimo', name: 'Kimo熊', title: def?.title, pic: talkPic('kimo_' + (face || 'normal')), color: '#ff8fb0', pitch: 760 };
+    if (def?.who === 'dousha') return { key: 'boss', name: '李豆沙', title: def.title, pic: hdPic('dousha_smile'), color: '#8fb4ff', pitch: 640 };
+    return { key: 'boss', name: def?.name ?? '', title: def?.title, pic: def ? this.bossFace({ def, ci: 0 }) : '', color: def?.who ? '#8fb4ff' : '#ff8fb0', sq: !!def?.who, pitch: 560 };
+  }
+  private say(lines: Line[], done: () => void, def?: BossDef) {
+    if (this.ended && !this.closing) return; const yes = PILOT[this.pilot] ?? PILOT.dousha;
+    const L: Say[] = lines.map(([w, f, t]) => ({ side: w === 'me' ? 0 : 1, who: this.face(w, f, def), text: t === '#yes' ? yes.yes : t === '#bye' ? yes.bye : t }));
+    this.talking = true; this.keys.clear(); this.stopTalk = talk(this.root, L, () => { this.talking = false; this.stopTalk = () => {}; done(); });
+  }
+  /** Boss 战前后：豆沙有整段，别人只说一句 */
+  private bossSay(when: 'pre' | 'post', def: BossDef, done: () => void) {
+    const t = TALK[def.who === 'shitsu' && this.pilot === 'dousha' ? 'door' : def.talk ?? '']; if (!t) { done(); return; }
+    const p = PILOT[this.pilot] ?? PILOT.dousha, L = this.pilot === 'dousha' ? t[when] : [];
+    this.say(L.length ? L : when === 'pre' ? [['boss', '', t.hi], ['me', '', p.hi]] : [['boss', '', t.bye], ['me', '', p.bye]], done, def);
+  }
   private faceKey = ''; private faceUrl = '';
   private renderHud() {
     const set = (k: string, h: string) => { const e = this.hud[k] as HTMLDivElement & { _h?: string }; if (e._h !== h) { e._h = h; e.innerHTML = h; } };
     const heart = (on: boolean) => `<svg viewBox="0 0 24 24" width="23" height="23"><path d="M12 21C3 15 2 9 6 6c3-2 5 0 6 2 1-2 3-4 6-2 4 3 3 9-6 15z" fill="${on ? '#fff6e6' : 'rgba(28,21,48,.45)'}"/></svg>`;
     set('top', `<div class="dk-live"><u></u><img src="${iconURL('eye', 'none')}" style="width:22px;filter:brightness(0) invert(1)"/>${Math.round(this.viewers)}</div><div class="dk-hp">${Array.from({ length: this.maxHp }, (_, i) => heart(i < this.hp)).join('')}${this.shield ? `<img src="${iconURL('shield', 'none')}" style="width:21px"/>`.repeat(Math.min(5, this.shield)) : ''}</div><div class="dk-coin"><img src="${iconURL('paw', 'none')}" style="width:20px"/>${this.gifts}</div>`);
     const steps = this.map.map((_, i) => `<span style="width:${i === this.map.length - 1 ? 26 : 14}px;height:9px;transform:skewX(-20deg);background:${i < this.step ? '#ffd21f' : i === this.step ? '#fff6e6' : 'rgba(28,21,48,.6)'}"></span>`).join('');
-    set('wave', `<span style="margin-right:7px">${ACTS[this.act]?.name ?? ''}</span>${steps}`);
+    set('wave', `<span style="margin-right:7px">${FLOOR[this.act]} · ${this.chapter.name}</span>${steps}`); set('noise', noiseBar(this.noise));
     const slot = (key: string, inner: string, on: boolean, label: string, cd = 0, max = 1) => `<div><div style="position:relative"><b class="dk-k">${key}</b><div class="dk-slot${on ? ' on' : ''}">${inner}${cd > 0 ? `<div style="position:absolute;inset:0;background:linear-gradient(0deg,rgba(28,21,48,.78) ${Math.round(cd / max * 100)}%,transparent 0)"></div>` : ''}</div></div><div class="dk-l">${label || '&nbsp;'}</div></div>`, ic = (k: IconKind, w = 36) => `<img src="${iconURL(k, 'none')}" style="width:${w}px"/>`;
     const w = WEAPONS[this.weapon], badge = (t: string, c = '#ff4f6d') => `<span style="position:absolute;right:9px;bottom:2px;background:${c};color:#fff;font:900 11px system-ui;padding:1px 5px;transform:skewX(-10deg)">${t}</span>`, sk = (i: number) => { const q = this.skills[i]; return slot('JK'[i], q ? ic(SKILL[q].icon) : '', !!q, q ? SKILL[q].name : '', this.skillCd[i], q ? SKILL[q].cd * this.cdMul : 1); };
     set('bottom', slot('E', ic(w.icon) + badge(this.evolved ? '★' : 'Lv' + this.wlv, this.evolved ? '#ff9f1a' : '#ff4f6d'), true, FORM_NAME[this.weapon][this.altForm ? 1 : 0]) + slot('␣', ic('mic', 32) + badge('×' + this.bombs), this.bombs > 0, '开麦') + slot('Q', ic('window') + (this.warpCharges > 1 ? badge(String(this.warpStock), '#6a5acd') : ''), true, '次元转移', this.warpStock > 0 ? 0 : this.warpCd, this.warpMax) + sk(0) + sk(1));
@@ -230,7 +282,7 @@ export class StreamRun {
     const b = this.boss;
     if (b && !b.entering) {
       const cd = b.def.cards[Math.min(b.ci, b.def.cards.length - 1)], col = b.def.elite ? '#ffb020' : '#ff4f6d', fk = b.def.name + (b.ci >= 2); this.hud.boss.style.display = 'block'; if (this.faceKey !== fk) { this.faceKey = fk; this.faceUrl = this.bossFace(b); }
-      set('boss', `<div class="dk-boss" style="--c:${col}"><div class="av"><div style="background:#ff8fb0 url('${this.faceUrl.replace(/'/g, '%27')}') 50% 14%/cover"></div></div><div class="bar"><i style="width:${(Math.max(0, b.hp / b.max) * 100).toFixed(1)}%"></i><b>${b.def.name}</b></div><div class="tm" style="color:${b.timer < 6 ? '#ff4f6d' : '#fff6e6'}">${Math.ceil(b.timer)}</div></div><div style="display:flex;gap:4px;margin:5px 0 0 54px">${b.def.cards.map((_, i) => `<span style="width:20px;height:6px;transform:skewX(-20deg);background:${i >= b.ci ? col : 'rgba(28,21,48,.6)'}"></span>`).join('')}</div>`);
+      set('boss', `<div class="dk-boss" style="--c:${col}"><div class="av"><div style="background:#ff8fb0 url('${this.faceUrl.replace(/'/g, '%27')}') 50% 14%/cover"></div></div><div class="bar"><i style="width:${(Math.max(0, b.hp / b.max) * 100).toFixed(1)}%"></i><b>${b.def.name}</b></div><div class="tm" style="color:${b.timer < 6 ? '#ff4f6d' : '#fff6e6'}">${b.timer > 900 ? "" : Math.ceil(b.timer)}</div></div><div style="display:flex;gap:4px;margin:5px 0 0 54px">${b.def.cards.map((_, i) => `<span style="width:20px;height:6px;transform:skewX(-20deg);background:${i >= b.ci ? col : 'rgba(28,21,48,.6)'}"></span>`).join('')}</div>`);
       this.hud.spell.style.display = b.cd > 50 ? 'none' : 'flex'; set('spell', cd.name);
     } else { this.hud.boss.style.display = 'none'; this.hud.spell.style.display = 'none'; }
   }
@@ -246,17 +298,17 @@ export class StreamRun {
       this.keys.add(e.code);
       if (['Tab', 'Space', 'KeyQ', 'KeyJ', 'KeyK', 'KeyX', 'Escape', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
       e.stopPropagation();
-      if (this.paused) return;
+      if (this.paused || this.talking || this.peace) return;
       if (e.code === 'KeyQ' || e.code === 'KeyC') this.warp();
       if (e.code === 'KeyE') { this.altForm = !this.altForm; synthTone(this.altForm ? 520 : 360, 0.06, 'triangle', 0.04); this.renderHud(); }
       if (e.code === 'Space' || e.code === 'KeyX') this.bomb();
       if (e.code === 'KeyJ' || e.code === 'Digit1') this.useSkill(0);
       if (e.code === 'KeyK' || e.code === 'Digit2') this.useSkill(1);
-      if (e.code === 'Escape') this.finish(false);
+      if (e.code === 'Escape') { this.quit = true; this.finish(false); }
       if (e.code === 'KeyV' || e.code === 'Tab') this.hooks.view?.();
     };
     const ku = (e: KeyboardEvent) => { this.keys.delete(e.code); e.stopPropagation(); };
-    const md = (e: MouseEvent) => { if (e.button === 2 && !this.paused) this.warp(); };
+    const md = (e: MouseEvent) => { if (e.button === 2 && !this.paused && !this.talking && !this.peace) this.warp(); };
     const cm = (e: Event) => e.preventDefault();
     const rs = () => this.resize();
     window.addEventListener('keydown', kd, true); window.addEventListener('keyup', ku, true);
@@ -276,7 +328,7 @@ export class StreamRun {
   n(k: number) { const v = k * this.lvl.dens; return Math.max(1, k < 3 ? Math.floor(v) + (Math.random() < v % 1 ? 1 : 0) : Math.round(v)); }
   shoot(x: number, y: number, ang: number, sp: number, o: Partial<Bullet> = {}): Bullet {
     const kind = o.kind ?? 'dot';
-    const fast = this.has('nightowl') ? 1.15 : 1; if (this.bullets.length > 1500) this.bullets.splice(0, 40);
+    const fast = (this.has('nightowl') ? 1.1 : 1) * (this.has('nightlight') && this.noise <= 3 ? 0.9 : 1); if (this.bullets.length > 1500) this.bullets.splice(0, 40);
     const b: Bullet = { x, y, ang, sp: sp * this.lvl.bullet * fast, acc: 0, spin: 0, minSp: 0, maxSp: 260, r: kind === 'big' ? 12 : kind === 'star' ? 7 : 6.5, w: 0, h: 0, kind, color: '#ff4f86', grazed: false, t: 0, ghost: 0, reaim: 0, split: 0, ...o };
     if (kind === 'bar') { b.w = rand(46, 72); b.h = 12; b.color = o.color ?? pick(BAR_COLORS); if (o.upright) { const w = b.w; b.w = b.h; b.h = w; } }
     this.bullets.push(b); return b;
@@ -302,7 +354,7 @@ export class StreamRun {
     this.warpStock--; if (this.warpCd <= 0) this.warpCd = this.warpMax;
     const close = this.bullets.some(b => b.ghost <= 0 && this.distTo(b) < 26);
     for (const b of this.bullets) b.ghost = this.warpDur + rand(0, 0.4);
-    if (this.setOn('次元')) this.slowT = Math.max(this.slowT, 3);
+    if (this.setOn('次元')) this.slowT = Math.max(this.slowT, 3); if (this.has('rewind')) this.rewindT = 4;
     this.hooks.layer?.(1); this.hooks.react?.('warp'); setTimeout(() => this.hooks.layer?.(0), 380);
     synthTone(300, 0.25, 'sine', 0.06, 900); synthNoise(0.25, 0.06, 2400, 0.5, 0, 'highpass');
     this.puffs.push({ x: this.px, y: this.py, t: 0, color: '#ffffff', r: 600 });
@@ -313,22 +365,26 @@ export class StreamRun {
   }
   private bomb(free = false) {
     if (this.ended) return;
-    if (!free) { if (this.bombs <= 0) return; this.bombs--; }
+    if (!free) { if (this.bombs <= 0) return; this.bombs--; if (!this.tut && !this.between && ++this.mics > this.lv('foam')) this.addNoise((this.has('megaphone') ? 2 : 1) * (this.rule === 'quiet' ? 2 : 1)); if (this.setOn('吵闹')) this.after(1.5, () => { if (!this.ended && !this.between) this.micHit(0.5); }); }
+    this.hush = 0; if (this.has('party')) this.partyT = 6;
     this.hooks.react?.('bomb'); if (this.tut) this.tut.bombed = true;
     for (const b of this.bullets) this.picks.push({ x: b.x, y: b.y, vx: 0, vy: -40, kind: 'heart' });
-    this.bullets = []; this.eBeams = [];
-    for (const f of this.foes) { f.hp -= 12 * this.dmgMul('other'); f.hitT = 0.2; }
-    if (this.boss) this.damageBoss(14 * this.dmgMul('other'));
+    if (this.has('goldmic')) this.goldT = 4;
+    this.micHit(1);
     this.inv = Math.max(this.inv, 1.5);
-    if (this.has('goldmic')) this.goldT = 3;
-    this.puffs.push({ x: this.px, y: this.py, t: 0, color: '#ffffff', r: 700 });
-    this.stop(0.045, 'bomb');
     try { const a = new Audio(voiceUrl(pick(VOICES))); a.volume = 0.7; a.play().catch(() => {}); } catch { /* 无声 */ }
     this.renderHud();
   }
+  /** 开麦震出去的那一下：清屏 + 伤害 */
+  private micHit(k: number) {
+    const d = 13 * k * (1 + 0.8 * this.lv('amp')) * (this.has('megaphone') ? 2 : 1) * this.dmgMul('other'); this.bullets = []; this.eBeams = [];
+    for (const f of this.foes) { f.hp -= d; f.hitT = 0.2; }
+    if (this.boss) this.damageBoss(d * 1.2);
+    this.puffs.push({ x: this.px, y: this.py, t: 0, color: '#ffffff', r: 700 }); this.stop(0.045, 'bomb');
+  }
   private useSkill(k: number) {
     const s = this.skills[k]; if (!s || this.skillCd[k] > 0 || this.ended) return;
-    this.skillCd[k] = SKILL[s].cd * this.cdMul; this.hooks.react?.('skill');
+    this.skillCd[k] = SKILL[s].cd * this.cdMul; this.hooks.react?.('skill'); if (this.has('playlist')) this.listT = 5;
     synthTone(780, 0.15, 'triangle', 0.06); synthTone(1170, 0.2, 'triangle', 0.05, undefined, 0.08);
     if (s === 'shield') this.shieldT = 2;
     if (s === 'slow') this.slowT = 3;
@@ -388,7 +444,12 @@ export class StreamRun {
     this.tut.el.remove(); this.tut.skip.remove(); this.tut = null;
     this.meta.tut = true; saveMeta(this.meta);
     this.foes = []; this.bullets = []; this.bombs = 2; this.warpCd = 0; this.warpStock = this.warpCharges;
-    this.chooseWeapon();
+    this.opening();
+  }
+  /** 开播前的几句话 → 选武器 */
+  private opening() {
+    this.paused = true; const other = this.pilot === 'shitsu' ? HANDOVER.shitsu : HANDOVER.other, L: Line[] = this.pilot !== 'dousha' ? [['dousha', 'smile', other], ['me', '', (PILOT[this.pilot] ?? PILOT.dousha).hi]] : this.meta.runs ? pick(PROLOGUE.slice(1)) : PROLOGUE[0];
+    this.say(L, () => this.chooseWeapon());
   }
 
   // ============================================================ 开局：选主武器 + 起手技能
@@ -412,33 +473,40 @@ export class StreamRun {
       card.addEventListener('click', () => {
         ov.remove(); const k = this.skills.indexOf(null); if (k >= 0) this.skills[k] = s; else this.skills[1] = s;
         synthTone(988, 0.15, 'triangle', 0.06); this.renderHud();
-        if (opening) this.startAct(); else this.openMap();
+        if (opening) this.startFloor(this.pickChapter(0)); else this.openMap();
       });
     }
   }
 
-  // ============================================================ 节点地图
-  private startAct() {
-    this.map = makeMap(); this.step = -1;
-    this.banner(ACTS[this.act].name, ACTS[this.act].sub);
-    setTimeout(() => this.openMap(), 1300);
+  // ============================================================ 章节和节点地图
+  private pickChapter(floor: number) { const last = this.meta.last ?? [], all = Object.values(CHAPTERS).filter(c => c.floor === floor && (c.id !== 'collab' || this.guests().length)), c = all.filter(x => !last.includes(x.id)); return pick(c.length ? c : all); }
+  /** 能来连麦的人：不是坐在船上的、也不是选好的最后对手 */
+  private guests() { const r = this.hooks.rival?.(); return (this.hooks.guests?.() ?? []).filter(k => RIVALS[k] && k !== this.pilot && k !== r && k !== 'shitsu' && k !== 'dousha'); }
+  private startFloor(c: Chapter) {
+    this.chapter = c; this.scene = c.scene; this.step = -1; this.row = 0; this.trail = []; this.path.push(c.id); this.map = makeFloor(this.act, c.id, this.used); const r = this.hooks.rival?.();
+    this.bossDef = c.id === 'collab' ? rivalBoss(pick(this.guests()), false)! : c.id === 'door' ? rivalBoss(this.pilot === 'shitsu' ? 'dousha' : 'shitsu')! : c.id === 'kimo' && r && r !== this.pilot ? rivalBoss(r) ?? c.bosses[0] : pick(c.bosses);
+    if (this.bossDef.who) void this.hooks.invite?.(this.bossDef.who);
+    if (this.act > 0) { this.bombs++; const m = this.meta; m.last = [...(m.last ?? []), ...this.path].slice(-3); saveMeta(m); }
+    this.paused = false; this.between = true; this.banner(c.name, `${FLOOR[this.act]}　${c.sub}`); this.renderHud();
+    setTimeout(() => { if (this.ended) return; const L = this.pilot === 'dousha' ? INTRO[c.id] : null; if (L) this.say(pick(L), () => this.openMap()); else this.openMap(); }, 1700);
+  }
+  /** 第三层走哪条路 */
+  private chooseRoute() {
+    if (this.noise >= NOISE_MAX) { this.startFloor(CHAPTERS.crash); return; }
+    const L = [['kimo', true, `信 ${this.letters.length}/${LETTERS_NEED}`], ['door', this.notes >= NOTES_NEED, '有人敲门的时候，去开一下。'], ['crash', this.cracked, '动静大到顶的时候……']] as const; if (L.filter(x => x[1]).length < 2) { this.startFloor(CHAPTERS.kimo); return; }
+    this.paused = true; const { ov } = panel(this.root, '最后往哪边走'), row = div(ov, ''); row.className = 'dk-row'; const icon: Record<string, IconKind> = { kimo: 'panda', door: 'door', crash: 'table' };
+    for (const [id, ok, hint] of L) { const c = CHAPTERS[id], k = mkCard(row, ok ? ['#ff4f86', '#ff9a5c', '#8a7cc8'][L.findIndex(x => x[0] === id)] : '#6a6290', `<img src="${iconURL(ok ? icon[id] : 'alarm', 'none')}" style="width:64px;${ok ? '' : 'opacity:.35'}"/><div style="font:900 19px 'Klee One',system-ui">${ok ? c.name : '？'}</div><div style="font:13px/1.5 'Klee One',system-ui;text-align:center">${ok ? c.sub : hint}</div>${ok && id === 'kimo' ? `<div style="margin-top:auto;font:800 12px system-ui;color:#c23a5a">${hint}</div>` : ''}`, ok ? 1 : .55); if (ok) k.addEventListener('click', () => { ov.remove(); this.startFloor(c); }); }
   }
   private openMap() {
     if (this.ended) return;
-    this.paused = true; this.between = true;
+    this.paused = true; this.between = true; this.rule = '';
     this.renderHud();
     const next = this.step + 1;
-    if (next >= this.map.length) { this.act++; if (this.act >= ACTS.length) { this.finish(true); return; } this.startAct(); return; }
-    const { ov } = panel(this.root, `${ACTS[this.act].name}　·　选下一站`);
-    // 路线预览：后面两步是什么
-    const prev = div(ov, 'display:flex;gap:10px;align-items:center;color:#fff;font:700 13px system-ui;opacity:.85');
-    prev.innerHTML = this.map.map((row, i) => `<div style="display:flex;flex-direction:column;gap:3px;align-items:center;opacity:${i < next ? .35 : 1}">${row.map(k => `<span style="width:26px;height:22px;transform:skewX(-10deg);background:${i === next ? NODE_INFO[k].color : 'rgba(255,255,255,.25)'};display:grid;place-items:center"><img src="${iconURL(NODE_INFO[k].icon, 'none')}" style="width:16px;${i === next ? '' : 'filter:invert(1)'}"/></span>`).join('')}</div>`).join('<span style="opacity:.4">›</span>');
-    const row = div(ov, ''); row.className = 'dk-row';
-    for (const k of this.map[next]) {
-      const info = NODE_INFO[k];
-      const card = mkCard(row, info.color, `<div style="width:66px;height:62px;transform:skewX(-8deg);background:#1c1530;display:grid;place-items:center"><img src="${iconURL(info.icon, 'none')}" style="width:42px;filter:brightness(10)"/></div><div style="font:900 20px 'Klee One',system-ui">${info.name}</div><div style="font:13px/1.45 'Klee One',system-ui;text-align:center">${k === 'boss' ? `${ACTS[this.act].boss.name}` : info.text}</div>`);
-      card.addEventListener('click', () => { ov.remove(); this.step = next; this.enter(k); });
-    }
+    if (next >= this.map.length) { this.act++; if (this.act === 1) this.startFloor(this.pickChapter(1)); else this.chooseRoute(); return; }
+    const { ov } = panel(this.root, `${this.chapter.name}　·　往哪边走`);
+    div(ov, '', noiseBar(this.noise) + small('letter', `信 ${this.letters.length}/${LETTERS_NEED}`) + small('door', `开过门 ${Math.min(this.notes, NOTES_NEED)}/${NOTES_NEED}`) + small('heart', `${this.hp}/${this.maxHp}`) + small('paw', String(this.gifts), 'color:#ffd21f')).className = 'dm-s';
+    const holder = div(ov, 'display:contents'), info = div(ov, ''); info.className = 'dm-i';
+    mapView(holder, this.map, [this.step, this.row], this.trail, this.bossDef.name, info, r => { ov.remove(); this.step = next; this.row = r; this.trail[next] = r; synthTone(988, 0.12, 'triangle', 0.06); this.enter(this.map[next][r]); });
     this.buildStrip(ov);
   }
   /** 地图下方：现在的构筑一览 */
@@ -449,44 +517,59 @@ export class StreamRun {
       <div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:center">${items}</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;color:#fff;font:700 12px system-ui">${tags.map(x => `<span style="padding:2px 8px;border-radius:999px;background:${x.n >= 3 ? '#ff5a7a' : 'rgba(255,255,255,.18)'}">${x.t} ${Math.min(x.n, 3)}/3${x.n >= 3 ? ' · ' + SETS[x.t]!.name : ''}</span>`).join('')}</div>`);
   }
-  private enter(k: NodeKind) {
-    this.node = k;
-    if (k === 'fight' || k === 'elite' || k === 'boss') this.startBattle(k);
-    else if (k === 'event') this.runEvent(pick(EVENTS));
+  private enter(n: MapNode) {
+    const k = this.node = n.k; this.stage = n.stage ? STAGES[n.stage] : null;
+    if (k === 'fight' || k === 'elite') this.startBattle(k);
+    else if (k === 'boss') { const w = this.bossDef.who, go = () => { if (!this.ended) this.startBattle(k); }; if (w && this.hooks.invite) { const t = new Promise(r => setTimeout(r, 9000)); this.banner(this.bossDef.name, this.bossDef.title ?? ''); void Promise.race([this.hooks.invite(w), t]).then(go, go); } else go(); }
+    else if (k === 'event') { const L = EVENTS.filter(e => !this.used.has('ev_' + e.id) && this.noise >= (e.min ?? 0) && this.noise <= (e.max ?? 99) && !(e.id === 'swap' && !this.relics.length)); const e = pick(L.length ? L : EVENTS); this.used.add('ev_' + e.id); this.runEvent(e); }
     else if (k === 'shop') this.openShop();
     else if (k === 'rest') this.openRest();
+    else if (k === 'chest') this.offerItems(3, true, 1, undefined, '快递 · 拆一个');
+    else if (k === 'door') this.openDoor();
   }
 
   // ============================================================ 战斗
   private startBattle(k: NodeKind) {
     this.between = false; this.segT = 0; this.spawnT = 1.0; this.paused = false; this.last = performance.now();
-    this.px = W / 2; this.py = H - 90;
+    this.px = W / 2; this.py = H - 90; this.mics = 0; this.batch = 0; this.ruleT = 0; this.knockT = 6; this.hush = 0; this.curtainOn = this.has('curtain');
     this.event = null; this.wind = 0; this.smoke = []; this.hud.event.innerHTML = '';
-    this.segLen = 18 + this.act * 2;
-    const a = ACTS[this.act];
-    if (k === 'elite') this.spawnBoss(pick(a.elites));
-    if (k === 'boss') { const r = this.hooks.rival?.(); this.spawnBoss((r && rivalBoss(r, this.act)) || a.boss); }
-    if (k === 'fight' && Math.random() < 0.55) this.after(3.5, () => { if (!this.ended && !this.between) this.startEvent(pick(['wifi', 'pot', 'alarm', 'window', 'orange', 'parcel'] as EventId[])); });
-    if (this.laggy) this.startEvent('wifi');
+    this.segLen = 18 + this.act * 1.5; const st = this.stage; this.rule = st?.rule ?? '';
+    if (this.noise >= 4) { this.bombs++; this.after(1.6, () => { if (!this.ended && !this.between) this.hud.event.innerHTML ||= `<span style="display:flex;align-items:center;gap:6px;background:#ffd21f;color:#1c1530;padding:4px 16px;transform:skewX(-10deg);font:900 14px 'Klee One',system-ui"><img src="${iconURL('mic', 'none')}" style="width:24px"/>大家让你再喊两句　开麦 +1</span>`; }); this.after(4.4, () => { if (!this.event) this.hud.event.innerHTML = ''; }); }
+    if (k === 'elite') { this.addNoise(2); this.spawnBoss(pick(this.chapter.elites)); }
+    if (k === 'boss') this.spawnBoss(this.bossDef);
+    if (st) { this.banner(st.name, st.text); if (st.ev) this.startEvent(st.ev); else if (!st.rule && Math.random() < 0.35) this.after(4, () => { if (!this.ended && !this.between) this.startEvent(pick(['orange', 'parcel', 'pot', 'window'] as EventId[])); }); }
+    if (this.laggy) this.startEvent('wifi'); if (this.darkNext) this.rule = 'dark';
     this.renderHud();
   }
+  private darkNext = false;
   private battleDone() {
     this.between = true; this.later = []; this.bullets = []; this.eBeams = []; this.event = null; this.hud.event.innerHTML = ''; this.wind = 0; this.smoke = [];
-    const k = this.node; const wasLaggy = this.laggy; this.laggy = false;
-    if (wasLaggy) this.gifts += 40;
+    const k = this.node; if (this.laggy) this.gifts += 40; if (this.darkNext) this.gifts += 40; if (this.rule === 'quiet' && !this.mics) this.gifts += 25; this.laggy = this.darkNext = false; this.rule = '';
+    this.addNoise((this.mics ? 0 : -1) - (this.has('slippers') ? 1 : 0));
+    if (this.has('jar')) this.gifts += Math.min(25, Math.floor(this.gifts * 0.1));
+    if (++this.fights % 3 === 0 && this.lv('snack')) this.hp = Math.min(this.maxHp, this.hp + this.lv('snack'));
+    const eliteName = this.lastBoss?.name ?? ''; this.renderHud();
     setTimeout(() => {
       if (this.ended) return;
       if (k === 'fight') this.offerItems(3 + this.meta.gear.laptop, false);
-      else if (k === 'elite') this.offerItems(3, true, this.has('nightowl') ? 2 : 1);
-      else if (k === 'boss') {
-        if (this.has('orange')) this.hp = this.maxHp;
-        if (this.act + 1 >= ACTS.length) { this.finish(true); return; }
-        this.offerItems(3, true, 1, () => this.openMap());
-      }
+      else if (k === 'elite') this.offerItems(3, true, this.has('nightowl') ? 2 : 1, undefined, undefined, eliteName);
+      else if (k === 'boss') this.afterBoss();
     }, 1300);
   }
+  private lastBoss: BossDef | null = null;
+  private afterBoss() {
+    const def = this.lastBoss!; if (this.has('orange')) this.hp = this.maxHp;
+    if (def.talk === 'after') { this.finish(true, 'after'); return; }
+    this.paused = false; this.bossSay('post', def, () => {
+      if (this.act < 2) { this.hp = Math.min(this.maxHp, this.hp + 1); this.offerItems(3, true, 1, () => this.openMap()); return; }
+      if (this.chapter.id === 'door') { this.finish(true, 'door'); return; } if (this.chapter.id === 'crash') { this.finish(true, 'crash'); return; }
+      if (this.letters.length < LETTERS_NEED) { this.finish(true, 'tonight'); return; }
+      // 下播以后：信都收齐了，再坐一会儿
+      this.scene = 5; this.peace = true; this.say(this.pilot === 'dousha' ? TALK.after.pre : [['kimo', 'normal', TALK.after.hi], ['me', '', (PILOT[this.pilot] ?? PILOT.dousha).yes]], () => { this.between = false; this.stage = null; this.rule = ''; this.spawnBoss(AFTER); });
+    });
+  }
   private addFoe(type: FoeType, x = rand(90, W - 90), y = -30): Foe {
-    const d = this.lvl.hp * (1 + this.act * 0.3) * MOB_HP;
+    const d = this.lvl.hp * FLOOR_HP[this.act] * (1 + STEP_HP * Math.max(0, this.step)) * MOB_HP;
     const f: Foe = { x, y, vx: 0, vy: 0, r: 22, hp: FOE_HP[type] * d, max: FOE_HP[type] * d, type, cd: rand(0.8, 1.6), t: 0,
       fan: Math.floor(Math.random() * KIMO_FANS.length), state: 0, tx: x, ty: rand(90, 330), hitT: 0 };
     if (type === 'flood') { f.x = Math.random() < 0.5 ? -40 : W + 40; f.y = rand(60, 110); f.vx = f.x < 0 ? 120 : -120; f.ty = f.y; }
@@ -496,11 +579,12 @@ export class StreamRun {
   }
   private spawnBoss(def: BossDef) {
     const b: Boss = { def, x: W / 2, y: -160, tx: W / 2, ty: 215, hp: 1, max: 1, ci: 0, timer: def.cards[0].time, t: 0, cd: 1.6, ang: 0, ang2: 0, sub: 0, slam: 0, hitT: 0, moveT: 0, entering: true };
-    b.max = b.hp = def.cards[0].hp * this.lvl.hp * (1 + this.act * 0.25) * (def.elite ? ELITE_HP : BOSS_HP);   // 精英比杂兵波难一点
-    this.boss = b;
+    b.max = b.hp = this.cardHp(def, 0); b.timer = def.cards[0].survive ? def.cards[0].time : def.cards[0].time * CARD_TIME;
+    this.boss = b; this.lastBoss = def;
     if (!def.elite) { this.hooks.react?.('boss'); synthTone(110, 0.8, 'sawtooth', 0.05, 330); synthTone(165, 0.8, 'sawtooth', 0.04, 440, 0.2); }
     else synthTone(220, 0.4, 'sawtooth', 0.04, 440);
   }
+  private cardHp(def: BossDef, i: number) { return def.cards[i].hp * this.lvl.hp * FLOOR_HP[this.act] * (def.elite ? ELITE_HP * (1 + STEP_HP * Math.max(0, this.step) * .6) : BOSS_HP); }
   bossR() { return this.boss ? (this.boss.def.kimo ? 64 : this.boss.def.elite ? 40 : 50) : 0; }
   private startEvent(e: EventId) {
     this.event = e; this.hooks.react?.('event');
@@ -515,44 +599,61 @@ export class StreamRun {
     this.spawnT -= dt; if (this.spawnT > 0) return;
     // 同时在场会开火的杂兵有上限（第一幕 4 只，之后每幕 +1）：打得慢也不会越积越多、弹幕越来越密
     const shooters = this.foes.filter(f => f.type !== 'gift' && f.type !== 'dash').length;
-    const cap = Math.max(2, 4 + this.act + this.lvl.cap);
+    // 动静越大人越多
+    const st = this.stage!, cap = Math.max(2, 4 + this.act + this.lvl.cap + Math.floor(this.noise / 4));
     if (shooters >= cap) { this.spawnT = 0.3; return; }
-    const t = pick(ACTS[this.act].foes); this.addFoe(t);
+    const pace = this.lvl.spawn * Math.sqrt(1 + this.act * 0.25) * (1 + this.noise * 0.025), room = cap - shooters;
+    if (st.form === 'line') { const n = Math.min(room, 3 + this.act), t = st.foes[this.batch++ % st.foes.length], y = 110 + (this.batch % 3) * 70; for (let i = 0; i < n; i++) { const f = this.addFoe(t, W * (i + 1) / (n + 1), -30 - i * 16); f.ty = y; } this.spawnT = 3.1 / pace; return; }
+    if (st.form === 'arc') { const n = Math.min(room, 3 + this.act); this.batch++; for (let i = 0; i < n; i++) { const a = Math.PI * (1.12 + .76 * i / Math.max(1, n - 1)), f = this.addFoe(st.foes[(i + this.batch) % st.foes.length], W / 2 + Math.cos(a) * 420, -40); f.ty = 400 + Math.sin(a) * 290; } this.spawnT = 3.3 / pace; return; }
+    const t = pick(st.foes); const f = this.addFoe(t);
+    if (st.form === 'sides' && t !== 'flood' && t !== 'dash') { const L = this.batch++ % 2; f.x = L ? -40 : W + 40; f.y = rand(100, 300); f.tx = L ? rand(110, W * .42) : rand(W * .58, W - 110); f.slide = true; }
     if (t === 'basic' && Math.random() < 0.4 && shooters + 1 < cap) this.addFoe('basic');
-    this.spawnT = (t === 'flood' ? 2.6 : t === 'dash' ? 0.9 : 1.15) / (this.lvl.spawn * Math.sqrt(1 + this.act * 0.25));
+    this.spawnT = (t === 'flood' ? 2.6 : t === 'dash' ? 0.9 : 1.15) / pace;
+  }
+  /** 关卡自己的规矩：漏水、下雪、合拍；动静到 8 以上隔壁会敲墙 */
+  private ruleStep(dt: number) {
+    this.ruleT -= dt; this.beat = false;
+    if (this.rule === 'drip' && this.ruleT <= 0) { this.ruleT = 0.62; const x = rand(50, W - 50); for (let i = 0; i < this.n(1.6); i++) this.shoot(x + rand(-7, 7), -10 - i * 24, Math.PI / 2, 40, { shape: 'drop', color: '#8fd4ff', acc: 22, maxSp: 90 }); }
+    if (this.rule === 'snow' && this.ruleT <= 0) { this.ruleT = 0.42; for (let i = 0; i < this.n(1.4); i++) this.shoot(rand(0, W), -10, Math.PI / 2, rand(40, 60), { color: '#ffffff', sway: 30, swayP: rand(0, 6), kind: Math.random() < .3 ? 'q' : 'dot' }); }
+    if (this.rule === 'beat' && this.ruleT <= 0) { this.ruleT = 1.55; this.beat = true; synthTone(196, 0.1, 'triangle', 0.05); }
+    if (this.noise >= 8 && this.node !== 'boss' && (this.knockT -= dt) <= 0) {
+      this.knockT = 9; const L = Math.random() < .5, gap = clamp(this.py + rand(-160, 60), 260, H - 90); this.hud.event.innerHTML = `<img src="${iconURL('door', '#ffb02e')}" style="width:54px;animation:vshake .4s infinite"/>`; this.after(3, () => { if (!this.event) this.hud.event.innerHTML = ''; });
+      for (let y = 180; y < H; y += 62) if (Math.abs(y - gap) > 92) this.shoot(L ? -50 : W + 50, y, L ? 0 : Math.PI, 66, { kind: 'bar' }); for (const t of [0, 0.22]) { synthNoise(0.1, 0.12, 180, 1, t); synthTone(90, 0.12, 'sine', 0.1, 60, t); }
+    }
   }
 
   // ============================================================ 三选一（道具 / 藏品）
-  private rollItems(n: number, relic: boolean): ItemDef[] {
+  private rollItems(n: number, relic: boolean, rare = false): ItemDef[] {
     // 引导构筑：已经有的流派标签权重更高，主武器的进化藏品优先出现
     const tags = (Object.keys(SETS) as Tag[]).filter(t => this.tagCount(t) > 0);
     const pool = ITEMS.filter(d => (relic ? d.kind === 'relic' && !this.has(d.id) : d.kind === 'item' && (d.max === undefined || this.lv(d.id) < d.max)) && !(d.id === 'wup' && this.wlv >= 5) && !(d.weapon && d.weapon !== this.weapon && Math.random() < 0.7));
-    const weight = (d: ItemDef) => (d.tags.some(t => tags.includes(t)) ? 2.5 : 1) * (d.rarity === 3 ? 0.5 : d.rarity === 2 ? 0.8 : 1.2) * (d.weapon === this.weapon ? 3 : 1) * (d.id === 'wup' ? 1.6 : 1);
+    // 稀有的越到后面越容易出；连着几次没见到好的，下一次更容易见到（dry）
+    const rar = relic ? [0, 0.9, 1, 0.32 + this.act * 0.2 + this.dry * 0.25] : [0, 1.1, 0.75 + this.dry * 0.3, 0.5];
+    const weight = (d: ItemDef) => (rare && d.rarity === 1 ? 0.05 : 1) * (d.tags.some(t => tags.includes(t)) ? 2.2 : 1) * (d.tags.some(t => this.tagCount(t) === 2) ? 1.4 : 1) * rar[d.rarity] * (rare && d.rarity === 3 ? 4 : 1) * (d.weapon === this.weapon ? 2.5 : 1) * (d.id === 'wup' ? 1.7 : 1);
     const out: ItemDef[] = [];
     while (out.length < n && pool.length) {
       const tot = pool.reduce((s, d) => s + weight(d), 0); let r = Math.random() * tot, i = 0;
       for (; i < pool.length; i++) { r -= weight(pool[i]); if (r <= 0) break; }
       out.push(pool.splice(Math.min(i, pool.length - 1), 1)[0]);
     }
+    if (out.length) this.dry = out.some(d => d.rarity > (relic ? 2 : 1)) ? 0 : this.dry + 1;
     return out;
   }
-  private offerItems(n: number, relic: boolean, times = 1, after?: () => void) {
-    this.paused = true;
-    const choices = this.rollItems(n, relic);
-    if (!choices.length) { (after ?? (() => this.openMap()))(); return; }
-    const { ov } = panel(this.root, relic ? '精英掉落 · 挑一个藏品' : '打完了 · 挑一个道具');
-    const row = div(ov, ''); row.className = 'dk-row';
-    for (const d of choices) {
-      const card = mkCard(row, RARITY_COLOR[d.rarity], this.itemCardHtml(d));
-      card.addEventListener('click', () => {
-        ov.remove(); this.gain(d); synthTone(988, 0.15, 'triangle', 0.06);
-        if (times > 1) this.offerItems(n, relic, times - 1, after); else (after ?? (() => this.openMap()))();
-      });
-    }
-    const skip = button(ov, '跳过（+15 礼物）', () => {});
-    skip.addEventListener('click', () => { ov.remove(); this.gifts += 15; (after ?? (() => this.openMap()))(); });
-    this.buildStrip(ov);
+  /** elite 有值 = 精英掉落，多一张「收下它的信」 */
+  private offerItems(n: number, relic: boolean, times = 1, after?: () => void, title?: string, elite?: string, rare = false) {
+    this.paused = true; const next = after ?? (() => this.openMap());
+    let choices = this.rollItems(n, relic, rare); if (!choices.length) { next(); return; }
+    const { ov } = panel(this.root, title ?? (relic ? '挑一个藏品' : '打完了 · 挑一个道具')), row = div(ov, ''); row.className = 'dk-row'; const foot = div(ov, 'display:flex;gap:16px;flex-wrap:wrap;justify-content:center'); let price = 10, wrote = false;
+    const draw = () => {
+      row.innerHTML = ''; foot.innerHTML = '';
+      for (const d of choices) mkCard(row, RARITY_COLOR[d.rarity], this.itemCardHtml(d)).addEventListener('click', () => { ov.remove(); this.gain(d); synthTone(988, 0.15, 'triangle', 0.06); if (times > 1) this.offerItems(n, relic, times - 1, after, title, wrote ? undefined : elite, rare); else next(); });
+      if (elite && !wrote && this.letters.length < LETTERS_NEED) mkCard(row, '#ff8fb0', `<div style="font:700 11px system-ui;color:#c23a5a">信 ${this.letters.length}/${LETTERS_NEED}</div><img src="${iconURL('letter', 'none')}" style="width:62px;height:62px"/><div style="font:900 17px 'Klee One',system-ui">收下它的信</div><div style="font:13px/1.45 'Klee One',system-ui;text-align:center;opacity:.88">${elite}在座位上留了一封信。${this.has('letterbox') ? '藏品也照样拿。' : '收了信，就不拿藏品了。'}</div>`).addEventListener('click', () => { ov.style.display = 'none'; this.getLetter(elite, () => { wrote = true; if (this.has('letterbox')) { ov.style.display = ''; draw(); } else { ov.remove(); next(); } }); });
+      const re = button(foot, `换一批（${price} 礼物）`, () => { if (this.gifts < price) { synthTone(200, 0.12, 'square', 0.04); return; } this.gifts -= price; price += 10; choices = this.rollItems(n, relic, rare); this.renderHud(); draw(); }); re.style.opacity = this.gifts < price ? '.5' : '1';
+      button(foot, '跳过（+15 礼物）', () => { ov.remove(); this.gifts += 15; next(); });
+    };
+    draw(); this.buildStrip(ov);
   }
+  private getLetter(from: string, done: () => void) { const L = LETTERS.filter(t => !this.letters.some(q => q.text === t)); this.letters.push({ text: pick(L), from }); letterView(this.root, this.letters[this.letters.length - 1].text, from, `${this.letters.length}/${LETTERS_NEED}`, done); }
   private itemCardHtml(d: ItemDef) {
     const kindLabel = d.kind === 'relic' ? '藏品' : '道具';
     const lvl = d.kind === 'item' && this.lv(d.id) ? ` · 已有 ${this.lv(d.id)}` : '';
@@ -579,60 +680,66 @@ export class StreamRun {
       b.addEventListener('click', () => { ov.remove(); this.doEvent(o.act); });
     }
   }
-  private doEvent(act: string) {
-    const back = () => this.openMap();
-    synthTone(880, 0.12, 'triangle', 0.05);
-    if (act === 'heal1') { this.hp = Math.min(this.maxHp, this.hp + 1); back(); }
-    else if (act === 'maxhp') { this.maxHp++; this.hp++; this.gifts = Math.max(0, this.gifts - 20); back(); }
-    else if (act.startsWith('relic:')) { this.gain(ITEM[act.slice(6)]); back(); }
-    else if (act.startsWith('item:')) { this.gain(ITEM[act.slice(5)]); back(); }
-    else if (act === 'laggy') { this.laggy = true; back(); }
-    else if (act === 'randrelic') { const r = this.rollItems(1, true)[0]; if (r) { this.gain(r); this.banner(`得到「${r.name}」`, r.text, true); } setTimeout(back, 600); }
-    else if (act === 'gifts30') { this.gifts += 30; back(); }
-    else if (act === 'raredeal') { this.maxHp = Math.max(1, this.maxHp - 1); this.hp = Math.min(this.hp, this.maxHp); this.offerItems(3, true, 1, back); }
-    else if (act === 'gamble') { if (this.gifts >= 30) { this.gifts -= 30; if (Math.random() < 0.5) { const it = this.rollItems(1, false)[0]; if (it) { this.gain(it); this.gain(it); this.banner(`中了！「${it.name}」×2`, it.text, true); } } else this.banner('什么都没抽到', ''); } setTimeout(back, 900); }
-    else if (act === 'voice') { this.bombs++; back(); }
-    else if (act === 'wup') { this.wlv = Math.min(5, this.wlv + 1); this.checkEvolve(); back(); }
-    else if (act === 'skill') this.chooseSkill(false);
-    else back();
-    this.renderHud();
+  /** act：逗号连着几件事（见 danmakuData.ts 的事件表） */
+  private doEvent(acts: string) {
+    synthTone(880, 0.12, 'triangle', 0.05); let wait = 0, next = () => this.openMap(); const num = (a: string) => Number(a.replace(/^[a-z]+/, '')) || 0, note = (m: string, t = '') => { this.banner(m, t, true); wait = 1100; };
+    for (const act of acts.split(',')) {
+      if (act === 'heal1') this.hp = Math.min(this.maxHp, this.hp + 1);
+      else if (act === 'healall') this.hp = this.maxHp;
+      else if (act === 'maxhp') { this.maxHp++; this.hp++; }
+      else if (/^noise/.test(act)) this.addNoise(num(act));
+      else if (/^gifts/.test(act)) this.gifts = Math.max(0, this.gifts + num(act));
+      else if (act.startsWith('relic:') || act.startsWith('item:')) { const d = ITEM[act.split(':')[1]]; this.gain(d); note(`得到「${d.name}」`, d.text); }
+      else if (act === 'laggy') this.laggy = true;
+      else if (act === 'dark') this.darkNext = true;
+      else if (act === 'voice') this.bombs++;
+      else if (act === 'note') this.notes++;
+      else if (act === 'wup') { if (this.wlv < 5) { this.wlv++; this.checkEvolve(); note('主武器 Lv' + this.wlv); } else { this.dmgAdd += 0.15; note('主武器已经满级', '伤害 +15%'); } }
+      else if (act === 'skill') next = () => this.chooseSkill(false);
+      else if (act === 'letter') next = () => this.letters.length < LETTERS_NEED ? this.getLetter(KIMO_FANS[Math.floor(Math.random() * KIMO_FANS.length)].id, () => this.openMap()) : (this.gifts += 30, this.openMap());
+      else if (act === 'randrelic') { const r = this.rollItems(1, true)[0]; if (r) { this.gain(r); note(`得到「${r.name}」`, r.text); } }
+      else if (act === 'relicpick') next = () => this.offerItems(3, true);
+      else if (act === 'raredeal') { this.maxHp = Math.max(1, this.maxHp - 1); this.hp = Math.min(this.hp, this.maxHp); next = () => this.offerItems(3, true, 1, undefined, '私信里说的好东西', undefined, true); }
+      else if (act === 'swap') { const old = pick(this.relics.filter(r => r !== 'orange' && r !== 'glass')); const r = old && this.rollItems(1, true, true)[0]; if (r) { this.relics.splice(this.relics.indexOf(old), 1); if (old === 'twowarp') this.warpCharges = 1; if (old === 'catclub') this.cats -= 2; this.gain(r); note(`「${ITEM[old].name}」换成了「${r.name}」`, r.text); } else note('它看了看，摇摇头', '没有能换的'); }
+      else if (act === 'gamble') { if (this.gifts < 30) note('礼物不够 30 个', '弹幕笑成一片'); else { this.gifts -= 30; const it = Math.random() < 0.5 ? this.rollItems(1, false)[0] : null; if (it) { this.gain(it); if (!it.max || this.lv(it.id) < it.max) this.gain(it); note(`中了！「${it.name}」×2`, it.text); } else note('没抽到', '下次一定'); } }
+    }
+    this.renderHud(); if (wait) setTimeout(() => { if (!this.ended) next(); }, wait); else next();
+  }
+  /** 有人敲门：先说几句话，再选开不开 */
+  private openDoor() {
+    const v = this.visits.pop() ?? pick(VISITS), who = this.pilot === 'shitsu' ? 'dousha' : 'shitsu', extra = this.has('cup') ? ',heal1,gifts+20' : '';
+    this.paused = true; for (const t of [0, 0.2, 0.4]) { synthNoise(0.09, 0.12, 220, 1, t); synthTone(110, 0.1, 'sine', 0.1, 70, t); }
+    this.say(this.pilot === 'dousha' ? v.lines : [[who, 'normal', VISIT_ALT]], () => this.runEvent({ id: 'door', title: '有人敲门', icon: 'door', text: `开过门 ${Math.min(this.notes, NOTES_NEED)}/${NOTES_NEED}`, opts: [{ label: v.a[0], text: v.a[1] + (extra ? '，再回一颗心、+20 礼物' : ''), act: v.a[2] + extra }, { label: v.b[0], text: v.b[1], act: v.b[2] }] }));
   }
   private openShop() {
-    this.paused = true;
-    const stock: { d?: ItemDef; heal?: boolean; skill?: boolean; price: number; sold?: boolean }[] = [
-      ...this.rollItems(3, false).map(d => ({ d, price: 25 + d.rarity * 15 })),
-      ...this.rollItems(1, true).map(d => ({ d, price: 70 + d.rarity * 20 })),
-      { heal: true, price: 30 }, { skill: true, price: 60 },
-    ];
-    const { ov, title: head } = panel(this.root, '商店');
-    const row = div(ov, ''); row.className = 'dk-row';
+    this.paused = true; const off = this.has('coupon') ? 0.8 : 1, P = (n: number) => Math.round(n * off); let reroll = this.has('coupon') ? 0 : 15;
+    type Good = { d?: ItemDef; k?: 'heal' | 'skill' | 'calm'; price: number; sold?: boolean };
+    const stockUp = (): Good[] => [...this.rollItems(3, false).map(d => ({ d, price: P(18 + d.rarity * 14) })), ...this.rollItems(2, true).map(d => ({ d, price: P(55 + d.rarity * 22) }))];
+    let stock = stockUp(); const fixed: Good[] = [{ k: 'heal', price: P(30) }, { k: 'calm', price: P(20) }, { k: 'skill', price: P(55) }];
+    const { ov, title: head } = panel(this.root, '商店'), row = div(ov, ''), foot = div(ov, 'display:flex;gap:16px;flex-wrap:wrap;justify-content:center'); row.className = 'dk-row'; row.style.maxWidth = '1180px';
+    const T = { heal: ['heart', '回一颗心', ''], calm: ['foam', '补隔音棉', '动静 -3'], skill: ['star', '学一个技能', '从三个新技能里挑'] } as const;
     const draw = () => {
-      head.innerHTML = `商店　<span style="color:#d8264a">礼物 ${this.gifts}</span>`;
-      row.innerHTML = '';
-      for (const s of stock) {
-        const can = !s.sold && this.gifts >= s.price;
-        const html = s.d ? this.itemCardHtml(s.d) : s.heal ? `<img src="${iconURL('heart', 'none')}" style="width:56px"/><div style="font:900 17px 'Klee One',system-ui">回一颗心</div>` : `<img src="${iconURL('star', 'none')}" style="width:56px"/><div style="font:900 17px 'Klee One',system-ui">学一个技能</div><div style="font:13px 'Klee One',system-ui">从三个新技能里挑</div>`;
+      head.innerHTML = `商店　<span style="color:#d8264a">礼物 ${this.gifts}</span>`; row.innerHTML = ''; foot.innerHTML = '';
+      for (const s of [...stock, ...fixed]) {
+        const can = !s.sold && this.gifts >= s.price && !(s.k === 'heal' && this.hp >= this.maxHp) && !(s.k === 'calm' && !this.noise), t = s.k && T[s.k];
+        const html = s.d ? this.itemCardHtml(s.d) : `<img src="${iconURL(t![0], 'none')}" style="width:56px"/><div style="font:900 17px 'Klee One',system-ui">${t![1]}</div><div style="font:13px 'Klee One',system-ui">${t![2]}</div>`;
         const card = mkCard(row, s.d ? RARITY_COLOR[s.d.rarity] : '#ff8fb0', html + `<div style="margin-top:auto;font:900 17px system-ui;color:#1c1530;background:#ffd21f;padding:1px 14px;transform:skewX(-10deg)">${s.sold ? '已买' : s.price}</div>`, s.sold ? .3 : can ? 1 : .6);
-        if (can) { card.addEventListener('click', () => {
-          this.gifts -= s.price; s.sold = true; synthTone(1318, 0.12, 'triangle', 0.05);
-          if (s.d) this.gain(s.d); if (s.heal) this.hp = Math.min(this.maxHp, this.hp + 1);
-          if (s.skill) { ov.remove(); this.chooseSkill(false); return; }
-          draw();
-        }); }
+        if (can) card.addEventListener('click', () => { this.gifts -= s.price; s.sold = true; synthTone(1318, 0.12, 'triangle', 0.05); if (s.d) this.gain(s.d); if (s.k === 'heal') this.hp = Math.min(this.maxHp, this.hp + 1); if (s.k === 'calm') this.addNoise(-3); this.renderHud(); if (s.k === 'skill') { ov.remove(); this.chooseSkill(false); return; } draw(); });
       }
+      const re = button(foot, reroll ? `换一批货（${reroll}）` : '换一批货（免费）', () => { if (this.gifts < reroll) { synthTone(200, 0.12, 'square', 0.04); return; } this.gifts -= reroll; reroll = reroll ? reroll + 10 : 15; stock = stockUp(); draw(); }); re.style.opacity = this.gifts < reroll ? '.5' : '1';
+      button(foot, '离开商店', () => { ov.remove(); this.openMap(); });
     };
     draw();
-    const leave = button(ov, '离开商店', () => {});
-    leave.addEventListener('click', () => { ov.remove(); this.openMap(); });
   }
   private openRest() {
     this.paused = true;
-    const { ov } = panel(this.root, '下播休息一下');
+    const { ov } = panel(this.root, '歇一下');
     const row = div(ov, ''); row.className = 'dk-row';
     const opt = (icon: IconKind, name: string, text: string, fn: () => void) => { const c = mkCard(row, '#ff8fb0', `<img src="${iconURL(icon, 'none')}" style="width:60px"/><div style="font:900 18px 'Klee One',system-ui">${name}</div><div style="font:13px 'Klee One',system-ui;text-align:center">${text}</div>`); c.addEventListener('click', () => { ov.remove(); fn(); this.renderHud(); this.openMap(); }); };
-    opt('heart', '睡一觉', '回两颗心', () => { this.hp = Math.min(this.maxHp, this.hp + 2); });
-    if (this.wlv < 5) opt(WEAPONS[this.weapon].icon, '练主武器', '主武器升一级', () => { this.wlv++; this.checkEvolve(); });
+    opt('heart', '靠一会儿', '回两颗心', () => { this.hp = Math.min(this.maxHp, this.hp + 2); });
+    if (this.wlv < 5) opt(WEAPONS[this.weapon].icon, '练主武器', '主武器升一级', () => { this.wlv++; this.checkEvolve(); }); else opt('bolt', '再练练', '伤害 +15%', () => { this.dmgAdd += 0.15; });
     opt('mic', '润润嗓子', '开麦次数 +2', () => { this.bombs += 2; });
+    opt('foam', '补补隔音棉', '动静 -4，回一颗心', () => { this.addNoise(-4); this.hp = Math.min(this.maxHp, this.hp + 1); });
   }
 
   // ============================================================ 主循环
@@ -661,10 +768,10 @@ export class StreamRun {
       // 第二形态「集中」：几列收成一束（间距 4），能多穿透一个敌人，没有散射副弹，单体伤害 +10%
       const alt = this.altForm;
       const cols = 1 + Math.floor((this.wlv - 1) / 2) + this.multi, gap = alt ? 4 : focus ? 7 : 16, per = dps * STAR_K * 0.11 / cols * (alt ? 1.1 : 1);
-      for (let i = 0; i < cols; i++) this.myShots.push({ x: this.px + (i - (cols - 1) / 2) * gap, y: this.py - 16, vx: 0, vy: -700, dmg: m * per, homing: this.has('chaser'), pierce: alt ? 1 : 0, split: this.evolved, assist: STAR_ASSIST });
+      for (let i = 0; i < cols; i++) this.myShots.push({ x: this.px + (i - (cols - 1) / 2) * gap, y: this.py - 16, vx: 0, vy: -700, dmg: m * per * this.crit(), homing: this.has('chaser'), pierce: alt ? 1 : 0, split: this.evolved, assist: STAR_ASSIST });
       // 「散射」从 1 级起就真的散开：两侧各 1 道斜射副弹（3 级 2 道、5 级 3 道），按住 Shift 低速时收拢；「集中」没有副弹
       const side = alt ? 0 : 1 + (this.wlv >= 3 ? 1 : 0) + (this.wlv >= 5 ? 1 : 0);
-      for (let i = 1; i <= side; i++) for (const s of [-1, 1]) { const a = FWD + s * (focus ? 0.07 : 0.17) * i; this.myShots.push({ x: this.px + s * 6, y: this.py - 10, vx: Math.cos(a) * 680, vy: Math.sin(a) * 680, dmg: m * per * 0.55, homing: this.has('chaser'), pierce: 0, split: this.evolved, assist: STAR_ASSIST }); }
+      for (let i = 1; i <= side; i++) for (const s of [-1, 1]) { const a = FWD + s * (focus ? 0.07 : 0.17) * i; this.myShots.push({ x: this.px + s * 6, y: this.py - 10, vx: Math.cos(a) * 680, vy: Math.sin(a) * 680, dmg: m * per * 0.55 * this.crit(), homing: this.has('chaser'), pierce: 0, split: this.evolved, assist: STAR_ASSIST }); }
     } else if (this.weapon === 'laser') {
       // 一直往前照的光束；每 0.08 秒结算一次伤害
       // 第二形态「三叉」：分成往前 ±12° 的三道细光束，每道 45% 伤害（扫一片杂兵，打单个目标只有中间那道）
@@ -676,7 +783,7 @@ export class StreamRun {
       const tickNow = this.fireT <= 0; if (tickNow) this.fireT += 0.08;
       for (const a of angs) {
         this.beams.push({ x: this.px, y: this.py - 10, a, t: 0, w, life: 0.06 });
-        if (tickNow) this.laserHit(this.px, this.py - 10, a, w, m * dps * 0.08 * LASER_K * kAlt, this.wlv >= 4);
+        if (tickNow) this.laserHit(this.px, this.py - 10, a, w, m * dps * 0.08 * LASER_K * kAlt * this.crit(), this.wlv >= 4);
       }
     } else {
       // 音波：往正前方推的扇形，射程全屏
@@ -716,8 +823,8 @@ export class StreamRun {
     for (const w of this.waves) {
       w.t += dt; w.r += (w.full ? 900 : 760) * dt;
       const inArc = (x: number, y: number, pad: number) => { const dx = x - w.x, dy = y - w.y, d = Math.hypot(dx, dy); if (Math.abs(d - w.r) > 22 + pad) return false; if (w.full) return true; let da = Math.atan2(dy, dx) - w.a; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) < w.arc / 2 + pad / Math.max(40, d); };
-      for (const f of this.foes) if (!w.hit.has(f) && inArc(f.x, f.y, f.r)) { w.hit.add(f); f.hp -= m * hitDmg * (w.full ? 0.6 : 1); f.hitT = 0.12; }
-      const b = this.boss; if (b && !b.entering && !w.hit.has(b) && inArc(b.x, b.y, this.bossR())) { w.hit.add(b); this.damageBoss(m * hitDmg * (w.full ? 0.6 : 1.45)); }   // 打精英/Boss ×1.45（扇形打单体很多波打空）
+      for (const f of this.foes) if (!w.hit.has(f) && inArc(f.x, f.y, f.r)) { w.hit.add(f); f.hp -= m * hitDmg * (w.full ? 0.6 : 1) * this.crit(); f.hitT = 0.12; }
+      const b = this.boss; if (b && !b.entering && !w.hit.has(b) && inArc(b.x, b.y, this.bossR())) { w.hit.add(b); this.damageBoss(m * hitDmg * (w.full ? 0.6 : 1.45) * this.crit()); }   // 打精英/Boss ×1.45（扇形打单体很多波打空）
       // 进化后的全屏音波（全场开麦，每 3 秒一次）震碎所有弹幕
       if (w.full) this.bullets = this.bullets.filter(x => !(x.ghost <= 0 && inArc(x.x, x.y, 6)));
     }
@@ -735,7 +842,7 @@ export class StreamRun {
     if (this.slowmo > 0) { this.slowmo -= dt; dt *= 0.35; }
     const edt = this.slowT > 0 ? dt * 0.4 : dt;
     if (this.later.length) { const due: (() => void)[] = []; this.later = this.later.filter(l => (l.t -= edt) > 0 || (due.push(l.f), false)); for (const f of due) f(); }
-    this.inv = Math.max(0, this.inv - dt); this.goldT = Math.max(0, this.goldT - dt);
+    this.inv = Math.max(0, this.inv - dt); this.goldT = Math.max(0, this.goldT - dt); this.partyT = Math.max(0, this.partyT - dt); this.listT = Math.max(0, this.listT - dt); this.rewindT = Math.max(0, this.rewindT - dt); if (!this.between && !this.talking) this.hush += dt;
     if (this.warpStock < this.warpCharges) { this.warpCd -= dt; if (this.warpCd <= 0) { this.warpStock++; this.warpCd = this.warpStock < this.warpCharges ? this.warpMax : 0; } }
     this.shieldT = Math.max(0, this.shieldT - dt); this.slowT = Math.max(0, this.slowT - dt); this.catT = Math.max(0, this.catT - dt); this.magnetBoost = Math.max(0, this.magnetBoost - dt);
     this.skillCd = this.skillCd.map(c => Math.max(0, c - dt));
@@ -752,7 +859,7 @@ export class StreamRun {
     this.px += (mx / len * sp + this.wind) * dt; this.py += my / len * sp * dt;
     this.px = clamp(this.px, 16, W - 16); this.py = clamp(this.py, 80, H - 24);
     // 攻击
-    if (!this.between || this.tut) {
+    if ((!this.between || this.tut) && !this.talking && !this.peace) {
       this.fireMain(dt);
       // 猫爪僚机：绕着船转，自动瞄准
       const nCats = this.cats + (this.catT > 0 ? 3 : 0);
@@ -769,8 +876,8 @@ export class StreamRun {
     this.updateWaves(dt);
     // 战斗推进
     if (this.tut) this.tutStep(dt);
-    else if (!this.between) {
-      this.segT += dt;
+    else if (!this.between && !this.talking) {
+      this.segT += dt; this.ruleStep(edt);
       if (this.node === 'fight') { if (this.segT < this.segLen) this.spawn(dt); else if (!this.foes.length) this.battleDone(); }
       else if (this.boss) this.bossStep(edt);
     }
@@ -805,7 +912,7 @@ export class StreamRun {
       if (halftone && b.ghost > 0 && this.boss && Math.hypot(b.x - this.boss.x, b.y - this.boss.y) < bR) this.damageBoss(0.3 * this.dmgMul('other') * edt * 10);
     }
     this.bullets = this.bullets.filter(b => !b.dead && b.y > -120 && b.y < H + 80 && b.x > -120 && b.x < W + 120);
-    const safe = !!this.tut || this.inv > 0 || this.shieldT > 0;
+    const safe = !!this.tut || this.talking || this.inv > 0 || this.shieldT > 0;
     for (const b of this.bullets) {
       if (b.ghost > 0) continue;
       const d = this.distTo(b);
@@ -833,11 +940,11 @@ export class StreamRun {
   }
   private graze(b: Bullet) {
     b.grazed = true; this.hooks.react?.('graze'); this.grazeCount++;
-    this.addViewers((3 + this.viewers * 0.004) * this.grazeMul); synthTone(1600, 0.03, 'square', 0.015);
+    this.addViewers((3 + this.viewers * 0.004) * (1 + this.lv('light'))); synthTone(1600, 0.03, 'square', 0.015);
     if (this.lv('grazedmg')) for (let i = 0; i < this.lv('grazedmg'); i++) if (this.grazeStacks.length < 20) this.grazeStacks.push(this.time);
     if (this.has('edgeball')) this.picks.push({ x: b.x, y: b.y, vx: 0, vy: -20, kind: 'gift' });
     if (this.has('grazeking') && this.grazeCount % 5 === 0) this.starBurst(6, 1.2);
-    if (this.setOn('擦弹') && this.grazeCount % 30 === 0) { this.shield++; this.puffs.push({ x: this.px, y: this.py, t: 0, color: '#6fa6ee', r: 80 }); }
+    if (this.setOn('擦弹') && this.grazeCount % 40 === 0) { this.shield++; this.puffs.push({ x: this.px, y: this.py, t: 0, color: '#6fa6ee', r: 80 }); }
   }
   private moveBullet(b: Bullet, dt: number) {
     b.t += dt;
@@ -858,11 +965,13 @@ export class StreamRun {
     if (f.t > 9 && (f.type === 'basic' || f.type === 'triple' || f.type === 'ring' || f.type === 'sniper')) f.ty = -320;
     const ready = f.t > 0.9 && f.t < 9;
     if (!ready && f.cd < 0.3) f.cd = 0.3;
-    const settle = () => { f.y += (f.ty - f.y) * Math.min(1, dt * 1.6); f.x += Math.sin(f.t * 0.8 + f.fan) * 30 * dt; };
+    if (this.rule === 'beat' && ready && (f.type === 'basic' || f.type === 'triple' || f.type === 'ring')) f.cd = this.beat ? -1 : 0.5;
+    const settle = () => { f.y += (f.ty - f.y) * Math.min(1, dt * 1.6); if (f.slide) f.x += (f.tx - f.x) * Math.min(1, dt * 1.5); else f.x += Math.sin(f.t * 0.8 + f.fan) * 30 * dt; };
     switch (f.type) {
-      case 'basic': settle(); if (f.cd <= 0 && f.y > 30) { this.shoot(f.x, f.y + 10, this.aimFrom(f.x, f.y), s); f.cd = rand(1.1, 1.7); } break;
-      case 'triple': settle(); if (f.cd <= 0 && f.y > 30) { const a = this.aimFrom(f.x, f.y); for (const o of [-0.25, 0, 0.25]) this.shoot(f.x, f.y + 10, a + o, s * 0.9, { color: '#ff9f1a' }); f.cd = rand(1.4, 2); } break;
-      case 'ring': settle(); if (f.cd <= 0 && f.y > 30) { this.ring(f.x, f.y, this.n(8), Math.random() * 6, s * 0.75, 'q', '#fff'); f.cd = rand(2.2, 2.8); } break;
+      // 弹都慢，靠一串一串、一层一层来铺满；层数跟着楼层走
+      case 'basic': settle(); if (f.cd <= 0 && f.y > 30) { const a = this.aimFrom(f.x, f.y), n = this.n(3), two = this.act > 0 && f.fan % 2; for (let i = 0; i < n; i++) for (const o of two ? [-.13, .13] : [0]) this.shoot(f.x, f.y + 10, a + o, s * (.98 - i * .11)); f.cd = rand(1.5, 2.1); } break;
+      case 'triple': settle(); if (f.cd <= 0 && f.y > 30) { const a = this.aimFrom(f.x, f.y), n = this.n(4) | 1; for (let k = 0; k <= Math.min(1, this.act); k++) for (let i = 0; i < n; i++) this.shoot(f.x, f.y + 10, a + (i - (n - 1) / 2) * .22 + k * .11, s * (.88 - k * .2), { color: k ? '#ffd25a' : '#ff9f1a' }); f.cd = rand(1.8, 2.4); } break;
+      case 'ring': settle(); if (f.cd <= 0 && f.y > 30) { const n = this.n(13), r = Math.random() * 6, k = f.state++ % 2 ? 1 : -1; for (let i = 0; i < n; i++) { this.shoot(f.x, f.y, r + i / n * 6.2832, s * .74, { kind: 'q', color: '#ffffff', spin: .16 * k, spinT: 2.4 }); if (this.act > 0 && i % 2) this.shoot(f.x, f.y, r + (i + .5) / n * 6.2832, s * .52, { color: '#ffc6ec', spin: -.16 * k, spinT: 2.4 }); } f.cd = rand(2.3, 2.9); } break;
       case 'flood':
         f.x += f.vx * dt;
         if (f.cd <= 0) { this.shoot(f.x, f.y + 20, Math.PI / 2, 78, { kind: 'bar' }); f.cd = 0.46; }
@@ -906,7 +1015,7 @@ export class StreamRun {
     this.hooks.react?.('kill'); this.kills++;
     this.combo++; this.comboT = this.has('keepcombo') ? 5 : 2.5;
     if (this.has('repeater') && this.combo % 15 === 0) { this.starBurst(12, 1.5); this.puffs.push({ x: this.px, y: this.py, t: 0, color: '#ffd25a', r: 120 }); }
-    const mult = (1 + Math.floor(this.combo / 10)) * (this.has('luckycat') ? 1.5 : 1);
+    const mult = (1 + Math.min(1.5, Math.floor(this.combo / 10) * 0.5)) * (this.has('luckycat') ? 1.5 : 1) * (1 + this.noise * 0.05) * (this.stage?.mul ?? 1);
     this.addViewers(8 + this.viewers * 0.01);
     const n = Math.round((f.type === 'gift' ? 6 : 2) * mult);
     for (let i = 0; i < n; i++) this.picks.push({ x: f.x + rand(-20, 20), y: f.y, vx: rand(-60, 60), vy: rand(-90, -30), kind: 'gift' });
@@ -917,45 +1026,47 @@ export class StreamRun {
   }
   private hit(b: Bullet | null) {
     if (b) this.bullets.splice(this.bullets.indexOf(b), 1);
+    if (this.peace) { this.inv = 0.6; if (b) this.picks.push({ x: b.x, y: b.y, vx: 0, vy: -20, kind: 'heart' }); synthTone(880, 0.12, 'sine', 0.03); return; }
+    if (this.curtainOn) { this.curtainOn = false; this.inv = 1; this.puffs.push({ x: this.px, y: this.py, t: 0, color: '#9fd4ff', r: 120 }); synthTone(620, 0.2, 'triangle', 0.08, 980); return; }
     if (this.shield > 0) { this.shield--; this.inv = 0.8; synthTone(500, 0.2, 'triangle', 0.08, 900); return; }
     this.hp--; this.inv = this.iTime; this.hooks.react?.('hit'); this.stop(0.035, 'hurt'); this.combo = this.has('keepcombo') ? Math.floor(this.combo / 2) : 0;
     this.viewers = Math.max(7, this.viewers * 0.9);
-    this.bullets = this.bullets.filter(o => Math.hypot(o.x - this.px, o.y - this.py) > 100);
+    const clear = this.has('table') ? 300 : 100; this.bullets = this.bullets.filter(o => Math.hypot(o.x - this.px, o.y - this.py) > clear);
     synthTone(300, 0.3, 'sine', 0.08, 120); synthNoise(0.2, 0.08, 400);
     if (this.hp <= 0) this.finish(false);
   }
   private collect(p: Pick) {
     if (p.kind === 'gift') {
       this.gifts += this.tipValue; this.giftCount++; this.giftSinceRain++; this.addViewers(2); synthTone(1320, 0.05, 'sine', 0.03);
-      if (this.has('giftrain') && this.giftSinceRain >= 60) { this.giftSinceRain = 0; this.bomb(true); }
+      if (this.has('giftrain') && this.giftSinceRain >= 80) { this.giftSinceRain = 0; this.bomb(true); }
     }
     if (p.kind === 'heart') this.addViewers(1.5);
     if (p.kind === 'big') { this.hooks.react?.('gift'); this.gifts += 15; this.addViewers(60); [784, 988, 1318].forEach((f, i) => synthTone(f, 0.2, 'triangle', 0.06, undefined, i * 0.07)); }
     if (p.kind === 'orange') { this.hooks.react?.('heal'); this.hp = Math.min(this.maxHp + 1, this.hp + 1); synthTone(880, 0.2, 'triangle', 0.07); synthTone(1175, 0.25, 'triangle', 0.06, undefined, 0.1); }
     if (p.kind === 'bomb') { this.bombs = Math.min(6, this.bombs + 1); synthTone(990, 0.2, 'square', 0.05); }
   }
-  private addViewers(n: number) { this.viewers += n; }
+  private addViewers(n: number) { this.viewers += n * (1 + this.noise * 0.06); }
 
   // ============================================================ 精英 / Boss
   private bossStep(dt: number) {
     const b = this.boss!; b.t += dt; b.hitT = Math.max(0, b.hitT - dt); b.slam = Math.max(0, b.slam - dt);
-    if (b.entering) { b.y += (b.ty - b.y) * Math.min(1, dt * 1.5); if (Math.abs(b.y - b.ty) < 4) { b.entering = false; b.t = 0; this.declare(); } return; }
+    if (b.entering) { b.y += (b.ty - b.y) * Math.min(1, dt * 1.5); if (Math.abs(b.y - b.ty) < 4) { b.entering = false; b.t = 0; b.timer = 999; b.cd = 99; const go = () => { b.timer = b.def.cards[0].time * (b.def.cards[0].survive ? 1 : CARD_TIME); this.last = performance.now(); this.declare(); }; if (b.def.elite || b.def.talk === 'after') go(); else this.bossSay('pre', b.def, go); } return; }
     b.moveT -= dt;
     if (b.moveT <= 0) { b.tx = clamp(b.x + rand(-240, 240), 160, W - 160); b.ty = rand(170, 270); b.moveT = rand(2.2, 3.5); }
     b.x += (b.tx - b.x) * Math.min(1, dt * 1.6); b.y += (b.ty - b.y) * Math.min(1, dt * 1.6);
     b.timer -= dt;
-    if (b.timer <= 0) { this.cardEnd(false); return; }
+    if (b.timer <= 0) { this.cardEnd(!!b.def.cards[b.ci].survive); return; }
     b.cd -= dt * this.lvl.fire;
     if (b.cd <= 0) { b.sub++; b.cd = C[b.def.cards[b.ci].fire](b, this as unknown as Api); }
   }
   private declare() {
     const b = this.boss!; const card = b.def.cards[b.ci];
-    this.banner(card.name, `${b.def.elite ? '精英 · ' : ''}${b.def.name}`, true, this.bossFace(b), b.def.elite ? '#ffb020' : '#ff4f6d'); this.faceKey = '';
+    this.banner(card.name, `${b.def.elite ? '精英 · ' : b.def.title ? b.def.title + ' · ' : ''}${b.def.name}`, true, this.bossFace(b), b.def.elite ? '#ffb020' : '#ff4f6d'); this.faceKey = '';
     synthTone(660, 0.12, 'triangle', 0.05); synthTone(990, 0.2, 'triangle', 0.05, undefined, 0.1);
     b.cd = 1.4; b.sub = 0;
   }
   private damageBoss(n: number) {
-    const b = this.boss!; if (b.entering) return;
+    const b = this.boss!; if (b.entering || this.talking || b.timer > 900 || b.def.cards[b.ci]?.survive) return;
     b.hp -= n; b.hitT = 0.08; this.addViewers(0.4);
     if (b.hp <= 0) this.cardEnd(true);
   }
@@ -968,13 +1079,13 @@ export class StreamRun {
     b.ci++;
     if (b.ci >= b.def.cards.length) { this.bossDown(); return; }
     const card = b.def.cards[b.ci];
-    b.max = b.hp = card.hp * this.lvl.hp * (1 + this.act * 0.25) * (b.def.elite ? ELITE_HP : BOSS_HP); b.timer = card.time * CARD_TIME; b.ang = 0; b.ang2 = 0;
+    b.max = b.hp = this.cardHp(b.def, b.ci); b.timer = card.time * (card.survive ? 1 : CARD_TIME); b.ang = 0; b.ang2 = 0;
     this.after(0.7, () => { if (this.boss === b) this.declare(); }); b.cd = 99;
   }
   private bossDown() {
     const b = this.boss!; this.boss = null; this.eBeams = []; this.kills++;
     this.picks.push({ x: b.x, y: b.y, vx: 0, vy: 30, kind: 'big' });
-    if (b.def.kimo) { this.gifts += 40; this.foes = []; }
+    if (b.def.kimo) this.gifts += 40;
     this.foes = [];
     this.battleDone();
   }
@@ -985,31 +1096,38 @@ export class StreamRun {
     if (this.slowT > 0 || this.slowmo > 0) { c.fillStyle = 'rgba(111,166,238,.14)'; c.fillRect(0, 0, w, h); }
     if (this.goldT > 0) { c.fillStyle = 'rgba(255,210,90,.08)'; c.fillRect(0, 0, w, h); }
     for (const s of this.smoke) { const x = s.x / W * w, y = s.y / H * h, r = s.r * 1.6; const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(110,110,118,.9)'); g.addColorStop(1, 'rgba(110,110,118,0)'); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+    if (this.rule === 'dark' && !this.between) { const x = this.screen.x * w, y = this.screen.y * h, R = Math.max(w, h), g = c.createRadialGradient(x, y - h * .06, h * .16, x, y - h * .06, h * .62), k = .9 + .1 * Math.sin(this.time * 9) * Math.sin(this.time * 2.3); g.addColorStop(0, 'rgba(14,10,34,0)'); g.addColorStop(.55, `rgba(14,10,34,${.5 * k})`); g.addColorStop(1, `rgba(14,10,34,${.8 * k})`); c.fillStyle = g; c.fillRect(0, 0, R, R); }
     if (this.event === 'wifi' && Math.floor(this.time * 6) % 3 === 0) { c.fillStyle = 'rgba(255,255,255,.08)'; for (let i = 0; i < 6; i++) c.fillRect(0, Math.random() * h, w, 4 + Math.random() * 10); }
   }
 
-  private finish(won: boolean) {
+  private closing = false;
+  private finish(won: boolean, end = '') {
     if (this.ended) return;
-    this.ended = true;
-    this.root.querySelectorAll<HTMLDivElement>('div').forEach(d => { if (d.style.zIndex === '10') d.remove(); }); this.tip.style.display = 'none';
-    this.hooks.react?.(won ? 'win' : 'lose'); this.hooks.layer?.(0);
+    this.stopTalk(); this.talking = false; this.ended = true;
+    this.root.querySelectorAll<HTMLDivElement>('div').forEach(d => { if (d.style.zIndex === '10' || d.style.zIndex === '12') d.remove(); }); this.tip.style.display = 'none';
+    this.hooks.react?.(won ? 'win' : 'lose'); this.hooks.layer?.(0); this.boss = null; this.bullets = []; this.eBeams = []; this.foes = [];
     const m = this.meta;
-    const stageReached = won ? 3 : this.act + Math.max(0, this.step) / 7;
-    const score = Math.round((Math.round(this.peak) + this.gifts * 5 + this.kills * 20 + (won ? 3000 : 0) + Math.floor(stageReached * 800)) * this.lvl.score);
-    m.gifts += this.gifts; m.runs++; if (won) m.wins++; m.best = Math.max(m.best, Math.round(this.peak));
-    const rank = pushRecord(m, { score, stage: this.act + 1, won, peak: Math.round(this.peak), gifts: this.gifts, kills: this.kills, date: Date.now(), level: this.meta.level ?? 'normal' });
-    saveMeta(m);
-    const { ov: res } = panel(this.root, won ? '下播成功！' : '直播事故……'); res.style.zIndex = '20';
+    const stageReached = won ? 3 : this.act + Math.max(0, this.step) / Math.max(1, this.map.length);
+    const score = Math.round((Math.round(this.peak) + this.gifts * 5 + this.kills * 20 + this.letters.length * 200 + (won ? 3000 : 0) + (end === 'after' ? 2000 : end && end !== 'tonight' ? 1000 : 0) + Math.floor(stageReached * 800)) * this.lvl.score);
+    m.gifts += this.gifts; m.runs++; if (won) m.wins++; m.best = Math.max(m.best, Math.round(this.peak)); const fresh = !!end && !m.ends?.[end]; if (end) (m.ends ??= {})[end] = (m.ends[end] ?? 0) + 1;
+    const rank = pushRecord(m, { score, stage: this.act + 1, won, peak: Math.round(this.peak), gifts: this.gifts, kills: this.kills, date: Date.now(), level: this.meta.level ?? 'normal', end: end || undefined });
+    saveMeta(m); this.closing = true; const E = ENDINGS.find(e => e.id === end), show = () => this.result(won, score, rank, E?.title, fresh), lines = (L: Line[]) => L.map(([w, f, t]) => { const y = PILOT[this.pilot] ?? PILOT.dousha; return { side: w === 'me' ? 0 : 1, who: this.face(w, f), text: t === '#yes' ? y.yes : t === '#bye' ? y.bye : t } as Say; });
+    if (E) this.stopTalk = endingView(this.root, E.id, E.title, lines(this.pilot === 'dousha' ? E.lines : E.alt), show); else if (!this.quit && this.pilot === 'dousha' && !this.tut) this.say(pick(LOSE), show); else show();
+  }
+  private quit = false;
+  private result(won: boolean, score: number, rank: number, endName?: string, fresh = false) {
+    const { ov: res } = panel(this.root, won ? '下播成功！' : '今天先到这里'); res.style.zIndex = '20';
     const box = div(res, 'display:grid;grid-template-columns:auto auto;gap:8px 26px;align-items:center;min-width:min(88vw,440px)'); box.className = 'dk-box';
     const li = (a: string, v: string, big = false) => { const l = div(box, 'opacity:.7;font-weight:700;justify-self:start', a), r = div(box, `justify-self:end;text-align:right;font:900 ${big ? 40 : 18}px system-ui;${big ? 'color:#ff4f6d;font-style:italic' : ''}`, v); l.style.animation = r.style.animation = `dkIn .3s ${box.children.length * .035}s both`; };
-    li('到达', won ? '全部通关' : ACTS[this.act].name); li('主武器', this.evolved ? WEAPONS[this.weapon].evo : WEAPONS[this.weapon].name + ' Lv' + this.wlv); li('藏品', this.relics.length + ' 个'); li('流派', this.activeSets().map(t => SETS[t]!.name).join('、') || '—'); li('观众峰值', String(Math.round(this.peak))); li('礼物', '+' + this.gifts); li('打下的熊', String(this.kills)); li('得分', String(score), true);
+    if (endName) li('结局', endName + (fresh ? '　<span style="color:#ff4f6d">新</span>' : '')); li('走过', this.path.map(id => CHAPTERS[id].name).join(' › ') || '—'); li('主武器', this.evolved ? WEAPONS[this.weapon].evo : WEAPONS[this.weapon].name + ' Lv' + this.wlv); li('藏品', this.relics.length + ' 个'); li('流派', this.activeSets().map(t => SETS[t]!.name).join('、') || '—'); li('观众峰值', String(Math.round(this.peak))); li('礼物', '+' + this.gifts); li('打下的熊', String(this.kills)); li('得分', String(score), true);
     if (rank >= 0) div(res, 'color:#1c1530;background:#ffd21f;padding:6px 24px;transform:skewX(-10deg);font:900 16px system-ui', rank === 0 ? '新纪录！排行榜第 1' : `进入排行榜第 ${rank + 1}`);
+    if (this.letters.length) div(res, 'max-width:min(90vw,640px);text-align:center;color:#fff6e6;font:15px/1.8 "Klee One","KaiTi",serif', this.letters.map(l => `「${l.text}」<span style="opacity:.65">——${l.from}</span>`).join('<br>'));
     const go = button(res, '回到标题', () => {});
     (won ? [523, 659, 784, 1046, 1318] : [440, 392, 330]).forEach((f, i) => synthTone(f, 0.3, 'triangle', 0.07, undefined, i * 0.1));
     go.addEventListener('click', () => { this.dispose(); this.onEnd({ won, gifts: this.gifts, peak: Math.round(this.peak) }); });
   }
   isOver() { return this.ended; }
-  dispose() { this.running = false; cancelAnimationFrame(this.raf); this.unbind(); this.root.remove(); }
+  dispose() { this.stopTalk(); this.running = false; cancelAnimationFrame(this.raf); this.unbind(); this.root.remove(); }
 }
 
 // ============================================================
@@ -1067,6 +1185,10 @@ export function openTitle(host: HTMLElement, meta: Meta, hk: TitleHooks) {
     };
     draw();
   });
+  btn('结局', false, () => {
+    const body = openPanel(`结局 ${ENDINGS.filter(e => meta.ends?.[e.id]).length}/${ENDINGS.length}`), g = div(body, 'display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px 14px;width:min(84vw,540px)');
+    for (const e of ENDINGS) { const n = meta.ends?.[e.id] ?? 0; div(g, 'display:flex;flex-direction:column;gap:5px', `<div style="aspect-ratio:16/9;background:${n ? `#1c1530 url(${endPic(e.id)}) 50% 40%/cover` : 'repeating-linear-gradient(-45deg,#3a3166 0 12px,#332b5c 12px 24px)'};clip-path:polygon(9px 0,100% 4px,calc(100% - 9px) 100%,0 calc(100% - 4px));display:grid;place-items:center;color:#fff6e6;font:900 40px 'Klee One',system-ui">${n ? '' : '？'}</div><div style="font:900 17px 'Klee One',system-ui">${n ? e.title : '还没见过'}${n > 1 ? `<span style="opacity:.55;font-size:13px">　×${n}</span>` : ''}</div><div style="font:13px/1.4 'Klee One',system-ui;opacity:.75">${e.hint}</div>`); }
+  });
   btn('排行榜', false, () => {
     const body = openPanel('排行榜');
     const rows = meta.board ?? [];
@@ -1074,7 +1196,7 @@ export function openTitle(host: HTMLElement, meta: Meta, hk: TitleHooks) {
     const d = (t: number) => { const x = new Date(t); return `${x.getMonth() + 1}/${x.getDate()} ${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`; };
     div(body, 'width:100%', `<table style="width:100%;border-collapse:collapse;font:14px system-ui">
       <tr style="opacity:.6;font-size:12px"><th>#</th><th style="text-align:right">得分</th><th>难度</th><th>到达</th><th style="text-align:right">观众</th><th style="text-align:right">礼物</th><th style="text-align:right">打下</th><th>时间</th></tr>
-      ${rows.map((r, i) => `<tr style="border-top:1px solid #eadfd0;${i === 0 ? 'font-weight:800;color:#c23a5a' : ''}"><td style="text-align:center;padding:5px">${i + 1}</td><td style="text-align:right">${r.score}</td><td style="text-align:center;color:${DIFFS[(r.level ?? 'normal') as DiffId].color};font-weight:800">${DIFFS[(r.level ?? 'normal') as DiffId].name}</td><td style="text-align:center">${r.won ? '通关' : '第' + r.stage + '关'}</td><td style="text-align:right">${r.peak}</td><td style="text-align:right">${r.gifts}</td><td style="text-align:right">${r.kills}</td><td style="text-align:center;opacity:.6">${d(r.date)}</td></tr>`).join('')}
+      ${rows.map((r, i) => `<tr style="border-top:1px solid #eadfd0;${i === 0 ? 'font-weight:800;color:#c23a5a' : ''}"><td style="text-align:center;padding:5px">${i + 1}</td><td style="text-align:right">${r.score}</td><td style="text-align:center;color:${DIFFS[(r.level ?? 'normal') as DiffId].color};font-weight:800">${DIFFS[(r.level ?? 'normal') as DiffId].name}</td><td style="text-align:center">${r.won ? ENDINGS.find(e => e.id === r.end)?.title ?? '通关' : '第' + r.stage + '层'}</td><td style="text-align:right">${r.peak}</td><td style="text-align:right">${r.gifts}</td><td style="text-align:right">${r.kills}</td><td style="text-align:center;opacity:.6">${d(r.date)}</td></tr>`).join('')}
     </table>`);
   });
   btn('怎么玩', false, () => {
@@ -1083,7 +1205,7 @@ export function openTitle(host: HTMLElement, meta: Meta, hk: TitleHooks) {
     body.innerHTML = row(['W', 'A', 'S', 'D'], '移动豆沙船；主武器一直往前打')
       + row(['Q', '右键'], '次元转移：弹幕全部送去漫画次元，几秒后才回来') + row(['␣'], '开麦：清屏，次数有限')
       + row(['J', 'K'], '技能') + row(['Shift'], '慢速，显示判定点') + row(['E'], '切换武器形态：星星 散射/集中，激光 直射/三叉，音波 扇形/音墙（音墙挡小弹，不出伤害）') + row(['V'], '切换第一人称驾驶舱')
-      + `<div style="opacity:.85;text-align:center;line-height:1.7">开局选主武器（星星 / 激光 / 音波）和一个技能。<br>一共三幕，每幕在地图上选路：战斗、精英、事件、商店、休息，最后是关底 Boss。<br>战斗后挑道具（能叠加），精英掉藏品（永久被动）。<br><b>主武器满级 + 对应藏品 → 进化</b>；<b>同一标签凑满 3 件 → 流派加成</b>。<br>第三幕的 Boss 是 Kimo熊 本熊。</div>`;
+      + `<div style="opacity:.85;text-align:center;line-height:1.7">一局三层，每层是随机的一章：在地图上沿着线选路，走到最右边是这一章的 Boss。<br>打完挑道具（能叠加）；精英掉藏品（一直生效），也可以不拿藏品、收下它的信。<br><b>主武器满级 + 对应藏品 → 进化</b>；<b>同一标签凑满 3 件 → 流派加成</b>。<br><b>动静</b>：开麦、打精英会涨，安静打完一关会降。越高人越多、礼物越多，弹也越多；到 4 以上每关多送一次开麦。<br>去开门、收信、动静到顶，最后一层会走到不一样的地方。</div>`;
     const again = div(body, 'padding:6px 16px;border-radius:999px;background:#e8e4ff;cursor:pointer;font:700 14px system-ui', '下次开播重新看教学');
     again.addEventListener('click', () => { meta.tut = false; saveMeta(meta); again.textContent = '好的，下次开播会先教学'; });
   });

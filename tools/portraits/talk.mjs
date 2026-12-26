@@ -1,0 +1,21 @@
+// 渲染厕所大战对话里的团子立绘：public/interlude/talk/*.webp（透明底 608×800）
+// 用法：先 npm run dev（端口 5199），再 node tools/portraits/talk.mjs
+import { createRequire } from 'module'; import fs from 'fs'; const { chromium } = createRequire('/')('playwright');
+const OUT = 'public/interlude/talk/'; fs.mkdirSync(OUT, { recursive: true });
+const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 608, height: 800 }, deviceScaleFactor: 1 }); p.on('pageerror', e => console.log('ERR', e.message));
+await p.routeWebSocket(/.*/, () => {}); await p.goto('http://localhost:5199/ShadowLee_It-s-MyGO-/dev/ship.html?model&hold'); await p.waitForFunction('window.ready');
+const L = await p.evaluate(async () => {
+  const B = '/ShadowLee_It-s-MyGO-/game3d/interlude/', props = await import(B + 'props.ts'), KM = await import(B + 'kimo.ts'); const T = THREE, W = 608, H = 800, rr = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); rr.setPixelRatio(2); rr.setSize(W, H); rr.toneMapping = T.ACESFilmicToneMapping; rr.toneMappingExposure = 1.08; rr.shadowMap.enabled = true; rr.shadowMap.type = T.PCFSoftShadowMap; rr.setClearColor(0, 0);
+  const sc = new T.Scene(), pm = new T.PMREMGenerator(rr); sc.environment = pm.fromScene(SM.envScene(), .02, .1, 60).texture; sc.environmentIntensity = .75; const k = new T.DirectionalLight(0xfff0dc, 2.3); k.position.set(-4, 6, 7); k.castShadow = true; k.shadow.mapSize.set(2048, 2048); Object.assign(k.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 }); k.shadow.normalBias = .03; const q = new T.DirectionalLight(0x8fb0ff, 2.2); q.position.set(5, 3, -5); sc.add(k, q, new T.HemisphereLight(0xdfe4ff, 0x8a5aa0, .75));
+  const cm = new T.PerspectiveCamera(24, W / H, .1, 100); cm.position.set(0, .9, 15.4); cm.lookAt(0, -.28, 0); const out = {};
+  const snap = (name, o, s = 1, y = 0, ry = -.2) => { const g = new T.Group(); g.add(o); g.scale.setScalar(s); g.position.set(name === 'cat' ? -.28 : 0, y, 0); g.rotation.set(.04, ry, 0); sc.add(g); rr.render(sc, cm); const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(rr.domElement, 0, 0, W, H); out[name] = c.toDataURL('image/webp', .92); sc.remove(g); };
+  for (const l of ['pumpkin', 'jelly', 'drip', 'cat', 'foam']) snap(l, M.buildMascot(l).root, l === 'cat' ? .84 : .98, 0, l === 'foam' ? -.28 : -.2);
+  for (const e of ['normal', 'grin', 'sad']) { const m = SM.buildKimo(), b = m.head.children.find(c => c.children.includes(m.brows)) ?? m.head; m.brows.visible = false; const add = (g, c, kd) => { const o = new T.Mesh(g, SM.pbr(c, kd)); o.castShadow = o.receiveShadow = true; m.brows.parent.add(o); };
+    if (e !== 'normal') for (const s of [-1, 1]) { const a = KM.kimoAt(s * .27, e === 'sad' ? 1.43 : 1.34, .04), c = KM.kimoAt(s * .52, e === 'sad' ? 1.33 : 1.42, .04); add(KM.kimoTube([a, a.clone().lerp(c, .5).add(new T.Vector3(0, .012, .02)), c], .033, 10, 10), 0x17141c, 'gloss'); add(KM.kimoBall(a, .033), 0x17141c, 'gloss'); add(KM.kimoBall(c, .033), 0x17141c, 'gloss'); }
+    if (e === 'grin') { add(KM.kimoFlip(KM.kimoPatch(0, .845, .105, .105, 0, .03, 34, 5)), 0xa8303e, 'gloss'); add(KM.kimoFlip(KM.kimoPatch(0, .805, .07, .05, 0, .046, 28, 4)), 0xff8f9c, 'gloss'); }
+    if (e === 'sad') add(KM.kimoBall(KM.kimoAt(-.62, 1.0, .03), .055, [.8, 1.25, .5]), 0x9fdcff, 'gloss');
+    snap('kimo_' + e, m.root, .98, 0, e === 'sad' ? -.12 : -.2); }
+  for (const g of ['crown', 'sprout', 'phones', 'roll', 'helmet', 'glasses', 'pencil']) { const f = SM.buildFan(), h = f.head; h.rotation.set(0, 0, 0); h.position.set(0, 0, 0); f.badge.visible = false; f.plain.visible = g !== 'glasses'; f.cool.visible = g === 'glasses'; f.cape.color.set({ crown: 0xff5a8a, sprout: 0x5ac07a, phones: 0x4f7cff, roll: 0xffa02e, helmet: 0x4f9ae8, glasses: 0xa35cff, pencil: 0x2fbf8f }[g]); if (g !== 'glasses') h.add(M.buildGear(g, props.makeCrown)); snap('bear_' + g, h, 1.5, -.18, -.2); }
+  return out;
+});
+for (const k in L) { fs.writeFileSync(OUT + k + '.webp', Buffer.from(L[k].split(',')[1], 'base64')); } await b.close(); console.log(Object.keys(L).length, 'ok');

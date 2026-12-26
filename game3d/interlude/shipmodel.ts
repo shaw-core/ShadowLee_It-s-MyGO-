@@ -91,8 +91,8 @@ export function buildFan() {
   fuse(body); const head = new THREE.Group(), R = 1.22, K = R * 1.06; head.position.set(0, .66, 0); head.rotation.x = -.4; body.add(head); const plain = kumaHead(R), cool = kumaHead(R, { glasses: true }); head.add(plain, cool);
   // 披风：披在团子背后，前面敞开，领口一颗金扣
   const cp = new THREE.LatheGeometry([[.965, .98], [1.03, .86], [1.06, .62], [1.07, .36], [1.13, .1], [1.2, -.04]].map(p => new THREE.Vector2(p[0], p[1])), 48, 1.05, Math.PI * 2 - 2.1); cp.scale(1, 1, .94); put(head, cp, cape, [0, -R * .86, 0], [0, 0, 0], K); for (const s of [-1, 1]) { const p = kimoPoint(s * 1.05, .93, .05); put(head, new THREE.SphereGeometry(.1, 16, 12), pbr(0xffd25a), [p.x * K, p.y * K - R * .86, p.z * K]); }
-  const crown = makeCrown(); crown.scale.setScalar(5); crown.position.set(0, .84, -.05); head.add(crown); const badge = new THREE.Group(); put(badge, patch([1, 1, 1], 0, 0, .3, .3, 0, 1, starR), pbr(0xffd25a), [0, .8, -.62], [-.15, 0, 0]); badge.position.z = .5; head.add(badge);
-  return { root, body, head, plain, cool, crown, badge, cape, rim };
+  const badge = new THREE.Group(); put(badge, patch([1, 1, 1], 0, 0, .3, .3, 0, 1, starR), pbr(0xffd25a), [0, .8, -.62], [-.15, 0, 0]); badge.position.z = .5; head.add(badge);
+  return { root, body, head, plain, cool, badge, cape, rim };
 }
 
 const FLAME = { vs: 'varying vec2 vU; varying vec3 vN, vV; void main(){ vU = uv; vN = normalize(normalMatrix * normal); vec4 m = modelViewMatrix * vec4(position, 1.); vV = -normalize(m.xyz); gl_Position = projectionMatrix * m; }', fs: `varying vec2 vU; varying vec3 vN, vV; uniform float uT, uK; uniform vec3 uC;

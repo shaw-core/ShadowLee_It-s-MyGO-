@@ -6,7 +6,8 @@ import * as THREE from 'three';
 
 export type IconKind = 'pot' | 'alarm' | 'window' | 'wifi' | 'paper' | 'panda' | 'orange' | 'crown' | 'hand'
   | 'eye' | 'heart' | 'note' | 'seat' | 'camera' | 'bang' | 'bed' | 'fridge' | 'cards' | 'paw'
-  | 'mic' | 'light' | 'phones' | 'chair' | 'laptop' | 'spread' | 'shield' | 'magnet' | 'cat' | 'double' | 'bolt' | 'play' | 'star';
+  | 'mic' | 'light' | 'phones' | 'chair' | 'laptop' | 'spread' | 'shield' | 'magnet' | 'cat' | 'double' | 'bolt' | 'play' | 'star'
+  | 'foam' | 'whisper' | 'horn' | 'bowl' | 'scissors' | 'rewind' | 'jar' | 'coupon' | 'cup' | 'table' | 'curtain' | 'bulb' | 'slipper' | 'letter' | 'door';
 
 const INK = '#4a3b33';
 function draw(c: CanvasRenderingContext2D, kind: IconKind) {
@@ -148,6 +149,61 @@ function draw(c: CanvasRenderingContext2D, kind: IconKind) {
       c.save(); c.translate(52, 66); c.rotate(-0.25); c.fillStyle = '#2b3d7a'; c.beginPath(); c.roundRect(-20, -30, 40, 58, 6); c.fill(); c.restore();
       c.save(); c.translate(76, 62); c.rotate(0.2); c.fillStyle = '#fffaf0'; c.beginPath(); c.roundRect(-20, -30, 40, 58, 6); c.fill(); c.lineWidth = 4; c.stroke();
       c.fillStyle = '#ff5a7a'; c.beginPath(); c.moveTo(0, 14); c.bezierCurveTo(-16, 2, -10, -12, 0, -4); c.bezierCurveTo(10, -12, 16, 2, 0, 14); c.fill(); c.restore();
+      break;
+    case 'foam':
+      c.fillStyle = '#6f63b5'; c.beginPath(); c.roundRect(20, 20, 88, 88, 8); c.fill();
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const x = 24 + i * 27, y = 24 + j * 27; c.fillStyle = '#a99cf0'; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 26, y); c.lineTo(x + 13, y + 13); c.fill(); c.fillStyle = '#4d4390'; c.beginPath(); c.moveTo(x + 26, y + 26); c.lineTo(x, y + 26); c.lineTo(x + 13, y + 13); c.fill(); }
+      c.fillStyle = '#ffd25a'; c.save(); c.translate(98, 26); c.rotate(.7); c.fillRect(-20, -7, 40, 14); c.restore();
+      break;
+    case 'whisper':
+      c.fillStyle = '#ffd9c2'; c.beginPath(); c.arc(64, 64, 44, 0, 7); c.fill(); c.stroke();
+      circle(47, 54, 6); circle(81, 54, 6); c.fillStyle = '#ffd9c2'; c.beginPath(); c.roundRect(56, 62, 16, 50, 8); c.fill(); c.lineWidth = 5; c.stroke(); c.beginPath(); c.moveTo(48, 78); c.lineTo(56, 78); c.moveTo(72, 78); c.lineTo(80, 78); c.stroke();
+      break;
+    case 'horn':
+      c.fillStyle = '#ff5a6e'; c.beginPath(); c.moveTo(30, 52); c.lineTo(78, 26); c.lineTo(78, 94); c.lineTo(30, 72); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#fff6e6'; c.beginPath(); c.roundRect(16, 50, 18, 24, 5); c.fill(); c.stroke(); c.beginPath(); c.moveTo(38, 78); c.lineTo(44, 100); c.lineTo(56, 100); c.lineTo(52, 84); c.stroke();
+      c.strokeStyle = '#ffb02e'; for (const [y, x] of [[40, 108], [60, 114], [80, 108]]) { c.beginPath(); c.moveTo(90, 60 + (y - 60) * .7); c.lineTo(x, y); c.stroke(); }
+      break;
+    case 'bowl':
+      c.fillStyle = '#ff7a5c'; c.beginPath(); c.moveTo(16, 62); c.lineTo(112, 62); c.quadraticCurveTo(108, 104, 64, 106); c.quadraticCurveTo(20, 104, 16, 62); c.fill(); c.stroke();
+      c.strokeStyle = '#ffd98a'; c.lineWidth = 6; for (const x of [36, 54, 72, 90]) { c.beginPath(); c.moveTo(x, 60); c.quadraticCurveTo(x + 8, 46, x - 4, 38); c.stroke(); } c.strokeStyle = INK; c.lineWidth = 5; c.beginPath(); c.moveTo(70, 56); c.lineTo(108, 16); c.moveTo(82, 58); c.lineTo(118, 24); c.stroke();
+      break;
+    case 'scissors':
+      c.strokeStyle = '#8fa0b8'; c.lineWidth = 10; c.beginPath(); c.moveTo(46, 78); c.lineTo(88, 18); c.moveTo(82, 78); c.lineTo(40, 18); c.stroke();
+      c.strokeStyle = '#ff5a7a'; c.lineWidth = 9; for (const x of [38, 90]) { c.beginPath(); c.arc(x, 92, 15, 0, 7); c.stroke(); } circle(64, 52, 5);
+      break;
+    case 'rewind':
+      c.fillStyle = '#6f7cff'; for (const x of [60, 104]) { c.beginPath(); c.moveTo(x, 34); c.lineTo(x, 94); c.lineTo(x - 42, 64); c.closePath(); c.fill(); c.lineWidth = 5; c.stroke(); }
+      break;
+    case 'jar':
+      c.fillStyle = '#c98a4e'; c.beginPath(); c.moveTo(22, 46); c.lineTo(64, 60); c.lineTo(64, 110); c.lineTo(22, 94); c.closePath(); c.fill(); c.stroke(); c.fillStyle = '#e3a868'; c.beginPath(); c.moveTo(106, 46); c.lineTo(64, 60); c.lineTo(64, 110); c.lineTo(106, 94); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#f4c48a'; c.beginPath(); c.moveTo(64, 30); c.lineTo(106, 46); c.lineTo(64, 60); c.lineTo(22, 46); c.closePath(); c.fill(); c.stroke(); circle(85, 80, 8); for (const [x, y] of [[77, 68], [86, 65], [95, 67]]) circle(x, y, 3.6);
+      break;
+    case 'coupon':
+      c.save(); c.translate(64, 64); c.rotate(-.22); c.fillStyle = '#ffcf4a'; c.beginPath(); c.roundRect(-50, -28, 100, 56, 8); c.fill(); c.lineWidth = 6; c.stroke(); c.setLineDash([7, 8]); c.lineWidth = 4; c.beginPath(); c.moveTo(18, -26); c.lineTo(18, 26); c.stroke(); c.setLineDash([]); circle(-28, -8, 7, '#d94a3a'); circle(-6, 10, 7, '#d94a3a'); c.strokeStyle = '#d94a3a'; c.lineWidth = 6; c.beginPath(); c.moveTo(-28, 14); c.lineTo(-6, -14); c.stroke(); c.restore();
+      break;
+    case 'cup':
+      c.fillStyle = '#ff9a5c'; c.beginPath(); c.roundRect(26, 40, 60, 66, 10); c.fill(); c.stroke(); c.beginPath(); c.arc(88, 70, 17, -1.4, 1.4); c.stroke();
+      circle(47, 66, 4.5); circle(66, 66, 4.5); c.lineWidth = 4; c.beginPath(); c.moveTo(50, 78); c.quadraticCurveTo(56, 84, 62, 78); c.stroke(); c.strokeStyle = '#cfd8e2'; c.lineWidth = 6; for (const x of [44, 64]) { c.beginPath(); c.moveTo(x, 32); c.quadraticCurveTo(x - 8, 24, x, 14); c.stroke(); }
+      break;
+    case 'table':
+      c.fillStyle = '#e8b878'; c.beginPath(); c.moveTo(14, 50); c.lineTo(34, 34); c.lineTo(114, 34); c.lineTo(96, 50); c.closePath(); c.fill(); c.stroke(); c.lineWidth = 6; c.strokeStyle = '#7d8a9a'; c.beginPath(); c.moveTo(28, 52); c.lineTo(84, 104); c.moveTo(84, 52); c.lineTo(28, 104); c.moveTo(104, 46); c.lineTo(112, 92); c.stroke();
+      break;
+    case 'curtain':
+      c.lineWidth = 7; c.beginPath(); c.moveTo(12, 24); c.lineTo(116, 24); c.stroke();
+      for (let i = 0; i < 5; i++) { c.fillStyle = i % 2 ? '#9fd4ff' : '#d8efff'; c.beginPath(); c.moveTo(20 + i * 18, 28); c.lineTo(38 + i * 18, 28); c.lineTo(38 + i * 18, 102); c.quadraticCurveTo(29 + i * 18, 114, 20 + i * 18, 102); c.closePath(); c.fill(); } c.lineWidth = 5; c.beginPath(); c.moveTo(20, 28); c.lineTo(20, 102); c.moveTo(110, 28); c.lineTo(110, 102); c.stroke();
+      break;
+    case 'bulb':
+      circle(64, 52, 32, '#ffe27a'); c.beginPath(); c.arc(64, 52, 32, 0, 7); c.stroke(); c.fillStyle = '#c9d2dc'; c.beginPath(); c.roundRect(50, 82, 28, 24, 5); c.fill(); c.stroke(); c.lineWidth = 5; c.beginPath(); c.moveTo(54, 78); c.lineTo(58, 56); c.lineTo(64, 64); c.lineTo(70, 56); c.lineTo(74, 78); c.stroke();
+      break;
+    case 'slipper':
+      for (const [x, y] of [[42, 60], [86, 72]]) { c.save(); c.translate(x, y); c.rotate(-.12); c.fillStyle = '#f4d3c4'; c.beginPath(); c.ellipse(0, 0, 20, 42, 0, 0, 7); c.fill(); c.lineWidth = 5; c.stroke(); c.fillStyle = '#ff8fb0'; c.beginPath(); c.ellipse(0, -8, 22, 30, 0, Math.PI, 0); c.lineTo(22, 4); c.lineTo(-22, 4); c.fill(); c.stroke(); circle(0, -16, 7, '#fff'); c.restore(); }
+      break;
+    case 'letter':
+      c.fillStyle = '#fffaf0'; c.beginPath(); c.roundRect(16, 32, 96, 66, 6); c.fill(); c.stroke(); c.lineWidth = 6; c.beginPath(); c.moveTo(18, 36); c.lineTo(64, 72); c.lineTo(110, 36); c.stroke(); c.fillStyle = '#ff5a7a'; c.beginPath(); c.moveTo(64, 88); c.bezierCurveTo(44, 74, 52, 60, 64, 69); c.bezierCurveTo(76, 60, 84, 74, 64, 88); c.fill();
+      break;
+    case 'door':
+      c.fillStyle = '#ffd98a'; c.fillRect(30, 16, 68, 96); c.lineWidth = 7; c.strokeRect(30, 16, 68, 96); c.fillStyle = '#c9824e'; c.beginPath(); c.moveTo(30, 16); c.lineTo(78, 26); c.lineTo(78, 122); c.lineTo(30, 112); c.closePath(); c.fill(); c.stroke(); circle(68, 74, 6, '#ffe08a');
       break;
     case 'fridge':
       c.fillStyle = '#eef3f6'; c.beginPath(); c.roundRect(36, 18, 56, 94, 8); c.fill(); c.stroke();

@@ -1,8 +1,11 @@
 // ============================================================
-// 厕所大战的背景。三幕三个世界，都从船底下往后流过去：
-//   第一幕 瓷砖银河：发光的瓷砖水道，漂着卷纸塔、小黄鸭、肥皂泡
-//   第二幕 熬夜城市：深夜的高楼群，窗户一格格亮着，路上是车灯的河
-//   第三幕 月下竹海：红灯笼和一座座鸟居排成的路，尽头是大月亮
+// 厕所大战的背景。每个章节一个世界，都从船底下往后流过去：
+//   0 瓷砖银河：发光的瓷砖水道，漂着卷纸塔、小黄鸭、肥皂泡
+//   1 熬夜城市：深夜的高楼群，窗户一格格亮着，路上是车灯的河
+//   2 月下竹海：红灯笼和一座座鸟居排成的路，尽头是大月亮
+//   3 隔音棉山谷：地和墙全是尖尖的隔音棉，飘着翘起来的棉块、胶带和折叠桌
+//   4 雪地露营：下着雪的夜里，松树、帐篷、篝火
+//   5 门口的光：天快亮了，木地板的走廊，一扇扇开着的门漏出暖光
 // Boss 宣言符卡时，从 Boss 脚下铺开一张「符卡背景」：旋转的纹样（每个对手用自己的图案），暗底，弹幕最清楚。
 // 会动的东西全部在顶点着色器里循环，不占 CPU。
 // ============================================================
@@ -10,7 +13,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { canvasTex, rgeo } from './props';
 
-export type Motif = 'paw' | 'cat' | 'clover' | 'star' | 'pill' | 'maple' | 'lens' | 'ticket';
+export type Motif = 'paw' | 'cat' | 'clover' | 'star' | 'pill' | 'maple' | 'lens' | 'ticket' | 'leaf' | 'wave' | 'flake' | 'foam';
 const L = 150;                     // 循环长度（米）
 const lin = (c: number) => new THREE.Color(c);
 interface Pal { top: number; mid: number; low: number; neb: number; sun: number; shade: number; fog: number; moon: number }
@@ -18,6 +21,9 @@ const PAL: Pal[] = [
   { top: 0x1a1c5e, mid: 0x3a5fc8, low: 0x7fd6e8, neb: 0xff8fd0, sun: 0xfff2e0, shade: 0x4a5cc0, fog: 0x2b4aa8, moon: 0xffe9b8 },
   { top: 0x0b0a2c, mid: 0x2a1f6e, low: 0xb04a9a, neb: 0x4f7cff, sun: 0xaab8ff, shade: 0x1c1a52, fog: 0x1c1550, moon: 0xcfe0ff },
   { top: 0x1a0a30, mid: 0x5a1c56, low: 0xe8684a, neb: 0xffb02e, sun: 0xffecd2, shade: 0x4a3a86, fog: 0x42194e, moon: 0xffe2a0 },
+  { top: 0x1c1440, mid: 0x4a3a9a, low: 0xc890d8, neb: 0xff9ec0, sun: 0xfff0e6, shade: 0x5a4aa8, fog: 0x37296e, moon: 0xffd8f0 },
+  { top: 0x120e3c, mid: 0x4326a0, low: 0x8f6ae0, neb: 0x6a8cff, sun: 0xfff0e0, shade: 0x5a6ad0, fog: 0x3a2c8c, moon: 0xfff6e0 },
+  { top: 0x3a4a9a, mid: 0xd88aa8, low: 0xffd89a, neb: 0xffc0b0, sun: 0xfff2d8, shade: 0x8a6aa0, fog: 0xa8688a, moon: 0xffffff },
 ];
 let noise: THREE.DataTexture | null = null;
 /** 可平铺的噪声：R 大云 G 细云 B 细胞边 A 星星 */
@@ -41,6 +47,10 @@ function motifTex(m: Motif) {
       case 'pill': c.roundRect(-.95, -.4, 1.9, .8, .4); c.moveTo(0, -.4); c.lineTo(0, .4); break;
       case 'maple': [[0, -1], [.16, -.52], [.5, -.76], [.44, -.4], [.95, -.42], [.7, -.12], [.98, .12], [.52, .22], [.62, .62], [.2, .4], [0, 1], [-.2, .4], [-.62, .62], [-.52, .22], [-.98, .12], [-.7, -.12], [-.95, -.42], [-.44, -.4], [-.5, -.76], [-.16, -.52]].forEach(([x2, y2]) => c.lineTo(x2, y2)); c.closePath(); break;
       case 'lens': c.arc(-.15, -.15, .62, 0, 7); c.moveTo(.3, .3); c.lineTo(.9, .9); break;
+      case 'leaf': c.moveTo(0, -1); c.bezierCurveTo(.85, -.6, .85, .4, 0, 1); c.bezierCurveTo(-.85, .4, -.85, -.6, 0, -1); c.moveTo(0, -.8); c.lineTo(0, 1.15); for (const y of [-.35, .05, .45]) { c.moveTo(-.42, y - .22); c.lineTo(0, y); c.lineTo(.42, y - .22); } break;
+      case 'wave': c.moveTo(-.95, .2); c.bezierCurveTo(-.9, -1.15, .9, -1.15, .95, .2); for (let i = 0; i < 4; i++) c.quadraticCurveTo(.95 - i * .475 - .12, .55, .95 - (i + 1) * .475, .2); c.closePath(); for (const x of [-.45, 0, .45]) { c.moveTo(x, .45); c.quadraticCurveTo(x + .14, .75, x, 1.05); } break;
+      case 'flake': for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; c.moveTo(0, 0); c.lineTo(Math.cos(a), Math.sin(a)); for (const q of [-.45, .45]) { c.moveTo(Math.cos(a) * .58, Math.sin(a) * .58); c.lineTo(Math.cos(a) * .58 + Math.cos(a + q * 1.8) * .34, Math.sin(a) * .58 + Math.sin(a + q * 1.8) * .34); } } c.moveTo(.2, 0); c.arc(0, 0, .2, 0, 7); break;
+      case 'foam': c.rect(-.85, -.85, 1.7, 1.7); c.moveTo(-.85, -.85); c.lineTo(.85, .85); c.moveTo(.85, -.85); c.lineTo(-.85, .85); break;
       case 'ticket': c.roundRect(-.9, -.5, 1.8, 1, .12); c.moveTo(.35, -.5); c.lineTo(.35, .5); break; }
       if (fill !== '#000') c.fill(); c.stroke(); c.restore(); };
     for (const [x, y, s, r] of [[128, 128, 74, .2], [384, 384, 74, -.3], [384, 128, 34, .5], [128, 384, 34, -.6]] as const) { one(x, y, s, r, s > 50 ? '#f00' : '#000', '#0f0'); one(x, y, s * 1.24, r, '#000', '#030'); }
@@ -66,6 +76,16 @@ const FLOOR = [
     c += vec3(.3, .12, .5) * texture2D(uNoise, p * .02).r * .18; c += vec3(1., .75, .5) * road * smoothstep(.5, .0, length(vec2(fract(p.y / 7.) - .5, (rx - 1.4) * .5))) * .10; return c; }`,
   // 竹海山谷
   `vec3 surf(vec2 p, float dist){ float a = texture2D(uNoise, p * .02).r, b = texture2D(uNoise, p * .09).g; vec3 c = mix(vec3(.030, .032, .085), vec3(.055, .105, .115), smoothstep(.2, .8, a * .85 + b * .15)); float mo = smoothstep(.52, .8, texture2D(uNoise, p * .035 + 7.).r); c += vec3(.05, .08, .13) * mo; float w = abs(p.x); float path = smoothstep(4.6, 4.2, w); vec2 t = vec2(p.x / 1.7 + step(1., mod(p.y / 1.2, 2.)) * .5, p.y / 1.2); vec2 f = abs(fract(t) - .5); float st = 1. - smoothstep(.40, .48, max(f.x, f.y)); vec3 stone = mix(vec3(.10, .07, .16), vec3(.36, .27, .36), st * (.55 + .5 * b)); c = mix(c, stone, path); c += vec3(1., .45, .2) * smoothstep(3.2, 0., abs(w - 4.6)) * smoothstep(.55, .0, abs(fract(p.y / 9.) - .5)) * .34; float lf = texture2D(uNoise, p * .31).a; c += vec3(.8, .22, .12) * lf * .6 * smoothstep(2., 6., w); return c; }`,
+  // 隔音棉：一格一格的四棱锥，棱上有光
+  `vec3 surf(vec2 p, float dist){ vec2 t = p / 2.3; vec2 id = floor(t), f = fract(t) - .5; vec2 a = abs(f); float side = a.x > a.y ? (f.x > 0. ? .62 : .95) : (f.y > 0. ? .42 : 1.25); float h = 1. - 2. * max(a.x, a.y); float r = fract(sin(dot(floor(id / 4.), vec2(12.9, 78.2))) * 43758.5); vec3 c = mix(vec3(.17, .145, .42), vec3(.25, .155, .46), step(.6, r)); if (r > .9) c = vec3(.38, .17, .40);
+    float aa = .03 + dist * .0012; c *= mix(.8, side, smoothstep(.0, aa * 2., abs(a.x - a.y)) ) * (.55 + .6 * h); c += vec3(.32, .26, .52) * smoothstep(aa, 0., abs(a.x - a.y)) * h * .5; vec2 b = abs(fract(t / 4.) - .5); c = mix(c, vec3(.03, .022, .09), smoothstep(.485 - aa * .3, .5, max(b.x, b.y)));
+    vec2 q = fract(p / vec2(19., 27.)) - .5; q = mat2(.8, -.6, .6, .8) * q; float tp = step(abs(q.x), .22) * step(abs(q.y), .035); c = mix(c, vec3(.52, .44, .30) * (.8 + .2 * step(.5, fract(q.x * 60.))), tp * .8); return c; }`,
+  // 雪地：起伏的雪，亮晶晶，一行小脚印
+  `vec3 surf(vec2 p, float dist){ float a = texture2D(uNoise, p * .013).r, b = texture2D(uNoise, p * .06).g; vec3 c = mix(vec3(.17, .16, .46), vec3(.44, .46, .82), smoothstep(.25, .8, a * .75 + b * .3)); c += vec3(.10, .09, .16) * smoothstep(.45, .7, texture2D(uNoise, p * .028 + 3.).r); float sp = texture2D(uNoise, p * .35).a; c += sp * sp * .5 * (.6 + .4 * sin(uT * 3. + p.x * 9.)); float px = p.x - 3.4 * sin(p.y * .09); vec2 f = vec2(px - (step(1., mod(p.y / 1.5, 2.)) * 1. - .5) * .8, (fract(p.y / 1.5) - .5) * 1.5); c *= 1. - .34 * smoothstep(.38, .28, length(f * vec2(1.1, .8)));
+    vec2 cp = vec2(mod(p.x + 17., 34.) - 17., mod(p.y + 6., 37.5) - 18.75); float fr = length(vec2(abs(cp.x) - 11., cp.y)); c += vec3(1., .46, .14) * exp(-fr * .34) * (.55 + .1 * sin(uT * 9. + floor(p.y / 37.5))); return c; }`,
+  // 木地板走廊
+  `vec3 surf(vec2 p, float dist){ float k = floor(p.x / 1.5); float o = fract(sin(k * 17.3) * 91.7) * 11.; float l = floor((p.y + o) / 9.); float r = fract(sin(k * 12.9 + l * 78.2) * 43758.5); float g = texture2D(uNoise, vec2(p.x * .22 + r * 5., p.y * .02)).g; vec3 c = mix(vec3(.24, .13, .13), vec3(.42, .24, .18), r * .55 + g * .6); float aa = .02 + dist * .0012; float e = max(smoothstep(.5 - aa, .5, abs(fract(p.x / 1.5) - .5)), smoothstep(.5 - aa * .3, .5, abs(fract((p.y + o) / 9.) - .5))); c *= 1. - .55 * e;
+    float z = mod(p.y, 25.) - 12.5; float s = sign(sin(floor(p.y / 25.) * 3.14159 + 1.57)); float w = abs(p.x); float lt = smoothstep(9., 2., abs(z + (w - 14.) * .5)) * smoothstep(30., 6., abs(p.x * s - 14.)); c += vec3(1., .66, .32) * lt * .42; c += vec3(.16, .09, .08); return c; }`,
 ];
 const floorFS = (i: number) => `varying vec3 vW; ${COM} uniform vec3 uFog; ${FLOOR[i]} void main(){ float d = length(vW - cameraPosition); vec3 col = surf(vec2(vW.x, vW.z - uS), d); col = mix(uFog, col, exp(-max(d - 16., 0.) * .014)); ${MAN} gl_FragColor = vec4(col, 1.); }`;
 const PROP_VS = `attribute vec4 iP, iQ; attribute vec4 color; varying vec4 vC; varying vec3 vN, vW, vO; flat varying float vR, vS; ${COM}
@@ -99,6 +119,8 @@ void main(){ vec2 p = vW.xz, o = p - uO; float r0 = length(o), wipe = uK * 48., 
   vec2 hp = p * mat2(.7071, -.7071, .7071, .7071) * 1.6; float dt = length(fract(hp) - .5), hk = smoothstep(9., 24., r) * .62; col *= 1. - smoothstep(hk, hk - .08, dt) * .4;
   col += uC * smoothstep(.5, 0., abs(r0 - wipe + .8)) * (1. - uK) * 1.6; ${MAN} gl_FragColor = vec4(col, in0 * .96); }`;
 
+/** 四棱锥要平面法线，不然棱会糊掉 */
+const flat = (g: THREE.BufferGeometry) => { const q = g.index ? g.toNonIndexed() : g; q.computeVertexNormals(); return q; };
 /** 给几何刷顶点色（w = 自发光） */
 export const tint = (g: THREE.BufferGeometry, c: number, em = 0) => { const q = g.index ? g.toNonIndexed() : g; const n = q.attributes.position.count, a = new Float32Array(n * 4), k = new THREE.Color(c); for (let i = 0; i < n; i++) a.set([k.r, k.g, k.b, em], i * 4); q.setAttribute('color', new THREE.BufferAttribute(a, 4)); q.deleteAttribute('uv'); return q; };
 const at = (g: THREE.BufferGeometry, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s: number | [number, number, number] = 1) => { const k = typeof s === 'number' ? [s, s, s] : s; return g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(k[0], k[1], k[2]))); };
@@ -117,6 +139,18 @@ const GEO = {
   torii: () => M(tint(at(cyl(.3, .36, 6.4, 16), -3.4, 0, 0, 0, 0, -.05), 0xe23c3c), tint(at(cyl(.3, .36, 6.4, 16), 3.4, 0, 0, 0, 0, .05), 0xe23c3c), tint(at(rgeo(9.6, .5, .7, .1), 0, 3.5, 0), 0xe23c3c), tint(at(rgeo(10.2, .28, .9, .08), 0, 3.88, 0), 0x231a34), tint(at(rgeo(7.6, .42, .4, .06), 0, 2.2, 0), 0xe23c3c), tint(at(rgeo(.9, 1, .16, .05), 0, 2.86, .1), 0xf4c04a, .25), tint(at(cyl(.46, .5, .8, 16), -3.56, -3.1, 0), 0x231a34), tint(at(cyl(.46, .5, .8, 16), 3.56, -3.1, 0), 0x231a34)),
   bamboo: () => { const g: THREE.BufferGeometry[] = []; for (let k = 0; k < 3; k++) { const x = Math.sin(k * 2.4) * .8, z = Math.cos(k * 2.4) * .8; for (let i = 0; i < 5; i++) g.push(tint(at(cyl(.17, .19, 1.9, 8), x + i * .05 * (k - 1), i * 1.94, z), i % 2 ? 0x4aa06a : 0x3d8f62)); for (let i = 0; i < 7; i++) { const a = i * 1.9 + k; g.push(tint(at(new THREE.ConeGeometry(.24, 1.9, 4), x + Math.cos(a) * .9, 6.4 + i * .5, z + Math.sin(a) * .9, Math.sin(a) * 1.9, 0, -Math.cos(a) * 1.9, [1, 1, .3]), i % 2 ? 0x6cc27a : 0x4aa06a)); } } return M(...g); },
   lantern: () => M(tint(at(sph(.8, 18), 0, 0, 0, 0, 0, 0, [1, 1.15, 1]), 0xff6a3c, .85), tint(at(cyl(.42, .42, .2, 16), 0, .9, 0), 0x231a34), tint(at(cyl(.42, .42, .2, 16), 0, -.9, 0), 0x231a34), tint(at(cyl(.05, .05, .7, 6), 0, -1.3, 0), 0xf4c04a), ...[-.45, 0, .45].map(y => tint(at(tor(.8 * Math.sqrt(1 - (y / .95) ** 2) + .01, .018, 22), 0, y, 0, Math.PI / 2), 0xc23a1c, .4))),
+  panel: () => { const g: THREE.BufferGeometry[] = [tint(rgeo(3, 3, .34, .06), 0x6e64b8)]; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const q = new THREE.ConeGeometry(.5, .5, 4); q.rotateY(Math.PI / 4); q.rotateX(Math.PI / 2); g.push(tint(at(flat(q), (i - 1.5) * .72, (j - 1.5) * .72, .4), (i + j) % 2 ? 0xa79ef0 : 0x8d84dc, .1)); } return M(...g); },
+  foamB: () => { const g: THREE.BufferGeometry[] = [tint(at(rgeo(3.96, 6, 3.96, .1), 0, -3, 0), 0x7a70cc, .06)]; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const q = new THREE.ConeGeometry(.7, .8, 4); q.rotateY(Math.PI / 4); g.push(tint(at(flat(q), (i - 1.5) * .98, .4, (j - 1.5) * .98), (i + j) % 2 ? 0xb0a6fa : 0x988ee6, .1)); } return M(...g); },
+  tape: () => M(tint(at(tor(1, .34, 34), 0, 0, 0, 0, 0, 0, [1, 1, 1.5]), 0xf2dca4), tint(at(tor(.66, .1, 30), 0, 0, 0, 0, 0, 0, [1, 1, 4.6]), 0xb98a5e), tint(at(rgeo(.9, 1.9, .04, .02), 1.16, -.95, 0, 0, Math.PI / 2), 0xf6e6b8)),
+  table: () => M(tint(rgeo(3.6, .16, 2, .07), 0xf6ead8), tint(at(rgeo(3.64, .06, 2.04, .03), 0, -.05, 0), 0xc89a6a), ...[-1, 1].flatMap(s => [tint(at(cyl(.05, .05, 2.5, 8), s * 1.2, -1.15, .82, 0, 0, s * .32), 0xb8c0dc), tint(at(cyl(.05, .05, 2.5, 8), s * 1.2, -1.15, -.82, 0, 0, s * .32), 0xb8c0dc), tint(at(cyl(.04, .04, 1.7, 8), s * 1.55, -2.2, 0, Math.PI / 2), 0xb8c0dc)]), tint(at(rgeo(1, .06, .7, .03), .4, .13, .1, 0, .3), 0x3a3f6e), tint(at(rgeo(1, .66, .05, .03), .32, .44, -.24, -.25, .3), 0x8fb8ff, .5)),
+  pine: () => M(tint(at(cyl(.24, .32, 1.6, 10), 0, .8, 0), 0x5a3a34), ...[[2.1, 2.6, 2.2], [1.7, 2.3, 3.7], [1.2, 2.1, 5.1]].flatMap(([r, h, y]) => [tint(at(new THREE.ConeGeometry(r, h, 14), 0, y, 0), 0x3a5c9c, .12), tint(at(new THREE.ConeGeometry(r * .9, h * .84, 14), 0, y + h * .1, 0), 0xe4e8ff, .42)])),
+  tent: () => { const s = new THREE.Shape(); s.moveTo(-1.7, 0); s.quadraticCurveTo(-.7, 1.2, 0, 2.3); s.quadraticCurveTo(.7, 1.2, 1.7, 0); s.closePath(); const d = new THREE.Shape(); d.moveTo(-.62, 0); d.quadraticCurveTo(-.24, .8, 0, 1.35); d.quadraticCurveTo(.24, .8, .62, 0); d.closePath(); return M(tint(at(new THREE.ExtrudeGeometry(s, { depth: 3.2, bevelEnabled: true, bevelSize: .08, bevelThickness: .08, bevelSegments: 2, curveSegments: 10 }), 0, 0, -1.6), 0xff9a5c, .32), tint(at(new THREE.ShapeGeometry(d), 0, .02, 1.72), 0xffe0a0, 1), tint(at(sph(.14, 10), 0, 2.42, 1.6), 0xffd25a, .5)); },
+  fire: () => M(...[0, 1, 2, 3, 4].map(i => tint(at(cyl(.15, .15, 1.6, 8), Math.cos(i * 1.257) * .3, .2, Math.sin(i * 1.257) * .3, Math.sin(i * 1.257) * 1.1, 0, -Math.cos(i * 1.257) * 1.1), 0x7a4a34)), ...[0, 1, 2, 3, 4, 5, 6].map(i => tint(at(sph(.24, 8), Math.cos(i * .9) * 1.05, .08, Math.sin(i * .9) * 1.05), 0x9a96c0, .2)), tint(at(new THREE.ConeGeometry(.62, 1.7, 12), 0, .95, 0), 0xffa040, 1), tint(at(new THREE.ConeGeometry(.34, 1.2, 10), .05, .8, .1), 0xffd25a, 1), tint(at(new THREE.ConeGeometry(.26, .9, 10), -.34, .6, 0, 0, 0, .3), 0xff9a3a, 1), tint(at(new THREE.ConeGeometry(.24, .8, 10), .36, .55, -.05, 0, 0, -.3), 0xff8a2e, 1)),
+  log: () => M(tint(at(cyl(.5, .5, 3.4, 18), 0, .45, 0, 0, 0, Math.PI / 2), 0x8a5a40), ...[-1, 1].map(s => tint(at(cyl(.44, .44, .06, 18), s * 1.7, .45, 0, 0, 0, Math.PI / 2), 0xe8c088)), tint(at(rgeo(3, .2, .74, .1), 0, .9, 0), 0xf0f2ff)),
+  flakeB: () => tint(sph(1, 8), 0xaaa6ea, .2),
+  door: () => M(tint(at(rgeo(.4, 7.4, .5, .08), -2.3, 3.7, 0), 0xf6e6d2), tint(at(rgeo(.4, 7.4, .5, .08), 2.3, 3.7, 0), 0xf6e6d2), tint(at(rgeo(5, .44, .5, .08), 0, 7.5, 0), 0xf6e6d2), tint(at(new THREE.BoxGeometry(4.2, 7.2, .06), 0, 3.65, -.1), 0xffd38a, .95), tint(at(rgeo(3.9, 7, .2, .08), -3.2, 3.6, 1.7, 0, 1.15), 0xd88a5a), tint(at(rgeo(1.4, 2.2, .06, .04), -3.12, 5.2, 1.86, 0, 1.15), 0xc27448), tint(at(rgeo(1.4, 2.2, .06, .04), -3.12, 2.3, 1.86, 0, 1.15), 0xc27448), tint(at(sph(.18, 12), -2.5, 3.6, 3.3), 0xffd25a, .3), tint(at(rgeo(2.4, .1, 1.3, .06), 0, .06, 1.2), 0xff8fb0)),
+  bowl: () => M(tint(at(new THREE.LatheGeometry([[0, 0], [.4, 0], [.44, .12], [.9, .5], [1.05, .9], [.98, .9], [.84, .56], [0, .5]].map(p => new THREE.Vector2(p[0], p[1])), 28), 0, 0, 0), 0xfff2e4), tint(at(cyl(.92, .88, .06, 28), 0, .74, 0), 0xe89a4a), tint(at(sph(.24, 14), -.3, .8, .2, 0, 0, 0, [1.2, .5, 1]), 0xfff6e0), tint(at(sph(.12, 10), -.3, .88, .2), 0xff9a2e), tint(at(cyl(.035, .03, 2, 6), .6, 1.1, -.1, .5, 0, -.9), 0xb0603a), tint(at(cyl(.035, .03, 2, 6), .6, 1.1, .1, .5, 0, -.9), 0xb0603a)),
+  petal: () => tint(at(sph(1, 10), 0, 0, 0, 0, 0, 0, [1, .12, .7]), 0xffd0dc, .25),
   mask: () => M(tint(at(sph(1.2, 24), 0, 0, 0, 0, 0, 0, [1, .92, .8]), 0xf7f2ff), ...[-1, 1].flatMap(s => [tint(at(sph(.46, 14), s * .86, .84, -.1), 0x1c1530), tint(at(sph(.32, 14), s * .44, .04, .82, 0, 0, s * .5, [1, 1.25, .4]), 0x1c1530), tint(at(sph(.09, 8), s * .42, .12, .97), 0xffe08a, 1)]), tint(at(sph(.13, 10), 0, -.3, .95), 0x1c1530)),
 };
 
@@ -139,7 +173,7 @@ export class Backdrop {
     m.frustumCulled = false; g.add(m);
   }
   private build(i: number) {
-    const g = new THREE.Group(), P = PAL[i], Y = [-13, -26, -15][i]; const pg = new THREE.PlaneGeometry(260, 260, 1, 1); pg.rotateX(-Math.PI / 2);
+    const g = new THREE.Group(), P = PAL[i], Y = [-13, -26, -15, -14, -14, -15][i]; const pg = new THREE.PlaneGeometry(260, 260, 1, 1); pg.rotateX(-Math.PI / 2);
     const fl = new THREE.Mesh(pg, new THREE.ShaderMaterial({ vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: floorFS(i), uniforms: { ...this.u, uFog: { value: lin(P.fog) } } })); fl.position.set(0, Y, -50); g.add(fl);
     const side = (r: () => number, a: number, b: number) => (r() < .5 ? -1 : 1) * (a + r() * (b - a));
     if (i === 0) {
@@ -154,6 +188,21 @@ export class Backdrop {
       this.field(g, GEO.sign(), 16, (k, r) => [side(r, 7, 34), Y + 12 + r() * 7, k / 16 * L + r() * 6, 1 + r() * .8, (r() - .5) * 1.2, 0, 0, .1], P);
       this.field(g, GEO.heartS(), 12, (k, r) => [(r() - .5) * 60, Y + 13 + r() * 7, k / 12 * L + r() * 6, .5 + r() * .6, r() * 6, .7, 0, .6], P);
       this.field(g, GEO.train(), 2, k => [k ? 15 : -21, Y + 9.5, k * 60, 1.1, 0, 0, 0, 0], P);
+    } else if (i === 3) {
+      const nx = 7, nz = 18; this.field(g, GEO.foamB(), nx * 2 * nz, (k, r) => { const c = k % (nx * 2), x = (c < nx ? -1 : 1) * (16.5 + (c % nx) * 8), z = Math.floor(k / (nx * 2)); return [x, Y + .6 + r() * r() * 4.5 + (c % nx) * 1.3, z * (L / nz), 2.08, 0, 0, 0, 0]; }, P);
+      this.field(g, GEO.panel(), 16, (k, r) => [(r() - .5) * 44, Y + 2.5 + r() * 6, k / 16 * L + r() * 6, .6 + r() * .7, r() * 6, .25, .7, .5], P);
+      this.field(g, GEO.tape(), 11, (k, r) => [(r() - .5) * 46, Y + 2 + r() * 6, k / 11 * L + r() * 8, .7 + r() * .6, r() * 6, .4, .5, .5], P);
+      this.field(g, GEO.table(), 7, (k, r) => [side(r, 5, 19), Y + 5 + r() * 3, k / 7 * L + r() * 8, 1.1 + r() * .4, r() * 6, .12, .25, .5], P);
+      this.field(g, GEO.bubble(), 26, (_k, r) => [(r() - .5) * 56, Y + 2 + r() * 9, r() * L, .15 + r() * r() * .7, 0, 0, 0, .9], P, 'BUBBLE');
+    } else if (i === 4) {
+      this.field(g, GEO.pine(), 90, (_k, r) => [side(r, 15, 58), Y - .3, r() * L, 1.1 + r() * 1.1, r() * 6, 0, 0, 0], P);
+      this.field(g, GEO.tent(), 8, (k, r) => [(k % 2 ? 1 : -1) * (17 + r() * 3), Y, k / 8 * L + r() * 3, 1.7, (k % 2 ? -1 : 1) * (1.0 + r() * .4), 0, 0, 0], P);
+      this.field(g, GEO.fire(), 4, k => [(k % 2 ? 1 : -1) * 11, Y, k / 4 * L + 18.75, 1.7, 0, 0, 0, 0], P); this.field(g, GEO.log(), 8, k => [(k % 4 < 2 ? -1 : 1) * 11 + (k % 2 ? 4 : -4), Y, Math.floor(k / 2) / 4 * L + 18.75 + (k % 2 ? 1 : -.6), 1.2, k % 2 ? 1.2 : 1.9, 0, 0, 0], P);
+      this.field(g, GEO.flakeB(), 150, (_k, r) => [(r() - .5) * 60, Y + .5 + r() * 5, r() * L, .05 + r() * .05, 0, 0, 0, 1], P);
+    } else if (i === 5) {
+      this.field(g, GEO.door(), 6, k => [(k % 2 ? 1 : -1) * 14.5, Y, k / 6 * L, 1.35, (k % 2 ? -1 : 1) * .42, 0, 0, 0], P);
+      this.field(g, GEO.duck(), 6, (k, r) => [side(r, 5, 11), Y + .9, k / 6 * L + r() * 9, .7, r() * 6, .1, 0, 0], P); this.field(g, GEO.bowl(), 6, (k, r) => [side(r, 6, 12), Y, k / 6 * L + r() * 8 + 10, 1.3, r() * 6, 0, 0, 0], P);
+      this.field(g, GEO.petal(), 110, (_k, r) => [(r() - .5) * 56, Y + 1 + r() * 6, r() * L, .1 + r() * .16, r() * 6, .5, 1.2, 1], P); this.field(g, GEO.bubble(), 22, (_k, r) => [(r() - .5) * 50, Y + 2 + r() * 9, r() * L, .2 + r() * r() * .9, 0, 0, 0, .9], P, 'BUBBLE');
     } else {
       this.field(g, GEO.torii(), 8, k => [0, Y + 3.4, k / 8 * L, 1.15, 0, 0, 0, 0], P);
       this.field(g, GEO.bamboo(), 120, (_k, r) => [side(r, 8, 52), Y, r() * L, .8 + r() * .55, r() * 6, 0, 0, 0], P);

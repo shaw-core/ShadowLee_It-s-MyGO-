@@ -45,4 +45,4 @@ export function kimoFace(o: { star?: boolean; eyes?: boolean; seg?: number } = {
   }
   if (o.star) A(flip(patch(.735, .87, .15, .15, -.17, .04, 60, 6, star)), KIMO.star); return L;
 }
-export { pt as kimoPoint, at as kimoAt };
+export { pt as kimoPoint, at as kimoAt, grid as kimoGrid, patch as kimoPatch, flip as kimoFlip, tube as kimoTube, ball as kimoBall, kr as kimoR };
