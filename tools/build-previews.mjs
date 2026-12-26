@@ -5,7 +5,7 @@
 //
 // 规则：
 //   · 分支名里的 / 等符号换成 -，例如 astra/overhaul → /preview/astra-overhaul/
-//   · 已经合并进 main 的分支、EXCLUDE 里的分支不构建
+//   · 已经合并进 main 的分支、只改了文档 / 部署配置的分支、EXCLUDE 里的分支不构建
 //   · 最多构建最近更新的 MAX 个（GitHub Pages 整站上限 1 GB，每份约 70 MB）
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,7 +13,12 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const SITE = '/ShadowLee_It-s-MyGO-/';
-const EXCLUDE = ['main', 'HEAD', 'toy-build']; // toy-build 是给 B 站 Toy 打包的旧版，有自己的发布方式
+const EXCLUDE = [
+  'main', 'HEAD',
+  'toy-build',      // 给 B 站 Toy 打包的旧版，有自己的发布方式
+  'astra/settings', // 世界与角色设定集，不需要预览
+];
+const NOT_GAME = /^(docs|tools|\.github)\/|\.(md|pdf)$/i; // 只改了这些文件的分支，游戏和 main 一样
 const MAX = 8;
 
 const out = resolve(process.argv[2] ?? 'previews');
@@ -46,9 +51,16 @@ const isolateSaves = (file, slug) => {
   writeFileSync(file, html.replace('<head>', () => `<head>\n${shim}`));
 };
 
+// 相对 main 改了游戏内容才算一个版本；已合并的分支没有差异，也会在这里被跳过
+const changesGame = branch => {
+  try {
+    return git('diff', '--name-only', '-z', `origin/main...origin/${branch}`).split('\0').some(f => f && !NOT_GAME.test(f));
+  } catch { return true; } // 和 main 没有共同历史，没法比较，照常构建
+};
+
 const found = git('for-each-ref', '--sort=-committerdate', '--format=%(refname:lstrip=3)', 'refs/remotes/origin')
   .split('\n')
-  .filter(b => b && !EXCLUDE.includes(b) && Number(git('rev-list', '--count', `origin/main..origin/${b}`)) > 0);
+  .filter(b => b && !EXCLUDE.includes(b) && changesGame(b));
 if (found.length > MAX) warn(`未合并的分支有 ${found.length} 个，只构建最近更新的 ${MAX} 个，跳过：${found.slice(MAX).join('、')}`);
 
 rmSync(out, { recursive: true, force: true });
@@ -103,7 +115,7 @@ p { margin: 4px 0 0; }
 <body>
 <h1>分支预览版</h1>
 <p>还在开发中的版本。每个版本的存档各自独立，不会影响<a href="${SITE}">正式版</a>。</p>
-<ul>${list.map(card).join('\n') || '<li>现在没有未合并的分支。</li>'}</ul>
+<ul>${list.map(card).join('\n') || '<li>现在没有开发中的版本。</li>'}</ul>
 </body>
 </html>
 `);

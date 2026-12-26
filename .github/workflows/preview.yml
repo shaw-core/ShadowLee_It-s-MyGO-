@@ -5,7 +5,7 @@ name: Update branch previews
 # 推送时用的是分支自己带的这个文件：从 main 新开的分支自动生效，更早开的分支要先合并一次 main。
 on:
   push:
-    branches-ignore: [ main, toy-build ]
+    branches-ignore: [ main, toy-build, astra/settings ]
   delete:
 
 permissions:
