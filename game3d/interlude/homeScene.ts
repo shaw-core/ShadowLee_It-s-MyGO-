@@ -19,6 +19,7 @@ import { shadeBaked, wetAsphalt } from './lighting';
 import { skyline } from './outdoor/skyline';
 import { finishStreet } from './outdoor/surfaceDetail';
 import { buildCityLife } from './outdoor/cityLife';
+import { buildRoomLife } from './roomLife';
 import type { Place } from './outdoor/kit';
 import { buildKonbini, buildPark, buildRiver, buildShrine, buildRoof, buildBeach } from './outdoor/placesNear';
 import { buildSubway, buildShotengai, buildArcade, buildBackstage, buildTerminus } from './outdoor/placesFar';
@@ -211,7 +212,8 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
 
   const mats = new Map<string, THREE.Material>();
   const glass = new THREE.MeshBasicMaterial({ color: 0xcfe6f2, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
-  const floorTex = woodFloor([1, 1]); floorTex.repeat.set(0.45, 0.45);
+  const floorTex = woodFloor([1, 1], id === 'house' ? [7, -15, -28] : undefined);
+  floorTex.repeat.set(.45, id === 'house' ? .76 : .45);
   const floorTexLm = floorTex.clone(); floorTexLm.channel = 1; floorTexLm.needsUpdate = true;
   const grassTex = grass(); grassTex.repeat.set(0.35, 0.35);
 
@@ -265,8 +267,10 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
   const lmScale = id === 'street' ? 0.72 : 1.0;
   const bakedFor = (name: string) => {
     if (baked.has(name)) return baked.get(name)!;
-    const m = new THREE.MeshBasicMaterial({ color: PALETTE[name] ?? 0xcfc8be, lightMap: lm, lightMapIntensity: LM_RANGE * Math.PI * LM_EXPOSURE * lmScale });
+    const params = { color: PALETTE[name] ?? 0xcfc8be, lightMap: lm, lightMapIntensity: LM_RANGE * Math.PI * LM_EXPOSURE * lmScale };
+    const m = id === 'house' ? new THREE.MeshLambertMaterial(params) : new THREE.MeshBasicMaterial(params);
     if (name === 'floor-wood') Object.assign(m, { map: floorTexLm, color: new THREE.Color(0xffffff), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    if (name === 'floor-wood' && id === 'house') m.defines = { ...m.defines, WOOD_FLOOR: 1 };
     shadeBaked(m, dimming);
     baked.set(name, m); return m;
   };
@@ -305,6 +309,8 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
     const isBaked = !!lm && inHouse && !!mesh.geometry.attributes.uv;
     const src = mesh.material as THREE.Material;
     const name = (src.name || 'none').replace(/\.\d+$/, '');
+    // 原烘焙网格省略了法线。室内需要它们接收人物和窗框的实时阴影。
+    if (id === 'house' && isBaked && !mesh.geometry.attributes.normal) mesh.geometry.computeVertexNormals();
     const isGlass = GLASS.test(name);
     const isStreetWin = id === 'street' && !inHouse && isGlass;
 
@@ -389,6 +395,7 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
   // 纯装饰在碰撞体和相机遮挡网格完成后再添加。
   let animate: HomeScene['animate'];
   if (id === 'street' || id === 'subway' || id === 'konbini') animate = buildCityLife(id, place?.root ?? root);
+  else if (id === 'house' || id === 'up') animate = buildRoomLife(id, root, rain);
   return { root, bvh, cameraBvh, collider, place, extras, bedroom, dimming, rain, animate };
 }
 

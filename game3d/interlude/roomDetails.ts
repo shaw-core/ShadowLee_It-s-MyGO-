@@ -41,13 +41,13 @@ export const bookCovers = [0x5479a3, 0x7caab3, 0xffecd3, 0xe3957c, 0xbd6457, 0x5
 function finishFurniture(root: THREE.Group) {
   for (const [name, wood] of [['Object_0001_4', true], ['Object_0001_3', false]] as const) {
     const mesh = root.getObjectByName(name);
-    if (!(mesh instanceof THREE.Mesh) || !(mesh.material instanceof THREE.MeshBasicMaterial)) continue;
+    if (!(mesh instanceof THREE.Mesh) || !(mesh.material instanceof THREE.MeshLambertMaterial)) continue;
     const pos = mesh.geometry.attributes.position, p = new THREE.Vector3();
     const uv = new Float32Array(pos.count * 2);
     for (let i = 0; i < pos.count; i++) {
       p.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
       uv[i * 2] = wood ? p.x * 0.65 : p.z + p.x;
-      uv[i * 2 + 1] = wood ? p.z + p.y : (p.x - p.y) * 2;
+      uv[i * 2 + 1] = wood ? p.z + p.y : (p.x + p.y) * 2;
     }
     mesh.geometry.setAttribute('uv1', new THREE.BufferAttribute(uv, 2));
     const grain = canvasTex(512, 256, c => {
@@ -66,7 +66,7 @@ function finishFurniture(root: THREE.Group) {
         c.fillStyle = '#7545283b';
         for (let y = 32; y < 256; y += 64) c.fillRect(0, y, 512, 1);
       } else {
-        c.fillStyle = '#aa7a6044';
+        c.fillStyle = '#8c69501f';
         for (let i = 0; i < 512; i += 4) { c.fillRect(i, 0, 1, 256); c.fillRect(0, i, 512, 1); }
       }
     }, [1, 1]);
@@ -150,16 +150,17 @@ export function addLivingDetails(root: THREE.Group) {
 
   // 靛蓝棉织短毯沿沙发铺开，边缘避开角色脚底接触影的高度。
   const weave = canvasTex(256, 512, c => {
-    c.fillStyle = '#63819a'; c.fillRect(0, 0, 256, 512);
-    c.strokeStyle = '#f1e2bf'; c.lineWidth = 4; c.strokeRect(12, 16, 232, 480);
+    c.fillStyle = '#edcf99'; c.fillRect(0, 0, 256, 512);
+    c.strokeStyle = '#425f6c'; c.lineWidth = 7; c.strokeRect(12, 16, 232, 480);
     for (const y of [34, 478]) for (let x = 28; x <= 228; x += 20) {
-      c.save(); c.translate(x, y); c.rotate(Math.PI / 4); c.fillStyle = '#ebb297'; c.fillRect(-4, -4, 8, 8); c.restore();
+      c.save(); c.translate(x, y); c.rotate(Math.PI / 4); c.fillStyle = '#b47b53'; c.fillRect(-4, -4, 8, 8); c.restore();
     }
     c.fillStyle = '#f6f0d820';
     for (let y = 0; y < 512; y += 4) c.fillRect(0, y, 256, 1);
   });
   const rug = new THREE.Mesh(new THREE.PlaneGeometry(1.08, 2.06), toon(0xffffff, weave));
   rug.position.set(8.51, 1.127, -4.07); rug.rotation.x = -Math.PI / 2; rug.receiveShadow = true;
+  Object.assign(rug.material, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   root.add(rug);
 
   // 落地窗外是一条狭长的草坪，木格栅与灌木接住窗外天际线。

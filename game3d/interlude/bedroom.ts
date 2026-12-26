@@ -11,6 +11,8 @@
 // 坐标：房间局部坐标（root 挂在 UP_ORIGIN），地面 y = 0，层高 2.5，x ∈ [-2.4, 2.4]，z ∈ [-8.6, -3.8]。
 // ============================================================
 import * as THREE from 'three';
+import { buildLoftSun } from './loftSun';
+import { windowRain } from './roomLife';
 import { surface } from './surface';
 import { bookCovers, contactShade, details, type Detail } from './roomDetails';
 import { groundShadows } from './outdoor/kit';
@@ -95,9 +97,11 @@ export async function buildBedroom(): Promise<Bedroom> {
 
   // ---- 地板 / 天花板 / 墙 ----
   const floorTex = woodFloor([2.2, 2.2], [6, 0, -6]);
-  add(fbox(sx, 0.06, sz, toon(0xffffff, floorTex), cx, -0.03, cz)).castShadow = false;
-  add(fbox(sx, 0.06, sz, toon(0xfbf6ef), cx, W.h + 0.03, cz)).castShadow = false;
+  const floor = toon(0xffffff, floorTex);
+  add(fbox(sx, 0.06, sz, floor, cx, -0.03, cz)).castShadow = false;
+  add(fbox(sx, 0.06, sz, toon(0xfbf6ef), cx, W.h + 0.03, cz));
   const wallM = toon(0xffffff, wallTex());
+  wallM.shadowSide = THREE.FrontSide;  // 用墙体外侧挡光，避免绕过窗洞照亮内墙。
   const skirting = toon(0xcfb89c);
   const woodL = surface('wood', 0xe6c7a1), woodD = surface('wood', 0xad805f), woodFrame = surface('wood', 0xb0825a);
   const small: Detail[] = [];
@@ -148,6 +152,17 @@ export async function buildBedroom(): Promise<Bedroom> {
 
   // 窗景随挂历改变，不遮挡窗外投进来的光。
   const skyMat = new THREE.MeshBasicMaterial({ toneMapped: false, fog: false });
+  const overcast = { value: false };
+  skyMat.onBeforeCompile = shader => {
+    shader.uniforms.overcast = overcast;
+    shader.fragmentShader = 'uniform bool overcast;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
+      #include <map_fragment>
+      if (overcast) {
+        float cloud = dot(diffuseColor.rgb, vec3(.2126, .7152, .0722));
+        diffuseColor.rgb = vec3(.06, .096, .17) + cloud * vec3(.62, .95, 1.25);
+      }
+    `);
+  };
   skyMat.map = loadSkyTex(t => { t.repeat.set(1.04, 1.36); t.offset.set(-0.025, -0.21); skyMat.map = t; skyMat.needsUpdate = true; });
   const skyQ = add(mesh(new THREE.PlaneGeometry(12, 7.2), skyMat, (wx0 + wx1) / 2, (wy0 + wy1) / 2, W.z1 + 3.24, false));
   skyQ.rotation.y = Math.PI; skyQ.receiveShadow = false; skyQ.userData.noCollide = true; skyQ.userData.sky = true;
@@ -160,6 +175,7 @@ export async function buildBedroom(): Promise<Bedroom> {
   for (const x of [wx0, (wx0 + wx1) / 2, wx1]) add(fbox(0.06, wy1 - wy0, 0.12, frameM, x, (wy0 + wy1) / 2, W.z1));
   add(fbox(wx1 - wx0 + 0.3, 0.04, 0.26, frameM, (wx0 + wx1) / 2, wy0 - 0.02, W.z1 - 0.11));   // 窗台
   const glass = surface('glass', 0xfff0e0, null, 0.15);
+  windowRain(glass, overcast);
   add(mesh(new THREE.PlaneGeometry(wx1 - wx0, wy1 - wy0), glass, (wx0 + wx1) / 2, (wy0 + wy1) / 2, W.z1 + 0.02, false)).rotation.y = Math.PI;
   // 两侧布帘在腰带处收拢，褶子的颜色和深度同向变化。不给房间增加遮光投影。
   const cloth = surface('fabric', 0xc3d7ed);
@@ -178,7 +194,8 @@ export async function buildBedroom(): Promise<Bedroom> {
       colors.push(k, k, k);
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); g.computeVertexNormals();
-    add(mesh(g, cloth, 0, 0, 0, false)).userData.noCollide = true;
+    const curtain = add(mesh(g, cloth, 0, 0, 0, false));
+    curtain.name = 'curtain'; curtain.userData.noCollide = true;
     const tie = add(rbox(0.27, 0.06, 0.062, brass, x + side * 0.085, 1.03, W.z1 - 0.16, 0.02));
     tie.userData.noCollide = true; tie.castShadow = false;
   }
@@ -197,8 +214,8 @@ export async function buildBedroom(): Promise<Bedroom> {
   add(rbox(bw, 0.26, bd, woodL, bcx, 0.17, bcz, 0.03));
   for (const [x, z] of [[bx0 + 0.06, bz0 + 0.06], [bx0 + 0.06, bz1 - 0.06], [bx1 - 0.06, bz0 + 0.06], [bx1 - 0.06, bz1 - 0.06]]) add(rbox(0.07, 0.06, 0.07, woodD, x, 0.03, z));
   add(rbox(0.08, 1.0, bd + 0.04, woodL, bx1 - 0.04, 0.5, bcz, 0.03));                       // 床头板
-  add(rbox(0.06, 0.22, bd - 0.12, toon(0xf5dcd0), bx1 - 0.08, 0.82, bcz, 0.04));            // 床头软包
-  add(rbox(bw - 0.12, 0.2, bd - 0.06, toon(0xfbf8f3), bcx - 0.02, 0.4, bcz, 0.06));         // 床垫（顶面 y = 0.50）
+  add(rbox(0.06, 0.22, bd - 0.12, surface('fabric', 0xf5dcd0), bx1 - 0.08, 0.82, bcz, 0.04));            // 床头软包
+  add(rbox(bw - 0.12, 0.2, bd - 0.06, surface('fabric', 0xfbf8f3), bcx - 0.02, 0.4, bcz, 0.06));         // 床垫（顶面 y = 0.50）
   // 被子：接入高精蓝白格棉被贴图
   const duvetMat = surface('fabric', 0xffffff, duvetFallback());
   duvetMat.map = loadInterludeTex('bedroom_duvet', duvetMat.map!, { repeat: [1.5, 1.5], onReady: t => { duvetMat.map = t; duvetMat.needsUpdate = true; } });
@@ -228,16 +245,25 @@ export async function buildBedroom(): Promise<Bedroom> {
   add(mesh(hem, duvetMat)).userData.noCollide = true;
   add(rbox(0.32, 0.1, bd + 0.07, surface('fabric', 0xfbf8f3), bx0 + bw * 0.68 - 0.04, 0.52, bcz, 0.05));
   // 枕头 ×2 + 淡粉色小抱枕
-  for (const z of [bcz - 0.36, bcz + 0.36]) { const p = add(rbox(0.36, 0.13, 0.58, toon(0xffffff), bx1 - 0.3, 0.57, z, 0.06)); p.rotation.z = 0.24; }
+  for (const z of [bcz - 0.36, bcz + 0.36]) { const p = add(rbox(0.36, 0.13, 0.58, surface('fabric', 0xfff8f1), bx1 - 0.3, 0.57, z, 0.06)); p.rotation.z = 0.24; }
   const cushion = add(rbox(0.16, 0.26, 0.32, surface('fabric', 0xf6bfd2), bx1 - 0.50, 0.61, bcz - 0.34, 0.06)); cushion.rotation.z = 0.32;
   // 床头柜放在床北侧的过道边，南侧窗台与床之间容不下角色的碰撞胶囊。
   const sideZ = bz0 - 0.3;
-  small.push([bx1 - 0.461, 0.27, sideZ, 0.025, 0.027, 0.13, 0xa67a4b]);
+  // 床板包边和床头柜对缝与原有小件同一批次。
+  for (const z of [bz0, bz1]) {
+    small.push([bcx, .243, z, bw - .035, .027, .015, 0xa77045],
+      [bcx, .069, z, bw - .039, .028, .013, 0x9b6745]);
+  }
+  for (const y of [.155, .371]) {
+    small.push([bx1 - .451, y, sideZ, .012, .201, .364, 0xca9263],
+      [bx1 - .466, y + .019, sideZ, .023, .026, .131, 0x9e633e],
+      [bx1 - .479, y + .026, sideZ, .006, .01, .116, 0xe9bd74]);
+  }
   add(rbox(0.42, 0.5, 0.4, woodL, bx1 - 0.24, 0.25, sideZ, 0.02));
   add(fbox(0.3, 0.01, 0.02, woodD, bx1 - 0.24, 0.32, sideZ - 0.205)).castShadow = false;
   add(mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.22, 16), toon(0xf2e0c8), bx1 - 0.26, 0.61, sideZ));
   const shade = add(mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.16, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xf4d4a2, side: THREE.DoubleSide }), bx1 - 0.26, 0.8, sideZ, false));
-  shade.userData.noCollide = true;
+  shade.name = 'bedside-shade'; shade.userData.noCollide = true;
   // 床头柜上的随身听（按 E 打开随身听）：小机身 + 圆形转盘窗 + 缠着线的耳机
   {
     const wk = new THREE.Group(); wk.position.set(bx1 - 0.36, 0.505, sideZ - 0.12); wk.rotation.y = -0.4; root.add(wk);
@@ -249,7 +275,7 @@ export async function buildBedroom(): Promise<Bedroom> {
   }
   // 床尾软包矮凳 + 叠好的宝蓝外套与白围巾（不再是硬邦邦的棕色大方块）
   const benchX = bx0 - 0.23;
-  add(rbox(0.34, 0.10, bd - 0.32, toon(0xf6eadc), benchX, 0.33, bcz, 0.04));
+  add(rbox(0.34, 0.10, bd - 0.32, surface('fabric', 0xf6eadc), benchX, 0.33, bcz, 0.04));
   add(rbox(0.30, 0.06, bd - 0.38, woodL, benchX, 0.25, bcz, 0.02));
   for (const sx2 of [-0.11, 0.11]) for (const sz2 of [-(bd - 0.46) / 2, (bd - 0.46) / 2]) {
     add(mesh(new THREE.CylinderGeometry(0.02, 0.016, 0.23, 10), woodD, benchX + sx2, 0.115, bcz + sz2));
@@ -427,24 +453,16 @@ export async function buildBedroom(): Promise<Bedroom> {
   bedLamp.position.set(bx1 - 0.39, 0.95, sideZ);
   const deskLamp = add(new THREE.PointLight(0xaecbff, 0.24, 2.3, 1.55));
   deskLamp.position.set(dx + 0.3, 1.07, dz - 0.3);
-  const win = add(new THREE.SpotLight(0xffc28d, 16, 9, 0.68, 0.62, 1.45));
-  win.position.set(-1.2, 2.65, W.z1 + 1.8);
-  win.target.position.set(0.6, 0, -6.8);
-  add(win.target);
-  win.castShadow = true;
-  win.shadow.mapSize.set(1024, 1024);
-  win.shadow.bias = -0.0004;
-  win.shadow.normalBias = 0.012;
-  win.shadow.radius = 3;
+  const setWindow = buildLoftSun(root, floor, wallM, [woodL, woodD, woodFrame], duvet, duvetMat);
   const strandGlow = add(new THREE.PointLight(0xffc27a, 0.48, 4, 1.75));
   strandGlow.position.set(1.6, 2.1, W.z1 - 0.5);
 
   function setLight(mode: SkyMode) {
     const night = mode === 'night' || mode === 'festival';
     roofMat.color.set(night ? 0x686eb0 : mode === 'rain' ? 0x9bb6d0 : 0xffffff);
-    win.color.set(night ? 0x8eafff : mode === 'rain' ? 0xc5e4ff : 0xffc28d);
-    win.intensity = night ? 4.6 : mode === 'rain' ? 7 : 16;
-    main.intensity = night ? 1.18 : 2.35;
+    overcast.value = mode === 'rain';
+    setWindow(mode);
+    main.intensity = night ? 1.18 : mode === 'dusk' ? 1.93 : 2.35;
     bedLamp.intensity = night ? 0.52 : 0.28;
     strandGlow.intensity = night ? 0.74 : 0.48;
   }

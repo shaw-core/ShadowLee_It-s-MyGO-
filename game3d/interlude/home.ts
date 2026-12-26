@@ -35,7 +35,7 @@ import { loadMeta, Meta } from './streamMeta';
 import { makeSky } from './sky';
 import { makeBouncePass } from './bounce';
 import { addLivingDetails } from './roomDetails';
-import { lightArea } from './lighting';
+import { lightArea, WINDOW_SUN } from './lighting';
 import { updateBeachTracks } from './outdoor/beachTracks';
 import { breeze, windTime } from './wind';
 import { FollowCamera } from './followCamera';
@@ -207,8 +207,8 @@ export class Villa {
     this.scene.background = new THREE.Color(0x8fa6d8);
     this.scene.fog = new THREE.Fog(0xc8b8c8, 60, 180);
     const sky = makeSky(); this.skyMat = sky.material; this.scene.add(sky);
-    // 人景分离：一楼的墙和家具是烘焙好的光影（不吃这里的灯），这些灯主要照角色和道具
-    //  - 太阳：傍晚低角度的暖光，方向和烘焙一致（SUN_OFS），投软阴影——站到窗边的光斑里会被照亮
+    // 一楼保留烘焙环境光，窗户、家具和角色共用太阳的实时阴影。
+    //  - 太阳：屋内按南窗的开口选取低角度斜阳，室外沿用烘焙方向。
     //  - 天光：很低的冷暖半球光，只托住暗部
     //  - 补光：跟着镜头的柔和正面光（不投影），屋里没被太阳照到时角色也不会黑成一团
     this.hemi = new THREE.HemisphereLight(0xd8e0ff, 0xa08878, 0.6); this.scene.add(this.hemi);
@@ -341,7 +341,7 @@ export class Villa {
     loadProp('gamepad', 0.22).then(o => this.put(o, 7.7, -4.3, 0.4, F + 1.0));
     loadProp('rubber_duck_toy', 0.11).then(o => this.put(o, P.toilet.x - 0.27, -7.82, 0.5, F + 1.2));
     // ---- 南边落地窗照进来的光柱 + 灰尘 ----
-    this.shafts = makeSunShafts([9.3, 10.88, 12.01, 12.79].map((x0, i) => ({ x0, x1: [10.85, 11.74, 12.76, 13.55][i], y0: 1.16, y1: 3.27, z: -1.76 })), SUN_OFS, F);
+    this.shafts = makeSunShafts([9.3, 10.88, 12.01, 12.79].map((x0, i) => ({ x0, x1: [10.85, 11.74, 12.76, 13.55][i], y0: 1.16, y1: 3.27, z: -1.76 })), WINDOW_SUN, F);
     this.scene.add(this.shafts.group);
     // ---- 门外的快递（门铃响了才出现） ----
     this.parcel = makeBox(0.45, 0.32, 0.38, 'paw'); this.parcel.visible = false;
@@ -1202,7 +1202,10 @@ export class Villa {
   }
   /** 太阳的阴影范围跟随角色，镜头上方提供微弱补光。 */
   private aimLights(d: THREE.Vector3) {
-    this.sun.position.copy(d).add(SUN_OFS); this.sun.target.position.copy(d);
+    // 客厅的阴影范围固定在房屋上，角色走动不会导致窗影在木地板上抖动。
+    if (this.area === 'house') this.sun.target.position.set(10.4, 1.6, -4.5);
+    else this.sun.target.position.copy(d);
+    this.sun.position.copy(this.sun.target.position).add(this.area === 'house' ? WINDOW_SUN : SUN_OFS);
     this.fill.position.copy(this.camera.position).add(V3(0, 1.5, 0)); this.fill.target.position.copy(d);
     this.camera.updateMatrixWorld();
   }
