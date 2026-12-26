@@ -18,6 +18,7 @@ import { buildBedroom, type Bedroom } from './bedroom';
 import { shadeBaked, wetAsphalt } from './lighting';
 import { skyline } from './outdoor/skyline';
 import { finishStreet } from './outdoor/surfaceDetail';
+import { buildCityLife } from './outdoor/cityLife';
 import type { Place } from './outdoor/kit';
 import { buildKonbini, buildPark, buildRiver, buildShrine, buildRoof, buildBeach } from './outdoor/placesNear';
 import { buildSubway, buildShotengai, buildArcade, buildBackstage, buildTerminus } from './outdoor/placesFar';
@@ -52,6 +53,7 @@ export interface HomeScene {
   bedroom?: Bedroom;
   dimming: THREE.IUniform<number>;
   rain: THREE.IUniform<boolean>;
+  animate?: (time: number) => void;
 }
 /** 场景分区：家里（只有房子）、外面（街道 + 房子外观）、二楼（精装卧室）——用到哪个才加载哪个 */
 export type PlaceId = 'konbini' | 'park' | 'river' | 'shrine' | 'roof' | 'subway' | 'shotengai' | 'beach' | 'arcade' | 'backstage' | 'terminus';
@@ -282,7 +284,7 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
     mats.set(key, m); return m;
   };
   const geos: THREE.BufferGeometry[] = [];
-  const boundaries: THREE.BufferGeometry[] = [];
+  const boundaries: THREE.BufferGeometry[] = [], cameraOnly: THREE.BufferGeometry[] = [];
   const extra: [THREE.Object3D, THREE.Object3D][] = [];
   const stuccoInitMap = (mats.get('stucco_tex_holder') as THREE.MeshBasicMaterial | undefined)?.map ?? null;
 
@@ -295,7 +297,8 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(wp, 3));
       if (mesh.geometry.index) g.setIndex(mesh.geometry.index.clone());
       // 天台、参道、河岸等地的隐形边界只拦人物，让镜头可以退到栏杆外。
-      const target = place?.profile === 'outdoor' && mesh.material instanceof THREE.Material && !mesh.material.visible ? boundaries : geos;
+      const target = mesh.userData.cameraOnly ? cameraOnly
+        : place?.profile === 'outdoor' && mesh.material instanceof THREE.Material && !mesh.material.visible ? boundaries : geos;
       target.push(g.index ? g.toNonIndexed() : g); return;
     }
     let inHouse = false; for (let q: THREE.Object3D | null = mesh; q; q = q.parent) if (q.userData.house) { inHouse = true; break; }
@@ -379,11 +382,14 @@ export async function loadArea(id: AreaId): Promise<HomeScene> {
   }
   const merged = BufferGeometryUtils.mergeGeometries(geos.concat(boundaries), false)!;
   const bvh = new MeshBVH(merged);
-  const cameraBvh = boundaries.length ? new MeshBVH(BufferGeometryUtils.mergeGeometries(geos)!) : bvh;
+  const cameraBvh = boundaries.length || cameraOnly.length ? new MeshBVH(BufferGeometryUtils.mergeGeometries(geos.concat(cameraOnly))!) : bvh;
   merged.boundsTree = bvh as any;
   const collider = new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ visible: false }));
   if (place && (id === 'konbini' || id === 'arcade' || id === 'shotengai')) groupFixtures(place);
-  return { root, bvh, cameraBvh, collider, place, extras, bedroom, dimming, rain };
+  // 纯装饰在碰撞体和相机遮挡网格完成后再添加。
+  let animate: HomeScene['animate'];
+  if (id === 'street' || id === 'subway' || id === 'konbini') animate = buildCityLife(id, place?.root ?? root);
+  return { root, bvh, cameraBvh, collider, place, extras, bedroom, dimming, rain, animate };
 }
 
 // 只处理三处室内/商店街直接挂载的静态陈设。保留门、机台内部、玻璃与玩法引用对象。

@@ -61,6 +61,10 @@ export function buildKonbini(O: THREE.Vector3): Place {
   const priceM = toon(0xffffff, price);
   for (const z of [-1.2, 0.6]) {
     root.add(B(4.2, 1.5, 0.06, shelfM, -0.8, 0.75, z, 0.01));                         // 中间隔板
+    // 镜头越过货架时为顶部商品留出余量。避开通道，近距离面向货架时仍可侧身取景。
+    const screen = F(4.24, 1.93, .31, new THREE.MeshBasicMaterial({ visible: false }), -.8, .965, z);
+    screen.userData.cameraOnly = true;
+    root.add(screen);
     root.add(B(4.24, 0.1, 0.74, shelfD, -0.8, 0.05, z, 0.01));                         // 底座
     for (let lv = 0; lv < 4; lv++) {
       const y = 0.22 + lv * 0.39;

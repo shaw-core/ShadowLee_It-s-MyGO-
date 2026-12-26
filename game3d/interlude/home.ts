@@ -1218,6 +1218,7 @@ export class Villa {
     for (const f of this.extraTick) f(dt);
     this.outdoor?.tick(dt);
     this.skyMat.uniforms.time.value += dt;
+    this.home.animate?.(windTime.value);
     if (this.area === 'beach' && this.home.place) {
       updateBeachTracks(this.home.place, this.dousha.object.position, this.onGround, windTime.value);
     }
