@@ -9,16 +9,6 @@
 
 https://shaw-core.github.io/ShadowLee_It-s-MyGO-/
 
-**开发中的分支预览：**
-
-| 分支 | 预览地址 |
-| --- | --- |
-| 全部分支（目录页） | https://shaw-core.github.io/ShadowLee_It-s-MyGO-/preview/ |
-| `astra/overhaul` | https://shaw-core.github.io/ShadowLee_It-s-MyGO-/preview/astra-overhaul/ |
-| `astra/settings` | https://shaw-core.github.io/ShadowLee_It-s-MyGO-/preview/astra-settings/ |
-
-以后新开的分支也会自动有预览，地址是 `/preview/<分支名>/`（分支名里的 `/` 换成 `-`）。分支合并进 `main` 后，它的预览会自动下线。每个预览版的存档各自独立，不影响正式版。
-
 建议使用桌面端 Chrome、Edge 或其他现代浏览器，并开启声音以获得完整体验。
 
 当前版本：**v0.18.2**
