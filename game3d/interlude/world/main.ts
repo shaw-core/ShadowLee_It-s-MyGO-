@@ -10,6 +10,7 @@ import { U, type AreaScene, type Tier } from '../gfx/env';
 import { updateCharLight } from '../gfx/toon';
 import { loadDousha, loadShitsu, type Actor, type Clip } from '../cast';
 import { makeCrown, makeHeadphones } from '../props';
+import { Satchel } from './satchel';
 import type { IconKind } from '../icons';
 import { outdoor, saveOutdoor, type SkyMode } from '../outdoor/state';
 import { synthNoise, synthTone, sfx } from '../../../core/audio';
@@ -52,7 +53,7 @@ const LOCAL = ['house', 'base', 'cell', 'up', 'roof', 'town', 'river', 'gugu', '
 const NEAR: Record<string, string[]> = { house: ['town', 'up'], up: ['house'], roof: ['up'], base: ['house'], cell: ['base'], town: ['house'], river: ['town'], subway: ['car'], car: ['subway'], shotengai: ['cafe'], cafe: ['shotengai'], record: ['shotengai'], arcade: [], beach: [], backstage: [], terminus: [], gugu: ['clinic'], clinic: ['gugu', 'lab'], lab: ['clinic'], agency: ['gugu'], crema: ['gugu'] };
 /** 家附近可以从地图直接过去的地方：[区域, 落脚点, 朝向] */
 const TRAVEL: Record<string, [string, string, number]> = { house: ['house', 'doorIn', 90], roof: ['roof', 'spawn', 0], konbini: ['town', 'k_front', 0], park: ['town', 'p_bench', 0], shrine: ['town', 's_front', 180], river: ['river', 'spawn', 180], subway: ['subway', 'spawn', 180], bus: ['town', 'busStop', 90], gugu: ['gugu', 'spawn', -90] };
-const PLACES: Place[] = [{ id: 'house', g: 'house', x: -19.6, y: 6.4, c: C.CORAL }, { id: 'konbini', g: 'konbini', x: -5.3, y: -15, c: '#35a86a' }, { id: 'park', g: 'park', x: 12, y: 6, c: '#5da84a' }, { id: 'shrine', g: 'shrine', x: -22.2, y: -24, c: '#e0543c' }, { id: 'gugu', g: 'dove', x: -30, y: -9, c: '#22b2a6' }, { id: 'river', g: 'river', x: 23, y: -30, c: '#1fa8e8' }, { id: 'subway', g: 'subway', x: 14.6, y: -12.4, c: '#ff8a1f' }, { id: 'bus', g: 'bus', x: 23, y: 1.6, c: '#2fa88a' }];
+const PLACES: Place[] = [{ id: 'house', g: 'house', x: -19.6, y: 6.4, c: C.CORAL }, { id: 'konbini', g: 'konbini', x: -5.3, y: -15, c: '#35a86a' }, { id: 'park', g: 'park', x: 12, y: 6, c: '#5da84a' }, { id: 'shrine', g: 'shrine', x: -22.2, y: -24, c: '#e0543c' }, { id: 'gugu', g: 'dove', x: -41, y: -11.4, c: '#22b2a6' }, { id: 'river', g: 'river', x: 23, y: -30, c: '#1fa8e8' }, { id: 'subway', g: 'subway', x: 14.6, y: -12.4, c: '#ff8a1f' }, { id: 'bus', g: 'bus', x: 23, y: 1.6, c: '#2fa88a' }];
 
 export const TIERKEY = 'shadowlee.interlude.quality';
 function autoTier(): Tier {
@@ -62,6 +63,7 @@ function autoTier(): Tier {
   if (/RTX|RX [5-9]\d{3}|Radeon Pro|Apple M\d|GTX 1[06-9]|Arc/i.test(gpu) && mem >= 8) return 'high'; if (/Intel|HD Graphics|Mali|Adreno/i.test(gpu)) return /Iris|Xe/i.test(gpu) ? 'medium' : 'low'; return 'medium';
 }
 
+const GUGU_BGM: Record<string, string> = { gugu: 'gugu', clinic: 'gugu', agency: 'gugu', lab: 'gugu_b', crema: 'gugu_b', cell: 'gugu_b' };
 export class World {
   stage!: Stage; ui: Ui; wipe: Wipe; tier: Tier = autoTier(); A: AreaScene | null = null; area = ''; player = new Player(this); npcs = new Npcs(this); t = 0;
   dousha!: Actor; shitsu!: Actor; /** 客人：见过面、用到了才加载 */ guests = new Map<Who, Actor>(); /** 除了豆沙以外的人 */ get others() { return [this.shitsu, ...this.guests.values()]; } keys = new Set<string>(); busy = 0; carry: { kind: Carry; obj: THREE.Object3D } | null = null; modal: Modal | null = null; private overlay = 0;
@@ -82,7 +84,7 @@ export class World {
   async load() {
     const P = this.hooks.progress; P(.04); let n = 0; const wait = <T,>(p: Promise<T>) => p.then(x => { P(.06 + .9 * ++n / 3); return x; }); const start = this.getArea('house');
     const [d, s] = await Promise.all([wait(loadDousha()), wait(loadShitsu()), wait(start)]); if (this.dead) return; this.dousha = d; this.shitsu = s; this.stage.scene.add(d.object, s.object);
-    this.crown = makeCrown(); this.crown.visible = false; this.crown.position.set(.03, .27, 0); this.crown.rotation.z = .18; this.crown.scale.setScalar(1.15); this.phones = makeHeadphones(); this.phones.visible = false; this.phones.position.set(0, .095, -.01); this.phones.scale.set(1.5, 1.35, 1.35); d.headBone?.add(this.crown, this.phones);
+    this.crown = makeCrown(); this.crown.visible = false; this.crown.position.set(.03, .27, 0); this.crown.rotation.z = .18; this.crown.scale.setScalar(1.15); this.phones = makeHeadphones(); this.phones.visible = false; this.phones.position.set(0, .095, -.01); this.phones.scale.set(1.5, 1.35, 1.35); d.headBone?.add(this.crown, this.phones); this.satchel = new Satchel(d, [.2, .8, .02], 1.15);
     this.bind(); this.home = setupHome(this); this.town = setupTown(this); this.far = setupFar(this); setupGugu(this); await this.home.ready; this.enter(await start, 'spawn', AREAS.house.ry * D2R); this.stage.renderer.compile(this.stage.scene, this.stage.camera); this.step(1 / 60); P(1);
   }
   getArea(id: string) { let p = this.cache.get(id); if (!p) { p = this.stage.load(id); p.catch(() => this.cache.delete(id)); this.cache.set(id, p); } this.order = [...this.order.filter(x => x !== id), id]; return p; }
@@ -126,8 +128,9 @@ export class World {
   reach() { this.oneShot('Interact', .7); }
   coin(n: number) { if (!n) return; const o = outdoor(); o.wallet = Math.max(0, o.wallet + n); saveOutdoor(); this.ui.coin(n); if (n > 0) for (let i = 0; i < Math.min(6, n); i++) synthTone(1500 + i * 130, .05, 'square', .03, undefined, i * .06); }
   pay(n: number) { const o = outdoor(); if (o.wallet < n) { this.card(`熊猫币不够了（还剩 ${o.wallet} 枚）。和小室打几局十点半赢点回来吧。`); return false; } o.wallet -= n; saveOutdoor(); this.ui.coin(-n); synthTone(1320, .06, 'square', .05); return true; }
+  satchel: Satchel | null = null;
   /** 收进背包，返回是不是第一次拿到 */
-  gain(id: string, n = 1) { const o = outdoor(), b = (o.bag ??= {}); const first = !b[id]; b[id] = (b[id] ?? 0) + n; saveOutdoor(); return first; }
+  gain(id: string, n = 1) { this.satchel?.bump(); const o = outdoor(), b = (o.bag ??= {}); const first = !b[id]; b[id] = (b[id] ?? 0) + n; saveOutdoor(); return first; }
   pickUp(kind: Carry, obj: THREE.Object3D) { this.dropCarry(true); this.carry = { kind, obj }; this.dousha.object.add(obj); obj.position.set(0, .93, .3); this.ui.holding(kind === 'parcel' ? 'paw' : kind); }
   dropCarry(quietly = false) { if (!this.carry) return; this.carry.obj.removeFromParent(); this.carry = null; this.ui.holding(null); if (!quietly) synthTone(300, .06, 'triangle', .05, 200); }
   flash(col = '#fff', k = 1) { const f = el('', '', 'div', `position:absolute;inset:0;background:${col};z-index:60;pointer-events:none;opacity:${k};transition:opacity .5s`); this.host.appendChild(f); requestAnimationFrame(() => requestAnimationFrame(() => { f.style.opacity = '0'; })); setTimeout(() => f.remove(), 600); }
@@ -189,7 +192,7 @@ export class World {
   step(dt: number) {
     this.t += dt; for (const w of [...this.tweens]) { w.t += dt; const k = Math.min(1, w.t / w.d); w.f(k); if (k >= 1) { this.tweens.splice(this.tweens.indexOf(w), 1); w.end?.(); } } for (const x of [...this.timers]) if ((x.t -= dt) <= 0) { this.timers.splice(this.timers.indexOf(x), 1); x.f(); }
     this.busy = Math.max(0, this.busy - dt); this.modal?.update?.(dt); const view = this.modal?.view?.() ?? null; if (!view) { this.npcs.tick(dt); this.player.move(dt); for (const t of this.ticks) if (t.a === this.area || t.a === '*') t.f(dt); } else for (const t of this.ticks) if (t.a === '*') t.f(dt);
-    this.music(); this.dousha.update(dt); if (!view) for (const a of this.others) if (a.object.visible) a.update(dt); if (!view) { if (this.modalCam) this.modalCam(this.stage.camera, dt); else this.player.camera(dt); } this.dousha.object.visible = view ? true : !this.player.near && !this.home.hidden && !this.modal?.solo; this.lights(dt);
+    this.music(); this.dousha.update(dt); this.satchel?.update(dt); if (!view) for (const a of this.others) if (a.object.visible) a.update(dt); if (!view) { if (this.modalCam) this.modalCam(this.stage.camera, dt); else this.player.camera(dt); } this.dousha.object.visible = view ? true : !this.player.near && !this.home.hidden && !this.modal?.solo; this.lights(dt);
     const it = this.nearest(), q = it?.p(); if (it && q) { const s = this.project(V(q.x, q.y + it.h, q.z)); if (this.player.over && (!s || s.x < .04 || s.x > .96 || s.y < .06 || s.y > .96)) this.ui.showPrompt(null); else this.ui.showPrompt(typeof it.icon === 'function' ? it.icon() : it.icon, s?.x ?? .5, s?.y ?? .5); } else this.ui.showPrompt(null);
     this.ui.update(dt, this.home.bubbleAt(), this.player.moving); if ((this.preT -= dt) < 0 && !this.going) { this.preT = 1e9; if (this.tier !== 'low') for (const n of (NEAR[this.area] ?? []).slice(0, 1)) if (!this.cache.has(n)) void this.getArea(n).then(() => this.evict(), () => {}); }
     if (this.noRender) return; if (this.modal?.calm && !this.wipe.busy) { this.calmT -= dt; if (this.calmT > 0) return; this.calmT = .1; } if (view) this.stage.render(dt, this.me, 3.2, view.scene, view.cam); else { this.stage.camera.updateMatrixWorld(); this.stage.render(dt, V(this.me.x, this.me.y + .8, this.me.z)); }
@@ -199,7 +202,7 @@ export class World {
   zoneGlyph(): Glyph { const m = outdoor().mode; return this.A?.json.outdoor ? m : AREAS[this.area]?.g ?? 'panda'; }
   private music() {
     let id: string | null | undefined = this.modal?.music; if (id === null) { if (this.bgm !== null) { this.bgm = null; score.scene(null); } return; }
-    if (id === undefined) { const m = outdoor().mode, o = m === 'festival' ? 'festival' : m === 'dusk' ? 'outdoor' : 'night_walk'; id = this.area === 'town' ? this.town.music() ?? o : this.far.music(this.area) ?? (this.A?.json.outdoor ? o : this.area === 'house' ? this.houseMusic : 'interlude'); } if (id !== this.bgm) { this.bgm = id; score.scene(id || null); }
+    if (id === undefined) { const m = outdoor().mode, o = m === 'festival' ? 'festival' : m === 'dusk' ? 'outdoor' : 'night_walk'; id = this.area === 'town' ? this.town.music() ?? o : GUGU_BGM[this.area] ?? this.far.music(this.area) ?? (this.A?.json.outdoor ? o : this.area === 'house' ? this.houseMusic : 'interlude'); } if (id !== this.bgm) { this.bgm = id; score.scene(id || null); }
   }
   // ======================================================== 对外（测试和 React 用）
   resize() { this.stage.resize(); }

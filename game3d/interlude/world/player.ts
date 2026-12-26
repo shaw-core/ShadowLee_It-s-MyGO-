@@ -20,6 +20,8 @@ export class Player {
   zoom(d: number) { this.dist = THREE.MathUtils.clamp(this.dist + d * .003, 1.7, 6.5); }
 
   surface(x: number, z: number, from: number, far = 60) { const b = this.w.A?.bvh; if (!b) return -1e9; this.ray.origin.set(x, from, z); this.ray.direction.copy(DOWN); const h = b.raycastFirst(this.ray, THREE.DoubleSide); return h && h.distance < far ? from - h.distance : -1e9; }
+  /** 脚下什么都没有：场景边缘，不让走过去 */
+  private void(x: number, z: number, y: number) { return this.surface(x, z, y + STEP) < y - 4; }
   /** 把人从墙和家具里水平推出来 */
   private push(p: THREE.Vector3) {
     const bvh = this.w.A?.bvh; if (!bvh) return; const s = this.seg;
@@ -36,7 +38,7 @@ export class Player {
     const dir = this.dir.set(0, 0, 0); let want = Math.min(1, Math.hypot(ix, iz)); if (want > .12) { this.goal = null; const s = Math.sin(this.yaw), c = Math.cos(this.yaw); dir.set(c * ix + s * iz, 0, -s * ix + c * iz).normalize(); } else if (this.goal) { dir.set(this.goal.x - this.at.x, 0, this.goal.z - this.at.z); want = 1; if (dir.length() < .12 || this.stuck > .45) { this.goal = null; dir.set(0, 0, 0); want = 0; } else dir.normalize(); } else want = 0;
     if (w.busy > 0) want = 0; const carry = !!w.carry; this.running = !carry && (K.has('ShiftLeft') || K.has('ShiftRight') || w.ui.touchRun); const top = carry ? 1.7 : this.running ? 3.5 : 1.75; const tv = want > .12 ? top * Math.max(.55, want) : 0; this.v += (tv - this.v) * (1 - Math.exp(-dt * (tv > this.v ? 9 : 13))); if (this.v < .04) this.v = 0;
     if (want > .12) { const t = Math.atan2(dir.x, dir.z); this.heading += wrap(t - this.heading) * (1 - Math.exp(-dt * 13)); }
-    const p = this.at, x0 = p.x, z0 = p.z, n = Math.max(1, Math.ceil(this.v * dt / .12)); for (let i = 0; i < n; i++) { const s = this.v * dt / n; if (want > .12) { p.x += dir.x * s; p.z += dir.z * s; } else { p.x += Math.sin(this.heading) * s; p.z += Math.cos(this.heading) * s; } this.push(p); }
+    const p = this.at, x0 = p.x, z0 = p.z, n = Math.max(1, Math.ceil(this.v * dt / .12)); for (let i = 0; i < n; i++) { const s = this.v * dt / n, bx = p.x, bz = p.z; if (want > .12) { p.x += dir.x * s; p.z += dir.z * s; } else { p.x += Math.sin(this.heading) * s; p.z += Math.cos(this.heading) * s; } this.push(p); if (this.ground && this.void(p.x, p.z, p.y)) { if (!this.void(p.x, bz, p.y)) p.z = bz; else if (!this.void(bx, p.z, p.y)) p.x = bx; else { p.x = bx; p.z = bz; } } }
     const went = Math.hypot(p.x - x0, p.z - z0); this.stuck = this.goal && went < this.v * dt * .25 ? this.stuck + dt : 0;
     // 脚下：中心和四周几个点里最高的那块（不高过一级台阶）
     let g = this.surface(p.x, p.z, p.y + STEP); for (const [a, b] of [[.13, 0], [-.13, 0], [0, .13], [0, -.13]]) g = Math.max(g, this.surface(p.x + a, p.z + b, p.y + STEP));

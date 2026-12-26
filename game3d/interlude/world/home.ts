@@ -21,12 +21,12 @@ interface Spot { a: string; p: [number, number, number]; ry: number; clip: Clip;
 /** 小室会待的地方 */
 const SH: Spot[] = [
   { a: 'house', p: [6.45, .44, -1.35], ry: -90, clip: 'Sitting_Idle_Loop', seat: true }, { a: 'house', p: [11.7, .46, -3.17], ry: 0, clip: 'Sitting_Idle_Loop', seat: true },
-  { a: 'house', p: [12.75, 0, -6.6], ry: 180, clip: 'Idle_Loop' }, { a: 'house', p: [8.9, 2.9, -6.4], ry: 30, clip: 'Idle_FoldArms_Loop' }, { a: 'house', p: [9.3, 0, -.75], ry: 0, clip: 'Idle_Loop' },
-  { a: 'base', p: [6.85, 1.24, -3.45], ry: 90, clip: 'Sitting_Idle_Loop', seat: true }, { a: 'up', p: [4.35, 0, -3.1], ry: 180, clip: 'Idle_Loop' }, { a: 'roof', p: [.35, 0, .35], ry: 25, clip: 'Idle_Loop' },
+  { a: 'house', p: [10.4, 0, -7.75], ry: 180, clip: 'Idle_Loop' }, { a: 'house', p: [8.9, 2.9, -6.4], ry: 30, clip: 'Idle_FoldArms_Loop' }, { a: 'house', p: [9.3, 0, -.75], ry: 0, clip: 'Idle_Loop' },
+  { a: 'base', p: [6.85, 1.24, -3.45], ry: 90, clip: 'Sitting_Idle_Loop', seat: true }, { a: 'up', p: [3.0, 0, -3.6], ry: 160, clip: 'Idle_Loop' }, { a: 'roof', p: [.35, 0, .35], ry: 25, clip: 'Idle_Loop' },
 ];
 /** 海月薰和来做客的人会待的地方（和别人错开） */
 const KA: Spot[] = [
-  { a: 'house', p: [10.4, 5.8, -3.0], ry: 200, clip: 'Idle_Loop' }, { a: 'house', p: [10.2, 0, -4.9], ry: 170, clip: 'Idle_Talking_Loop' }, { a: 'house', p: [11.2, 2.9, -3.3], ry: 60, clip: 'Idle_Loop' }, { a: 'house', p: [6.45, .44, -2.2], ry: -90, clip: 'Sitting_Idle_Loop', seat: true },
+  { a: 'house', p: [10.4, 5.8, -3.0], ry: 200, clip: 'Idle_Loop' }, { a: 'house', p: [11.35, 0, -4.5], ry: 15, clip: 'Idle_Talking_Loop' }, { a: 'house', p: [11.2, 2.9, -3.3], ry: 60, clip: 'Idle_Loop' }, { a: 'house', p: [6.45, .44, -2.2], ry: -90, clip: 'Sitting_Idle_Loop', seat: true },
   { a: 'base', p: [2.6, 1.2, -5.6], ry: 150, clip: 'Idle_Loop' }, { a: 'roof', p: [-2.6, 0, -.2], ry: 60, clip: 'Idle_Loop' }, { a: 'up', p: [1.4, 0, -.95], ry: 20, clip: 'Idle_Loop' }, { a: 'house', p: [5.4, 0, -4.4], ry: 140, clip: 'Idle_Loop' }, { a: 'house', p: [13.6, 0, -4.2], ry: -60, clip: 'Idle_Loop' }, { a: 'base', p: [4.2, 1.2, -7.4], ry: 30, clip: 'Idle_Loop' },
 ];
 export interface HomeCtl { ready: Promise<void>; hidden: boolean; kaoruFree: boolean; bubbleAt(): { x: number; y: number } | null; pushers(): { x: number; y: number; z: number; r: number }[]; dispose(): void; sayBy(who: Who, l: readonly string[], sec?: number): void; cards(): void; throne(): void; run: StreamRun | null; ship: any; phase: string; cardGame: any; releaseKaoru(): Promise<void>; /** 请客人来家里玩（换一天就回去） */ invite(who: Guest): Promise<void>; guest(who: Who): Promise<Actor | null>; put(who: Who, s: Spot | null): void }

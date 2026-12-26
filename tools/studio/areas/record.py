@@ -29,7 +29,7 @@ def build():
     ch = G(); ch.add(lathe([(0, .3), (.3, .32), (.42, .5), (.44, .8), (.36, 1.1), (.33, 1.1), (.4, .8), (.38, .54), (.26, .42), (0, .4)], 26, -250, 70, col=False), 'plain', 0xf4f0e8, a=.4, col=False); ch.add(sphere(.3, 20, 10, .35), 'leather', 0xff7a4a, (0, .46, 0), col=False); ch.add(cyl(.03, .32, 12), 'metal', STEEL, col=False); ch.add(cyl(.25, .02, 24), 'metal', STEEL, col=False); ch.parts[0]['g'].col = cbox(.8, .9, .8, (0, .45, 0)); a.place(ch, -2.85, 0, 1.0, 60); a.place(round_table(.24, .5, OAK, DARK), -2.95, 0, .15); a.add(rug(1.5, 1.5, 0xe8a83a, 0x35508a, True), None, at=(-2.8, 0, .95)); a.place(guitar(0xe8483a), -3.3, 0, -.9, 90); a.place(amp(.6, .5), -3.35, 0, -1.6, 90)
     for x, z in ((-1.6, -.9), (.6, -.9), (-1.0, 1.6), (1.6, 1.6)): a.place(pendant(0xf0b040, .18, .6, 10), x, H, z); a.light(x, H - .72, z, 0xffd0a0, 44, .12)
     [a.add(decal(n, .52), None, at=(x, 2.0, D_ / 2 - .012), ry=180) for n, x in (('po_idol', 3.28),)]; a.place(plant_pot(.18, .3, 14, .55, .08, pot=0x3f8cb0), -3.35, 0, 2.7)
-    a.dyn('keeper', mascot(12, 1.25, up=0.5), (-.6, 0, -2.6), 0, npc=2); a.dyn('npc0', mascot(17, 1.25), (1.0, 0, 1.45), 180, npc=2)
+    a.dyn('keeper', mascot(12, 1.25, up=0.76), (-.6, 0, -2.6), 0, npc=2); a.dyn('npc0', mascot(17, 1.25), (1.0, 0, 1.45), 180, npc=2)
     a.probe(-3.2, 2.6, -1.2, 2.6, 0, 1.0)
     for n, p in dict(spawn=(dx, 0, 2.2), exit=(dx, 0, 2.75), counter=(-1.6, 0, -1.3), chair=(-2.2, 0, 1.3), chairSeat=(-2.85, .52, 1.0), bins=(-.15, 0, 1.5), wall=(2.5, 0, .5)).items(): a.spot(n, *p)
     a.meta = dict(refl=[dict(p=(0, 1.6, 1.5), a=(-3.7, 0, -3.1), b=(3.7, 3.0, 3.1))], exp=dict(dusk=1.1, night=1.1, rain=1.1, festival=1.1), neon=1); return a

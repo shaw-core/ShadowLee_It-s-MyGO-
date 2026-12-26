@@ -578,6 +578,57 @@ const T: TrackDef[] = [
     bass: { inst: 'sub', style: 'long', vol: 0.3 },
     drums: { kick2: 'x...............', crackle: 'x...x...x...x...', vol: 0.26 },
   },
+  // ---------------- 神社：巫女和石阶。小调、五声音阶、钢琴快句，后半段升小三度再唱一遍 ----------------
+  {
+    id: 'shrine', title: '朱红与石阶', bpm: 138, space: 0.5,
+    chords: [
+      'Em', 'Em', 'Cmaj7', 'D', 'Em', 'Em', 'Cmaj7', 'D B7',
+      'C', 'D', 'Em', 'Em', 'C', 'D', 'G', 'B7', 'C', 'D', 'Bm7', 'Em', 'Am7', 'Bm7', 'C D', 'Em',
+      'Eb', 'F', 'Gm', 'Gm', 'Eb', 'F', 'Bb', 'D7', 'Eb', 'F', 'Dm7', 'Gm', 'Cm7', 'Dm7', 'Eb F', 'Am7 B7'],
+    lead: { inst: 'piano', vol: 0.4, bars: [
+      'e5 - f#5 g5 b5 - g5 f#5', 'e5 - b4 - e5 f#5 g5 b5', 'c6 - b5 g5 e5 - g5 b5', 'a5 - f#5 - d5 - f#5 a5',
+      'b5 - e6 - d6 b5 g5 b5', 'e5 - f#5 g5 f#5 e5 b4 .', 'c5 e5 g5 b5 c6 - b5 g5', 'f#5 - a5 - f#5 - d#5 -',
+      'g5 - - f#5 g5 - b5 -', 'a5 - - f#5 d5 - e5 f#5', 'g5 - e5 - - b4 e5 f#5', 'g5,a5 g5 f#5 e5 - - . .',
+      'g5 - - f#5 g5 - c6 -', 'b5 - a5 - f#5 - a5 -', 'b5 - d6 - b5 a5 g5 a5', 'f#5 - - - d#5 - f#5 -',
+      'e6 - - d6 b5 - g5 -', 'd6 - - b5 a5 - f#5 -', 'b5 - a5 f#5 d5 - f#5 a5', 'g5 - - f#5 e5 - b4 -',
+      'c5 e5 g5 - a5 - g5 e5', 'd5 f#5 a5 - b5 - a5 f#5', 'g5 - c6 - a5 - d6 -', 'e6 - - - - - b5 d6',
+      'bb5 - - a5 bb5 - d6 -', 'c6 - - a5 f5 - g5 a5', 'bb5 - g5 - - d5 g5 a5', 'bb5,c6 bb5 a5 g5 - d6 - -',
+      'eb6 - d6 bb5 g5 - bb5 -', 'd6 - c6 - a5 - c6 -', 'd6 - f6 - d6 c6 bb5 c6', 'a5 - - - f#5 - a5 -',
+      'g6 - - f6 d6 - bb5 -', 'f6 - - d6 c6 - a5 -', 'd6 - c6 a5 f5 - a5 c6', 'bb5 - - a5 g5 - d5 -',
+      'eb5 g5 bb5 - c6 - bb5 g5', 'f5 a5 c6 - d6 - c6 a5', 'bb5 - eb6 - c6 - f6 -', 'e6 - d6 c6 b5 - a5 f#5'] },
+    lead2: { inst: 'flute', vol: 0.15, bars: [...Array(16).fill('.'),
+      'g5 - - - e5 - - -', 'f#5 - - - a5 - - -', 'f#5 - - - b4 - - -', 'e5 - - - - - - -', 'e5 - - - c5 - - -', 'f#5 - - - d5 - - -', 'e5 - - - f#5 - - -', 'g5 - - - - - - -',
+      'g5 - - - bb5 - - -', 'a5 - - - c6 - - -', 'bb5 - - - g5 - - -', 'g5 - - - bb5 - - -', 'bb5 - - - g5 - - -', 'a5 - - - f5 - - -', 'bb5 - - - d6 - - -', 'f#5 - - - a5 - - -',
+      'bb5 - - - g5 - - -', 'a5 - - - f5 - - -', 'a5 - - - f5 - - -', 'g5 - - - - - - -', 'g5 - - - eb5 - - -', 'a5 - - - f5 - - -', 'g5 - - - a5 - - -', 'c6 - - - d#5 - - -'] },
+    arp: { inst: 'pluck', style: 'up16', vol: 0.12, oct: -1 },
+    pad: { inst: 'pad', vol: 0.09, from: 24 },
+    bass: { inst: 'softbass', style: 'octave', vol: 0.3, from: 4 },
+    drums: { from: 8, kick2: 'x.....x.x.......', rim: '....x..x....x...', shaker: 'x.x.x.x.x.x.x.x.', fill: { rim: '....x..x..x.x.xx' }, vol: 0.3 },
+  },
+  // ---------------- 咕咕诊所 / 事务所：窗明几净，但是哪里怪怪的（侦探片味的轻爵士） ----------------
+  {
+    id: 'gugu', title: '好评如潮', bpm: 116, swing: 0.2, space: 0.4,
+    chords: ['Am9', 'Dm9', 'E7', 'Am9', 'Fmaj7', 'Dm7', 'Bm7b5 E7', 'Am9', 'Dm9', 'G7', 'Cmaj9', 'Fmaj7', 'Bm7b5', 'E7', 'Am9', 'E7'],
+    lead: { inst: 'epiano', vol: 0.32, bars: [
+      '. e5 . g5 - e5 c5 .', 'd5 - f5 - e5 . . .', '. g#5 . b5 - g#5 e5 .', 'a5 - - e5 c5 . . .',
+      '. a5 . c6 - a5 e5 .', 'f5 - e5 d5 - a4 . .', 'd5 - f5 a5 g#5 - e5 -', 'a5 - . a4 . . . .',
+      '. d5 f5 a5 - c6 a5 f5', 'b5 - g5 - d5 - . .', '. e5 g5 b5 - d6 b5 g5', 'a5 - e5 - c5 - . .',
+      '. d5 f5 a5 - f5 d5 b4', 'e5 - g#5 - b5 - d6 -', 'c6 - b5 a5 - e5 . .', 'g#4 - b4 - e5 - . .'] },
+    arp: { inst: 'pluck', style: 'off8', vol: 0.12, oct: 0 },
+    bass: { inst: 'softbass', style: 'rootFifth', vol: 0.34 },
+    drums: { kick2: 'x.....x.x.......', rim: 'x..x..x...x.x...', shaker: 'x.x.x.x.x.x.x.x.', vol: 0.26 },
+  },
+  // ---------------- 诊所地下 / 火葬场：踮着脚走路 ----------------
+  {
+    id: 'gugu_b', title: '踮脚走', bpm: 96, swing: 0.22, space: 0.55,
+    chords: ['Cm', 'Cm', 'Ab7', 'G7', 'Cm', 'Fm6', 'Ab7 G7', 'Cm'],
+    lead: { inst: 'pluck', vol: 0.34, bars: [
+      'c5 . eb5 . g5 . f#5 .', 'g5 . . eb5 c5 . . .', 'ab5 . g5 . gb5 . eb5 .', 'd5 . b4 . g4 . . .',
+      'c5 . eb5 . g5 . b5 .', 'c6 . ab5 . f5 . d5 .', 'eb5 . gb5 . f5 . d5 b4', 'c5 . . g4 c5 . . .'] },
+    lead2: { inst: 'bell', vol: 0.1, bars: ['. . . . . . . .', '. . . . . . g6 f#6', '. . . . . . . .', '. . . . . b5 d6 g6', '. . . . . . . .', '. . . . . . ab6 g6', '. . . . . . . .', '. . . . . . . c7'] },
+    bass: { inst: 'softbass', style: 'half', vol: 0.36 },
+    drums: { kick2: 'x.......x.......', rim: '....x.....x.x...', hat: '..x...x...x...x.', vol: 0.24 },
+  },
   // ---------------- 夏日祭：笛子 + 太鼓 ----------------
   {
     id: 'festival', title: '夏日祭', bpm: 112, space: 0.5,

@@ -293,3 +293,12 @@ def critter(kind='bear', c=0xb98a5a, top=0x4a8ad0, prop=None, belly=0xfff4e4, s=
     if prop == 'book': A(prism([(-.12, .03), (0, 0), (.12, .03), (.12, .045), (0, .015), (-.12, .045)], .15, col=False), 'paper', 0xf08a5a, (0, .34, .26), rx=30)
     if prop == 'headphones': A(tube(bez((-.27, hy + .02, 0), (-.27, hy + .4, 0), (.27, hy + .4, 0), (.27, hy + .02, 0), n=14), .016, 8), 'plain', 0xffffff); [A(cyl(.065, .05, 16, bev=.014), 'plain', 0xff6aa0, (x * .285 - .025, hy + .02, 0), rz=-90) for x in (-1, 1)]
     return G().add(g, None, sc=s)
+
+
+def manual(w=1.24, octs=4, d=.145):
+    """琴键：y=0 是白键顶面，z=0 是键的中线，人在 −z 侧。和 instruments.ts 里 kx() 的排法一致（低音在 +x）"""
+    g = G(); n = octs * 7; k = w / n; g.b(w, .034, d, 'plain', 0xfffaf0, 0, -.034, 0, r=.004, a=.3, col=False)
+    for i in range(1, n): g.b(.0016, .002, d - .004, 'plain', 0x8a8478, w * (.5 - i / n), -.001, 0, col=False)
+    for o in range(octs):
+        for wi in (.6, 1.75, 3.6, 4.65, 5.75): g.b(k * .56, .016, d * .62, 'plain', 0x1a1820, w * (.5 - (o * 7 + wi + .5) / n), 0, d * .19, r=.003, a=.35, col=False)
+    return g
