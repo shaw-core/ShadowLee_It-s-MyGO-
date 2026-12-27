@@ -14,14 +14,12 @@ https://shaw-core.github.io/ShadowLee_It-s-MyGO-/
 | 分支 | 预览地址 |
 | --- | --- |
 | 全部分支（目录页） | https://shaw-core.github.io/ShadowLee_It-s-MyGO-/preview/ |
-| `astra/overhaul` | https://shaw-core.github.io/ShadowLee_It-s-MyGO-/preview/astra-overhaul/ |
-| `claude/festive-bardeen-zw76y0`（间章重建，推送后可用） | https://shaw-core.github.io/ShadowLee_It-s-MyGO-/preview/claude-festive-bardeen-zw76y0/ |
 
 以后新开的游戏分支也会自动有预览，地址是 `/preview/<分支名>/`（分支名里的 `/` 换成 `-`）。分支合并进 `main` 后，它的预览会自动下线。每个预览版的存档各自独立，不影响正式版。
 
 建议使用桌面端 Chrome、Edge 或其他现代浏览器，并开启声音以获得完整体验。
 
-当前版本：**v0.49.0**
+当前版本：**v0.50.0**
 
 ---
 
@@ -57,6 +55,19 @@ https://shaw-core.github.io/ShadowLee_It-s-MyGO-/
 进入三维的浮空岛屿，选择不同的李豆沙形象进行探索。室友姐会一直跟在身后。
 
 不同角色外观不仅是视觉差异。某些角色可能拥有与世界系统不同的关系，并能够触发普通角色无法触发的内容。
+
+### 间章 · 她们的日子（3D 箱庭）
+
+通关后，在她们的房间里点开墙上的照片，就能走进她们住的那座小镇。没有任务清单，想去哪儿就去哪儿。
+
+* **家**：地上三层加一层地下影院。客厅、厨房、厕所直播间、卧室、客房、阁楼、晾衣台都能走进去，架子上可以亲手摆放收集来的东西。认识的人可以请来玩、留宿，也可以开一场派对。
+* **小镇**：便利店、公园、神社、河堤和咕咕街都走着去；商店街、海边、电玩城、Livehouse 坐地铁去，车厢里也能走动。天色有傍晚、夜晚、雨天和夏日祭四种。
+* **桌游**：情书对决（2–4 人）、黑白10点半（2–5 人）、熊猫小路、熊猫铭刻。先选游戏，再选和谁一起玩。
+* **厕所大战**：弹幕肉鸽。早期合租，只能在厕所里直播，而直播就是和观众打一场弹幕战。每局随机抽章节、关卡和 Boss，路上的选择通向四个结局；四个难度，可以换主控和对手。
+* **电玩城**：三种音乐游戏、赛车、娃娃机、推币机、大头贴。音乐游戏用的是随身听里的歌。
+* **大屏幕**：客厅、地下影院和 Livehouse 的屏幕能直接逛哔哩哔哩，鼠标点屏幕操作（需要联网）。
+* **乐器**：钢琴、吉他、贝斯、架子鼓和一台真的能调音色的合成器。
+* **熊猫币**：一开始有 50 枚，几乎所有游戏都能赚。
 
 ### 剧情与手账
 
@@ -106,6 +117,25 @@ https://shaw-core.github.io/ShadowLee_It-s-MyGO-/
 | 转动视角 / 缩放  | 拖动鼠标 / 滚轮          |
 | 暂停        | `Esc`               |
 
+### 间章（3D 箱庭）
+
+| 操作        | 按键                  |
+| --------- | ------------------- |
+| 移动 / 跑    | `WASD` 或方向键 / 按住 `Shift` |
+| 转动视角 / 远近 | 拖动鼠标 / 滚轮          |
+| 互动        | `E` / `Space`       |
+| 地图        | `Tab`               |
+| 背包        | `B`                 |
+| 菜单 / 返回   | `Esc`               |
+
+手机和平板上用左下角的摇杆和右下角的按钮。
+
+| 音乐游戏 | 按键 |
+| --- | --- |
+| 太鼓 | 咚 `F` `J`，咔 `D` `K` |
+| 圆屏机 | 左半圈 `E` `S` `X`，右半圈 `U` `K` `N`（选歌页左下角可以换） |
+| 滑条机 | `A` `S` `D` `F` `G` `H` `J` `K` `L` `;`，抬手 `空格` 或 `↑` |
+
 ### 对话
 
 | 操作        | 按键                  |
@@ -122,7 +152,7 @@ https://shaw-core.github.io/ShadowLee_It-s-MyGO-/
 | --------- | ------------------- |
 | 掏出随身听     | `M`（或主菜单 / 暂停菜单里的「随身听」） |
 
-每个场景都有自己的原创配乐；想听那几首 8bit 歌，就掏出随身听，场景配乐会自动安静下来。
+每个场景都有自己的配乐；想听那几首 8bit 歌，就掏出随身听，场景配乐会自动安静下来。
 
 音量、画质（流畅 / 均衡 / 精致）、减少晃动、对话速度等可以在「设置」里调整。
 
@@ -149,6 +179,12 @@ https://shaw-core.github.io/ShadowLee_It-s-MyGO-/
 
 * Node.js 18 或更高版本
 * npm
+
+### 直接打开
+
+装好 Node.js 后，Windows 双击 `开始玩.bat`，macOS 双击 `开始玩.command`。第一次会自动安装依赖，然后在浏览器里打开游戏。
+
+想不通关直接进间章看看，本地启动后把地址栏最后改成 `/ShadowLee_It-s-MyGO-/dev/villa.html`（只有本地能用，线上没有这个页面）。
 
 ### 安装依赖
 
@@ -201,8 +237,10 @@ npm run preview
 ├── core/              # 存档、音频（场景配乐合成器 + 随身听）、语音识别、进度统计
 ├── game2d/            # 第一章：像素画库、角色、关卡、物理、场景
 ├── game3d/            # 第二章：关卡、角色、场景与风格
+│   └── interlude/     # 间章：world 玩法、gfx 画面、arcade 电玩城
 ├── story/             # 两章剧本、过场分镜、手账条目、同伴台词
 ├── dev/               # 开发用的预览页与关卡可达性校验
+├── tools/studio/      # 间章的离线美术管线（建模、烘焙光照、导出）
 ├── App.tsx            # 游戏主流程
 ├── constants.ts       # 共享资源
 ├── music.ts           # 随身听里的曲目
@@ -214,40 +252,50 @@ npm run preview
 
 ## 当前版本特色
 
-### 间章场景重制
+### v0.50（间章重建）
+
+* 间章除豆沙和小室的模型外全部重做：三层的家和地下影院、连成一片的小镇、咕咕街、地铁车厢、商店街店铺、海边、电玩城和 Livehouse。玩法见上面的「间章 · 她们的日子」。
+* [实景与玩法截图](docs/qa/interlude_v050/) · [设计说明](docs/INTERLUDE_DESIGN.md)
+
+<details>
+<summary>重建前的间章（v0.35–v0.49）</summary>
+
+#### 间章场景重制
 
 * 海湾渔船、海鸟、河堤芦花与神社落水随场景变化。[客厅侧景](docs/qa/astra/art/rooms/after/side.jpg) · [海湾](docs/qa/astra/art/after/beach-dusk-boat.jpg) · [四种天色实走](docs/qa/astra/art/walk/)
 * 客厅和卧室的[采光对照](docs/qa/astra/art/rooms/)覆盖窗边、沙发、餐桌和床边。住宅街、站台和便利店新增的木作、布料、窗景和街边陈设均用项目代码生成。
 * 商店街补齐二楼阳台、檐下灯箱、投影和店内陈列。唱片封面、对街倒影、铺装和摊位细节由代码原创绘制。
 * [重制计划与实测](docs/ASTRA_ART_PLAN.md) · [同机位改动前](docs/qa/astra/art/before/) · [改动后](docs/qa/astra/art/after/)
 
-### v0.44（间章视觉）
+#### v0.44（间章视觉）
 
 * 从家门口的交互标记到地铁选站，把斜切纸片、星形票孔和套色图形用在界面、车票、铺装和店招上。图形由项目自行绘制，按键、奖励和人物造型保持原样。
 * [间章实景与车票](docs/qa/astra/print/) · [v0.43 步行路线](docs/qa/astra/walk/dusk/)
 
-### v0.38 至 v0.43（间章）
+#### v0.38 至 v0.43（间章）
 
 * 走近门框时镜头会让开，落脚的阴影贴合实际踏面。树荫会投到衣服和头发上，走到窗边或路灯下，人物的受光也会跟着变。
 * 在商店街看看橱窗和行人，去电玩城试试抓娃娃机和推币台，或沿河堤走下台阶。傍晚的风会吹动树冠和晾晒的衣服，鞋印会留在沙滩上，直到被潮水冲淡。
 * [精修计划与验收](docs/ASTRA_PLAN.md) · [四种天色下的步行路线](docs/qa/astra/walk/) · [机台近景](docs/qa/astra/machines/)
 * 本轮新增模型、纹理和动态效果由项目代码生成，沿用现有授权素材。原作者与许可见下方署名。
 
-### v0.37 系列（间章）
+#### v0.37 系列（间章）
 
 * 加深室内木纹、布料和街区细节，重做沿海天际线、夜窗与火车车厢。新增几何、纹理和光照均由项目代码生成，沿用原有模型和天空素材。
 * [探索实景](docs/qa/astra/refined/) · [海湾与夜间街景](docs/qa/astra/light/)
 
-### v0.36 系列（间章）
+#### v0.36 系列（间章）
 
 * 更新家具、植被、店面和站台，用不同的光泽表现木料、金属、玻璃与织物。河流与海面会映出周围景物。
 * [场景对照](docs/qa/astra/world/) · [各处入口实景](docs/qa/astra/entries/)
 
-### v0.35 系列（间章）
+#### v0.35 系列（间章）
 
 * 二楼挂历可切换傍晚、夜晚、雨天和夏日祭，窗外天色、客厅和卧室的光影随之变化。
 * 商店街、地铁等 11 个地点增加了材质和环境细节，调整了进出门、上楼和乘车返程的交互。
 * 点开第一张照片后才加载间章，档案馆也改为按需加载。[同机位对照和流程截图](docs/qa/astra/)
+
+</details>
 
 ### v0.14.0（大更新）
 
@@ -258,7 +306,7 @@ npm run preview
 * 新的对话系统：立绘表情、打字机、纸条卡片、回看、自动与快进。
 * 新增《豆沙的手账》、关卡选择、结算页、暂停菜单与设置（音量 / 画质 / 减少晃动 / 对话速度）。
 * 进度改为本地存档，下次打开会从上次的位置继续。
-* 每个场景都有原创配乐（现场合成）；原来的 BGM 变成了一个随身听小道具。
+* 章节里的每个场景都有原创配乐（现场合成）；原来的 BGM 变成了一个随身听小道具。
 * 第二章关卡之间加入 3D 分镜漫画，背景加入整块漂浮的街区。
 * 真结局变成「她们的房间」：通关第一章即可进入（2D），通关第二章后可以切换到 3D。
 
@@ -298,20 +346,73 @@ npm run preview
 
 真结局房间电脑里的语音与表情包来自粉丝站「沙按钮」（[lu-91015/shadowlee.github.io](https://github.com/lu-91015/shadowlee.github.io)），已获二创授权，来源为李豆沙的直播与 B 站投稿。
 
-间章里豆沙的 3D 模型是 psplive 官方的「熊猫大墨镜」李豆沙（[模之屋](https://www.aplaybox.com/details/model/hgdYl3dKSMjn)），版权归 psplive 所有，模型制作：MoyerWind。仅用于本非商业同人游戏，请勿从本仓库单独取用、再分发或移植该模型。
+### 角色模型的使用限制
 
-间章里小室的 3D 模型由 VRoid Studio 官方样例模型（AvatarSample A / J / Y / S，© pixiv，条款允许改造与再分发）拼接改色而成。人物动作来自 Quaternius 的 [Universal Animation Library 1 / 2](https://quaternius.com/)（CC0）。
+**豆沙的 3D 模型版权不属于本项目，只用于在这个非商业同人游戏里展示。请不要从本仓库或游戏网页里提取、再分发、改造、移植它，也不要用于其他作品、商业用途或模型训练。其他角色的形象同样归各自的权利人所有，请不要把替身模型拿去代表官方形象。**
 
-间章的房子和街道来自 Comicaroid（[@yuuuusukeeee](https://sketchfab.com/yuuuusukeeee)）的漫画背景模型，CC BY 4.0：
-- This work is based on "[House_[1F interior]](https://sketchfab.com/3d-models/house-1f-interior-160df5b536274da5805ed969aea8afc2)" by yuuuusukeeee licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/)
-- This work is based on "[House_[exterior]](https://sketchfab.com/3d-models/house-exterior-7023194f8bb44f398329005a2848c8ae)" by yuuuusukeeee licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/)
-- This work is based on "[Street_[town]](https://sketchfab.com/3d-models/street-town-f6ffeb1103814fd08f093c21575776e5)" by Comicaroid licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/)
+| 角色 | 公开版用的模型 | 权利人与制作 |
+| --- | --- | --- |
+| 豆沙 | psplive 官方「熊猫大墨镜」李豆沙（[模之屋](https://www.aplaybox.com/details/model/hgdYl3dKSMjn)） | 版权归 psplive 所有，模型制作：MoyerWind |
+| 小室 | 由 VRoid Studio 官方样例模型（AvatarSample A / J / Y / S）拼接改色 | © pixiv，条款允许改造与再分发 |
+| 海月薰、露蒂丝、秋凛子、南町、病院坂灵 | 本项目自己做的替身 | 身体和脸型来自 VRoid Studio 官方样例模型（© pixiv），头发、眼睛、服装和配件由 `tools/studio/people.py`、`people2.py` 生成，不含任何原模型的数据。角色形象归 psplive 及各自的权利人所有 |
 
-（改动：拼在一起、把房子放进街道里的一块空地、拿掉厕所门板、换成卡通材质并压缩。）间章的卡牌小游戏卡面用的是粉丝站「沙按钮」的表情包（已获二创授权）。
+原模型在得到权利人书面同意之前不会放进本仓库，也不会出现在公开网页里：
 
-间章里的搪瓷锅、盆栽、台灯、小黄鸭和手柄来自 [Poly Haven](https://polyhaven.com/)（CC0），熊猫玩偶来自 [Mint](https://mint.gg/free-3d-models/plush-panda-toy)（CC0）。详见[道具来源清单](public/interlude/props/LICENSE.txt)。本次场景更新复用项目内的街道贴图，新增的窗格、铺装与阴影由程序绘制。
+* 海月薰 3D 模型制作：婷_TiNg-，形象：海月薰kaoru / psplive。
+* 露蒂丝 3D 模型制作：Yueou，形象：露蒂丝 / psplive。
+* 南町 3D 模型制作：仔细，MMD 化：凉拌白开，形象：南町 / psplive。
 
-人物体素模型的画法参考了 [@Douglath](https://github.com/Douglath) 的开源 skill [voxel-chibi-character](https://github.com/Douglath/voxel-chibi-character)（代码与文档为 Apache-2.0）。本项目只借鉴其中的画法规则，没有复制该仓库或其角色模型包里的任何角色资产。未经许可，请勿将本项目整体或其中的原创内容用于商业用途。
+如果您是权利人，希望调整或撤下任何内容，请通过 GitHub Issues 联系，会尽快处理。
+
+### 间章的其他素材
+
+* 房子、街道、店铺、道具和贴图都由 `tools/studio/` 里的脚本从零生成，光照用 Blender Cycles 离线烘焙。
+* 人物的动作由 `game3d/interlude/motion.ts` 实时计算。
+* 镇上出现的吉祥物（Kimo熊、卡波恰、果冻鱼、打吊针等）参考了 psplive 各位主播的粉丝形象，形象归 psplive 及各自的权利人所有，模型是本项目自己做的。
+* 招牌和标识上的中文使用 Noto Sans CJK（SIL Open Font License 1.1）。
+* 卡牌小游戏的卡面用的是粉丝站「沙按钮」的表情包（已获二创授权）。
+* 神社里的一些小彩蛋致敬了上海爱丽丝幻乐团的《东方Project》，配乐是本项目的原创曲，没有使用原曲。
+* 诊所、火葬场和事务所是恶搞设定，与任何真实机构无关。
+* 家里电视和 Livehouse 大屏幕上的视频由哔哩哔哩官方外链播放器播放，内容归原作者所有。
+
+### 间章的背景音乐
+
+以下曲子来自 [PeriTune](https://peritune.com/)（作曲：むつき醒），都是 2026 年 2 月以前发布的版本，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 使用。改动：转成 mp3、统一音量、为了循环在末尾接了开头 3 秒。神社、电玩城、咕咕街、赛车和厕所大战的其余曲子是本项目自己写的。
+
+<details>
+<summary>曲目表</summary>
+
+| 用在哪里 | 曲名 |
+| --- | --- |
+| 家·傍晚 | [Laid Back3](https://peritune.com/blog/2021/04/06/laid_back3/) |
+| 家·夜晚 | [Gentle Theme2](https://peritune.com/blog/2018/11/21/gentle_theme2/) |
+| 傍晚的街上 | [Ramble](https://peritune.com/blog/2015/10/09/ramble/) |
+| 夜路、雨天 | [Recollection](https://peritune.com/blog/2022/05/03/recollection/) |
+| 咕咕诊所 | [NoWay3](https://peritune.com/blog/2018/10/06/noway3/) |
+| 诊所地下 | [Spook4](https://peritune.com/blog/2018/09/28/spook4/) |
+| 咕咕侦探事务所 | [Investigation2](https://peritune.com/blog/2016/01/17/investigation2/) |
+| 咕咕火葬场 | [Puppet](https://peritune.com/blog/2016/08/30/puppet/) |
+| 夏日祭 | [Ohayashi2](https://peritune.com/blog/2020/09/13/ohayashi2/) |
+| 咖啡店 | [Coffee Lounge](https://peritune.com/blog/2016/08/17/coffee_lounge/) |
+| 唱片店 | [Verdure2](https://peritune.com/blog/2016/08/27/verdure2/) |
+| 海边 | [Resort5](https://peritune.com/blog/2021/08/09/resort5/) |
+| 地铁 | [Sparkle](https://peritune.com/blog/2015/08/14/sparkle/) |
+| 商店街 | [RetroRoman City](https://peritune.com/blog/2021/07/20/retroroman_city/) |
+| 终点站 | [RainDrop](https://peritune.com/blog/2022/07/11/raindrop/) |
+| 熊猫小路 | [Hanagoyomi2](https://peritune.com/blog/2021/03/29/hanagoyomi2/) |
+| 熊猫铭刻 | [Michikusa3](https://peritune.com/blog/2019/11/05/michikusa3/) |
+| 黑白10点半 | [TaishoRoman Theme2](https://peritune.com/blog/2020/11/19/taishoroman_theme2/) |
+| 情书对决 | [Afternoon Garden](https://peritune.com/blog/2022/07/16/afternoon_garden/) |
+| 厕所大战 第二层 | [Battle Fun](https://peritune.com/blog/2021/04/13/battle_fun/) |
+| 厕所大战 第二层 Boss | [Thunderclap](https://peritune.com/blog/2021/06/30/thunderclap/) |
+| 厕所大战 最后的 Boss | [BattleField5](https://peritune.com/blog/2020/08/25/battlefield5/) |
+| 厕所大战 最后一层 | [Rapid5](https://peritune.com/blog/2021/03/15/rapid5/) |
+
+</details>
+
+人物体素模型的画法参考了 [@Douglath](https://github.com/Douglath) 的开源 skill [voxel-chibi-character](https://github.com/Douglath/voxel-chibi-character)（代码与文档为 Apache-2.0）。本项目只借鉴其中的画法规则，没有复制该仓库或其角色模型包里的任何角色资产。
+
+未经许可，请勿将本项目整体或其中的原创内容用于商业用途。
 
 ---
 
@@ -392,3 +493,4 @@ Made with React, TypeScript and Three.js.
 - v0.18.0：可玩性样板——第二章切换图层不再让人头晕，改成在线框层待久了才会晕；第一章第 2 话、第二章第 2 关按「一关只讲一件事」重做。说明见 `docs/GAMEPLAY_v0.18.md`。
 - v0.18.1：「七点」不再是开播时间——钟停在豆沙发「马上开播」动态的那一刻；客厅的钟换成熊猫闹钟；手账和弹幕补上直播间的梗与室友姐的日常小事；真结局房间的电脑里可以看概念 MV《折纸的世界-二人的房间》，还多了一个装着豆沙语音和表情包的「沙按钮」；第 6 话弹幕里飘表情包，第二章摸熊猫时豆沙会说话，档案馆的电视墙里藏着两台小电视。
 - v0.18.2：隐藏档案馆里的 Kimo熊 躲进了角落的一台旧电视，敲一下才会现身（「……被你发现了啊。」），世界随之变成黑白的那一层，Kimo熊会回答关于档案馆的问题；入口的「小电视」彩蛋换到更显眼的大屏上。
+- v0.50.0：间章整个重建。家变成地上三层加地下影院，厕所大战改成随机章节的多结局肉鸽，家门口是一座能连着走完的箱庭小镇，新增咕咕街、地铁车厢、店铺室内；画面换成离线烘焙光照加卡通渲染；桌游、厕所大战、电玩城和街上的小游戏都重做了表现。详见 `docs/CHANGELOG.md` 与 `docs/INTERLUDE_DESIGN.md`。

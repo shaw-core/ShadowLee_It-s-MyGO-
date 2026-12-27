@@ -432,3 +432,5 @@ if (import.meta.env.DEV) (window as any).__walkman = walkman;
 /** 给 3D 间章用的原始合成器（钢琴、直播节奏） */
 export const synthTone = tone;
 export const synthNoise = noise;
+/** 连续的声音（赛车引擎、合成器）自己接节点用 */
+export const synthOut = () => { const c = ac(); return c && master ? { ctx: c, out: master } : null; };

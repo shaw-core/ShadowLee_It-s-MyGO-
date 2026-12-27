@@ -11,6 +11,7 @@ import { UAUA_TRACK } from '../music';
 import { useSave } from '../core/save';
 import { score } from '../core/score';
 import { TRACKS } from '../core/tracks';
+import { BGM_FILES } from '../core/bgmfiles';
 
 export const openWalkman = () => window.dispatchEvent(new Event('walkman:open'));
 
@@ -60,7 +61,7 @@ const Walkman: React.FC<{ hidden?: boolean }> = ({ hidden }) => {
   const tracks = walkman.tracks;
   const track = tracks[st.idx] ?? tracks[0];
   const mode = MODES.find(m => m.id === st.mode) ?? MODES[0];
-  const sceneTitle = uauaOn ? UAUA_TRACK.name : sceneId && TRACKS[sceneId] ? TRACKS[sceneId].title : '';
+  const sceneTitle = uauaOn ? UAUA_TRACK.name : sceneId && BGM_FILES[sceneId] ? BGM_FILES[sceneId].title : sceneId && TRACKS[sceneId] ? TRACKS[sceneId].title : '';
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
   // 收起状态：只在放歌时留一个小标签

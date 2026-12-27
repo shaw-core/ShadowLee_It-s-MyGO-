@@ -13,11 +13,10 @@ import { getSprites } from '../game2d/sprites';
 import { portrait } from '../game2d/portraits';
 import { buildCharacter, SkinId, CharacterRig } from '../game3d/characters3d';
 import { Vox } from '../game3d/voxel';
-import { SPECIAL_CG_URL } from '../constants';
 import { sfx } from '../core/audio';
 import { score } from '../core/score';
 import FanBoard from './FanBoard';
-import { MemoryWall, Memory } from './Interlude';
+import { Memory } from './Interlude';
 
 // ---------------- 真结局的原文（不改） ----------------
 export const ENDING_LINES = {
@@ -41,39 +40,23 @@ export const ROOM_MV = {
 };
 
 // All room photographs are local images, captured from the character photo scenes.
-const ROOM_PHOTOS = Array.from({ length: 8 }, (_, i) => new URL(`../assets/room-photos/memory-${i + 1}.jpg`, import.meta.url).href);
+const ROOM_PHOTOS = [new URL('../assets/room-photos/memory-1.jpg', import.meta.url).href, new URL('../assets/room-photos/memory-2.jpg', import.meta.url).href, new URL('../assets/room-photos/memory-3.jpg', import.meta.url).href];
+/** 墙上只挂一张照片：点它进间章 */
+const WALL_PHOTO = ROOM_PHOTOS[0];
 const drawContainedImage = (g: CanvasRenderingContext2D, image: HTMLImageElement, x: number, y: number, w: number, h: number) => {
   const scale = Math.min(w / image.naturalWidth, h / image.naturalHeight);
   const iw = image.naturalWidth * scale, ih = image.naturalHeight * scale;
   g.fillStyle = '#f6efe5'; g.fillRect(x, y, w, h);
   g.drawImage(image, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih);
 };
-const useRoomImages = () => {
-  const [images, setImages] = useState<(HTMLImageElement | null)[]>([]);
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all(ROOM_PHOTOS.map(url => new Promise<HTMLImageElement | null>(resolve => {
-      const image = new Image(); image.onload = () => resolve(image); image.onerror = () => resolve(null); image.src = url;
-    }))).then(loaded => { if (!cancelled) setImages(loaded); });
-    return () => { cancelled = true; };
-  }, []);
-  return images;
-};
-
-/** 墙上的照片布局（2D 像素坐标） */
-const PHOTOS_2D: { x: number; y: number; w: number; h: number; frame: string; cg?: boolean }[] = [
-  { x: 118, y: 36, w: 30, h: 24, frame: '#ffffff' }, { x: 156, y: 28, w: 24, h: 30, frame: '#c48f63' },
-  { x: 188, y: 40, w: 34, h: 24, frame: '#f9a8d4' }, { x: 232, y: 30, w: 92, h: 62, frame: '#ffffff', cg: true },
-  { x: 334, y: 36, w: 26, h: 32, frame: '#c48f63' }, { x: 120, y: 70, w: 26, h: 20, frame: '#93c5fd' },
-  { x: 154, y: 66, w: 32, h: 26, frame: '#ffffff' }, { x: 194, y: 72, w: 26, h: 20, frame: '#fde68a' },
-  { x: 236, y: 102, w: 30, h: 22, frame: '#c48f63' },
-];
-
-const useCgImage = () => {
+const useWallPhoto = () => {
   const [img, setImg] = useState<HTMLImageElement | null>(null);
-  useEffect(() => { const i = new Image(); i.onload = () => setImg(i); i.src = SPECIAL_CG_URL; return () => { i.onload = null; }; }, []);
+  useEffect(() => { const i = new Image(); i.onload = () => setImg(i); i.src = WALL_PHOTO; return () => { i.onload = null; }; }, []);
   return img;
 };
+
+/** 墙上那张照片的位置（2D 像素坐标） */
+const PHOTO_2D = { x: 206, y: 40, w: 96, h: 74, frame: '#ffffff' };
 
 // ============================================================
 // 2D 房间
@@ -81,11 +64,10 @@ const useCgImage = () => {
 const VW = 640, VH = 360, FLOOR = 300;
 const DESK = { x: 384, monitorX: 424, monitorY: 187 };
 
-const Room2D: React.FC<{ onComputer: () => void; onPhoto: () => void; onMemories: () => void }> = ({ onComputer, onPhoto, onMemories }) => {
+const Room2D: React.FC<{ onComputer: () => void; onMemories: () => void }> = ({ onComputer, onMemories }) => {
   const onComputerRef = useRef(onComputer); onComputerRef.current = onComputer;
   const ref = useRef<HTMLCanvasElement>(null);
-  const cg = useCgImage();
-  const photos = useRoomImages();
+  const photo = useWallPhoto();
   const [prompt, setPrompt] = useState(false);
   const goal = useRef<{ x: number; then?: () => void } | null>(null);
   const stateRef = useRef({ x: 300, face: 1, t: 0 });
@@ -116,14 +98,14 @@ const Room2D: React.FC<{ onComputer: () => void; onPhoto: () => void; onMemories
     put('rug', 230, FLOOR + 4);
     // 串灯
     for (let x = 6; x < VW; x += 14) { const y = 10 + Math.sin(x / 40) * 4; g.fillStyle = '#6b7182'; g.fillRect(x, y - 1, 14, 1); g.fillStyle = ['#fde68a', '#fbcfe8', '#bfdbfe'][(x / 14 | 0) % 3]; g.fillRect(x + 6, y, 3, 3); }
-    // 照片墙（大的那张留给特别回顾的插画）
-    PHOTOS_2D.forEach((f, i) => {
+    // 墙上的照片：只有一张
+    { const f = PHOTO_2D;
       g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(f.x + 2, f.y + 2, f.w, f.h);
       g.fillStyle = '#1c1f3b'; g.fillRect(f.x - 1, f.y - 1, f.w + 2, f.h + 2);
       g.fillStyle = f.frame; g.fillRect(f.x, f.y, f.w, f.h);
       g.fillStyle = '#f6efe5'; g.fillRect(f.x + 2, f.y + 2, f.w - 4, f.h - 4);
       g.fillStyle = '#8b90a8'; g.fillRect(f.x + f.w / 2 - 1, f.y - 4, 2, 3); // 钉子
-    });
+    }
     return c;
   }, []);
 
@@ -148,10 +130,7 @@ const Room2D: React.FC<{ onComputer: () => void; onPhoto: () => void; onMemories
       S.x = Math.max(24, Math.min(VW - 40, S.x + v * 110 * dt));
       if (v) S.face = v;
       g.drawImage(bg, 0, 0);
-      PHOTOS_2D.forEach((f, i) => {
-        const image = f.cg ? cg : photos[i > 3 ? i - 1 : i];
-        if (image) drawContainedImage(g, image, f.x + 2, f.y + 2, f.w - 4, f.h - 4);
-      });
+      if (photo) drawContainedImage(g, photo, PHOTO_2D.x + 2, PHOTO_2D.y + 2, PHOTO_2D.w - 4, PHOTO_2D.h - 4);
       // 屏幕微微发光
       g.fillStyle = `rgba(190,225,255,${0.12 + Math.sin(S.t * 2) * 0.04})`; g.beginPath(); g.ellipse(DESK.monitorX + 42, DESK.monitorY + 24, 70, 40, 0, 0, 7); g.fill();
       // 室友姐坐在床边
@@ -167,7 +146,7 @@ const Room2D: React.FC<{ onComputer: () => void; onPhoto: () => void; onMemories
     };
     raf = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(raf); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); };
-  }, [bg, cg, photos]);   // 回调走 ref：父组件重新渲染时不重启绘制循环，避免画面闪一下
+  }, [bg, photo]);   // 回调走 ref：父组件重新渲染时不重启绘制循环，避免画面闪一下
 
   const onClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -179,9 +158,7 @@ const Room2D: React.FC<{ onComputer: () => void; onPhoto: () => void; onMemories
       else goal.current = { x: DESK.monitorX + 30, then: onComputer };
       return;
     }
-    const cgF = PHOTOS_2D.find(p => p.cg)!;
-    if (x > cgF.x && x < cgF.x + cgF.w && y > cgF.y && y < cgF.y + cgF.h) { onPhoto(); return; }
-    if (PHOTOS_2D.some(p => !p.cg && x > p.x && x < p.x + p.w && y > p.y && y < p.y + p.h)) { onMemories(); return; }
+    const p = PHOTO_2D; if (x > p.x && x < p.x + p.w && y > p.y && y < p.y + p.h) { onMemories(); return; }
     if (y > FLOOR - 60) goal.current = { x };
   };
 
@@ -328,7 +305,7 @@ const Room3D: React.FC<{ skin: SkinId; onComputer: () => void; onPhoto: () => vo
     screen.position.copy(toWorld(41, 11.6, 5.06)); scene.add(screen);
     const screenLight = new THREE.PointLight(0xcfe3ff, 3, 3.5); screenLight.position.copy(toWorld(40.5, 12, 8)); scene.add(screenLight);
 
-    // 照片墙（后墙左半 + 一张大的特别回顾）
+    // 后墙上的一张照片
     const textureLoader = new THREE.TextureLoader();
     const ownedTextures: THREE.Texture[] = [];
     let disposed = false;
@@ -351,11 +328,7 @@ const Room3D: React.FC<{ skin: SkinId; onComputer: () => void; onPhoto: () => vo
       scene.add(g);
       return ph;
     };
-    // Left album columns and a separate centrepiece; no rectangles intersect.
-    const layout = [[4,24,.48,.36], [11,24,.48,.36], [4,18,.48,.36], [11,18,.48,.36],
-      [4,12,.48,.36], [11,12,.48,.36], [20,12,.55,.4], [28,12,.55,.4]];
-    layout.forEach(([x,y,w,h],i) => addPhoto(x,y,w,h,[0xffffff,0xc48f63,0xf9a8d4,0x93c5fd][i%4],ROOM_PHOTOS[i]));
-    const cgPhoto = addPhoto(23, 22, 1.12, 1.12, 0xffffff, SPECIAL_CG_URL);
+    const wallPhoto = addPhoto(19, 20, 1.44, 1.08, 0xffffff, WALL_PHOTO);
 
     // 灯光
     scene.add(new THREE.HemisphereLight(0xfff4e6, 0x6b5a7a, 1.1));
@@ -401,7 +374,7 @@ const Room3D: React.FC<{ skin: SkinId; onComputer: () => void; onPhoto: () => vo
         if (near()) cb.current.onComputer(); else { goal = deskSpot.clone(); goalThen = () => cb.current.onComputer(); }
         return;
       }
-      if (ray.intersectObject(cgPhoto).length) { cb.current.onPhoto(); return; }
+      if (ray.intersectObject(wallPhoto).length) { cb.current.onPhoto(); return; }
       const hit = new THREE.Vector3();
       if (ray.ray.intersectPlane(floorPlane, hit)) { goal = hit; goalThen = null; }
     };
@@ -648,28 +621,26 @@ const TrueEnding: React.FC<Props> = ({ cleared2, skin, onExit }) => {
   const [mode, setMode] = useState<'2d' | '3d'>(cleared2 ? '3d' : '2d');
   const [view, setView] = useState<'room' | 'pc'>('room');
   const [page, setPage] = useState<'dousha' | 'novus' | null>(null);
-  const [cg, setCg] = useState(false);
-  const [memory, setMemory] = useState<'wall' | number | null>(null);
-  // 间章（照片墙 + 回忆里的家）有自己的配乐，离开后回到「门的另一边」
+  const [memory, setMemory] = useState<number | null>(null);
+  // 间章有自己的配乐，离开后回到「门的另一边」
   const inMemory = memory !== null;
   useEffect(() => { if (!inMemory) return; score.scene('interlude'); return () => score.scene('ending'); }, [inMemory]);
-  const openMemories = useCallback(() => { sfx('page'); setMemory('wall'); }, []);
+  const openMemories = useCallback(() => { sfx('page'); setMemory(0); }, []);
   const openPc = useCallback(() => { sfx('confirm'); setView('pc'); }, []);
-  const openPhoto = useCallback(() => { sfx('page'); setCg(true); }, []);
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (e.code !== 'Escape') return;
-      if (memory !== null) { if (memory === 'wall') setMemory(null); return; }
-      if (cg) setCg(false); else if (page) setPage(null); else if (view === 'pc') setView('room');
+      if (memory !== null) return;
+      if (page) setPage(null); else if (view === 'pc') setView('room');
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, [cg, page, view, memory]);
+  }, [page, view, memory]);
 
   return (
     <div className="fixed inset-0 z-50 bg-[#1b1c2a] overflow-hidden select-none">
-      {memory === null || memory === 'wall' ? (mode === '2d' ? <Room2D onComputer={openPc} onPhoto={openPhoto} onMemories={() => (cleared2 ? openMemories() : sfx('click'))} /> : <Room3D skin={skin} onComputer={openPc} onPhoto={openPhoto} />) : null}
+      {memory === null ? (mode === '2d' ? <Room2D onComputer={openPc} onMemories={() => (cleared2 ? openMemories() : sfx('click'))} /> : <Room3D skin={skin} onComputer={openPc} onPhoto={openMemories} />) : null}
 
       {/* 顶栏：返回 + 2D/3D 切换 */}
       {view === 'room' && (
@@ -685,7 +656,7 @@ const TrueEnding: React.FC<Props> = ({ cleared2, skin, onExit }) => {
           </div>
         </div>
       )}
-      {view === 'room' && <div className="absolute bottom-3 inset-x-0 text-center text-[11px] text-white/50 pointer-events-none z-10">{mode === '2d' ? 'A / D 走动 · 点地板走过去 · E 打开电脑' : 'WASD 走动 · 点地板走过去 · E 打开电脑 · 点大照片看看'}</div>}
+      {view === 'room' && <div className="absolute bottom-3 inset-x-0 text-center text-[11px] text-white/50 pointer-events-none z-10">{mode === '2d' ? 'A / D 走动 · 点地板走过去 · E 打开电脑' : 'WASD 走动 · 点地板走过去 · E 打开电脑 · 点墙上的照片'}</div>}
 
       {view === 'pc' && (
         <Desktop onOpen={w => { sfx('confirm'); setPage(w); }} onClose={() => { setPage(null); setView('room'); }}>
@@ -693,14 +664,7 @@ const TrueEnding: React.FC<Props> = ({ cleared2, skin, onExit }) => {
         </Desktop>
       )}
 
-      {memory === 'wall' && <MemoryWall onPick={i => setMemory(i)} onClose={() => { sfx('back'); setMemory(null); }} />}
-      {typeof memory === 'number' && <Memory index={memory} onExit={() => { sfx('back'); setMemory('wall'); }} />}
-
-      {cg && (
-        <div className="absolute inset-0 z-30 bg-black/80 flex items-center justify-center p-6 anim-fade" onClick={() => setCg(false)}>
-          <img src={SPECIAL_CG_URL} alt="合影" className="max-h-[80vh] max-w-[92vw] border-[6px] border-white" style={{ imageRendering: 'pixelated' }} />
-        </div>
-      )}
+      {typeof memory === 'number' && <Memory index={memory} onExit={() => { sfx('back'); setMemory(null); }} />}
     </div>
   );
 };

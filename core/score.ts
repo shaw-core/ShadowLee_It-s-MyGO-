@@ -5,12 +5,15 @@
 // ============================================================
 import { compile, Compiled, isChip, makeImpulse, Outs, playDrum, playNote, skipOnLoop } from './synth';
 import { TRACKS } from './tracks';
+import { BGM_FILES } from './bgmfiles';
 import { getSave } from './save';
 
 export type MusicLayer = 'real' | 'manga' | 'wire';
 
 interface Playing {
-  comp: Compiled;
+  id: string;
+  /** 合成曲；放音频文件时是 null */ comp: Compiled | null;
+  src?: AudioBufferSourceNode;
   gain: GainNode;
   outs: Outs;
   step: number;
@@ -99,7 +102,7 @@ class Score {
     this.applyDuck(false);
   }
   /** 调试用：当前的让路状态与增益 */
-  debugState() { return { reasons: [...this.duckReasons], suppressed: this.suppressed, duckGain: this.duck ? +this.duck.gain.value.toFixed(3) : null, scene: this.want }; }
+  debugState() { return { reasons: [...this.duckReasons], suppressed: this.suppressed, duckGain: this.duck ? +this.duck.gain.value.toFixed(3) : null, scene: this.want, file: !!this.cur && !this.cur.comp, sounding: !!this.cur && (!!this.cur.comp || !!this.cur.src) }; }
 
   applyVolume() {
     if (!this.c) return;
@@ -128,7 +131,7 @@ class Score {
 
   private switchTo(id: string | null) {
     const c = this.c; if (!c) return;
-    if (this.cur && this.cur.comp.def.id === id && !this.cur.stopping) return;
+    if (this.cur && this.cur.id === id && !this.cur.stopping) return;
     const t = c.currentTime;
     // 旧的淡出
     for (const p of this.playing) {
@@ -140,14 +143,31 @@ class Score {
       (victim.outs.verb as GainNode).gain.setTargetAtTime(0, t, 0.45);
       (victim.outs.delay as GainNode).gain.setTargetAtTime(0, t, 0.45);
       setTimeout(() => {
-        victim.gain.disconnect(); (victim.outs.verb as GainNode).disconnect(); (victim.outs.delay as GainNode).disconnect();
+        try { victim.src?.stop(); } catch { /* 还没开始 */ } victim.src?.disconnect(); victim.gain.disconnect(); (victim.outs.verb as GainNode).disconnect(); (victim.outs.delay as GainNode).disconnect();
         this.playing = this.playing.filter(x => x !== victim);
       }, 4000);
     }
     this.cur = null;
+    if (id && BGM_FILES[id]) { this.playFile(id); return; }
     if (!id || !TRACKS[id]) return;
-    let comp = this.cache.get(id);
-    if (!comp) { comp = compile(TRACKS[id]); this.cache.set(id, comp); }
+    this.playSynth(id, id);
+  }
+
+  /** 音频文件：整首解码后循环。每首末尾多接了开头 3 秒，从 1 秒处开始绕圈，接缝听不出来 */
+  private buf: { id: string; b: AudioBuffer } | null = null; private bad = new Set<string>();
+  private playFile(id: string) {
+    const c = this.c!, F = BGM_FILES[id]; if (this.bad.has(id)) { this.playSynth(id, F.syn); return; }
+    const gain = c.createGain(); gain.gain.value = 0.0001; gain.connect(this.bus); const nil = c.createGain();
+    const p: Playing = { id, comp: null, gain, outs: { dry: gain, verb: nil, delay: nil }, step: 0, next: 0, stopping: false, chip: false, space: 0 }; this.playing.push(p); this.cur = p;
+    const go = (b: AudioBuffer) => { if (p.stopping) return; const s = c.createBufferSource(); s.buffer = b; if (b.duration > F.dur + 1.2) { s.loopStart = 1; s.loopEnd = 1 + F.dur; } s.loop = true; s.connect(gain); s.start(); p.src = s; gain.gain.cancelScheduledValues(c.currentTime); gain.gain.setValueAtTime(0.0001, c.currentTime); gain.gain.setTargetAtTime(0.62, c.currentTime + 0.05, 0.4); };
+    if (this.buf?.id === id) { go(this.buf.b); return; }
+    fetch(`${(import.meta as any).env.BASE_URL}interlude/bgm/${F.f}.mp3`).then(r => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }).then(a => p.stopping ? null : c.decodeAudioData(a)).then(b => { if (!b) return; if (!p.stopping) this.buf = { id, b }; go(b); }).catch(() => { this.bad.add(id); if (this.cur === p) { gain.disconnect(); this.playing = this.playing.filter(x => x !== p); this.playSynth(id, F.syn); } });
+  }
+
+  private playSynth(id: string, syn: string) {
+    const c = this.c!, t = c.currentTime;
+    let comp = this.cache.get(syn);
+    if (!comp) { comp = compile(TRACKS[syn]); this.cache.set(syn, comp); }
     const gain = c.createGain();
     gain.gain.setValueAtTime(0.0001, t);
     gain.gain.setTargetAtTime(1, t + 0.15, 0.4);
@@ -159,7 +179,7 @@ class Score {
     const outs: Outs = { dry: gain, verb: verbSend, delay: delaySend };
     const def = comp.def;
     (this as any).dl.delayTime.setValueAtTime((60 / def.bpm) * 0.75, t); // 附点八分的回声
-    const p: Playing = { comp, gain, outs, step: 0, next: t + 0.2, stopping: false, chip: isChip(def), space: def.space ?? 0.6 };
+    const p: Playing = { id, comp, gain, outs, step: 0, next: t + 0.2, stopping: false, chip: isChip(def), space: def.space ?? 0.6 };
     this.playing.push(p);
     this.cur = p;
   }
@@ -170,7 +190,7 @@ class Score {
     const now = c.currentTime;
     const horizon = now + 0.3;
     for (const p of this.playing) {
-      if (p.stopping) continue;
+      if (p.stopping || !p.comp) continue;
       const def = p.comp.def;
       const stepDur = 60 / def.bpm / 4;
       const quiet = this.suppressed || this.duckReasons.has('walkman') || (this.duckReasons.has('uaua') && now - this.uauaSince > 1.4);

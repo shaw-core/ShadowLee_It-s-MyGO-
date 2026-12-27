@@ -37,25 +37,77 @@
 - 纸的痕迹：画面边缘偶尔露出一点纸的纤维和折痕；进出时纸张展开 / 折起。
 - 音乐：每段一首安静的钢琴 / 弦乐小品（现场合成），第 6 天跟随吹蜡烛的呼吸。
 
-## 技术方案（v0.19.0 实际做法）
-- 留在网页游戏里（Three.js），真结局房间的「墙上的照片」进入；代码在 `game3d/interlude/`，界面在 `components/Interlude.tsx`。
-- 豆沙：psplive 官方「熊猫大墨镜」李豆沙模型（模型制作 MoyerWind），FBX → Blender（headless）→ GLB（贴图 1024 WebP、去掉用不到的 ARKit 形态键），`public/interlude/dousha.glb`。头发 / 辫子 / 围巾 / 外套 / 裙摆的骨骼链接 three-vrm 的 spring bone。
-- 小室：VRoid 官方样例 A（身体、开衫）+ J（长发、猫耳）+ Y（百褶裙）+ S（光腿贴图）运行时拼接改色（`vrmchars.ts`），四个来源文件先用 `glbprune.py` 裁掉用不到的网格、缩贴图、形态键改稀疏存储。
-- 画风统一：两人和家具都换成同一套 MeshToon 材质（三段色阶 + 边缘光，不描黑边），场景用 NeutralToneMapping + 泛光。
-- 动作：Quaternius Universal Animation Library 1/2（CC0）只留 20 个动作，`retarget.ts` 在世界空间里把 UE 骨骼的旋转变化量套到两人身上（先把 T 字和 A 字的手臂方向对齐）。
-- 场景（v0.22 起）：Comicaroid 的 House_[1F interior] / House_[exterior] / Street_[town]（CC BY 4.0），用 Blender 脚本拼好、清掉街道里的一块空地放房子，再用 gltf-transform（meshopt）压缩到 2.3MB；纸箱、熊猫闹钟、直播间、橘子、剪刀等小物件是程序生成的。
+## v0.35 重建：一座能走完的箱庭小镇
 
-## 第一版范围
-先做第 1 天「搬进来的第一天」的完整可玩样板（进入动画、房间、交互、拍照、回到墙上），Kan 看过画面和手感以后再做其余 7 天。
+除了豆沙和小室的角色模型，间章的场景、光照、镜头、动作、界面、配乐都在 v0.35 重新做过。上面的策划稿讲的是最初的想法，仍然是气质上的参考；下面是现在的做法。
 
-## v3 调整（v0.20.0，Kan 的新方向）
-- **不用字**：提示全部是图标 / 键帽 / 光点；只有「查看」物品时出现一两句说明。照片墙、展开动画、拍立得都不写字
-- **地方变大**：三层带阁楼的尖顶别墅（一楼客厅 / 厨房 / 厕所直播间，二楼两间卧室 + 走廊照片墙，三楼工作室 + 储物间，阁楼），螺旋楼梯贯穿四层
-- **不照 MV 剧情走，但放 MV 的物件**：爪印纸箱、橘子和整条橘子皮、剪刀、停在七点的熊猫闹钟、窗台上的熊猫、螺旋楼梯、金色光点
-- **核心玩法：直播救火**——厕所女王在王座上开播（节奏打礼物涨热度），别墅各层随机出状况，跑去处理再赶回来；观众峰值给星，下播后阁楼合照
-- 代码：`game3d/interlude/villa.ts`（场景、楼层、状况、镜头）、`stream.ts`（节奏轨道）、`props.ts`（程序生成的道具）、`icons.ts`（图标）
+### 地方
+| 区域 | 内容 | 对应文件（`tools/studio/areas/`） |
+| --- | --- | --- |
+| 家 | 一楼客厅 / 厨房 / 厕所直播间，客房走廊，二楼双人卧室，三楼阁楼，屋顶晾衣台，地下影院和影院里的暗门 | `house` `guest` `up` `roof` `base` `cell` |
+| 镇上 | 家门口、小巷、便利店、公园、神社、公交站，连成一整张；旁边是河堤 | `town` `river` |
+| 咕咕街 | 咕咕诊所（一楼、地下、顶层院长办公室）、咕咕侦探事务所、咕咕火葬场 | `gugu` `clinic` `lab` `office` `agency` `crema` |
+| 坐地铁去 | 地铁站、车厢、商店街（咖啡店、唱片店）、海边、电玩城、Livehouse、终点站 | `subway` `car` `shotengai` `cafe` `record` `beach` `arcade` `backstage` `terminus` |
 
-## 接下来
-1. **和小室打 Love Letter**：二楼走廊矮桌，卡牌小游戏，卡面用图标 / 角色画，不写规则字
-2. **出门**：前门打开通到日式城市街景；场景素材优先找能公开使用的（CC0 优先），找到后先确认再下载
-3. 其余 7 张照片各自一个小玩法
+### 美术管线（离线，`tools/studio/`）
+1. `textures.py`、`decals.py` 生成贴图和招牌；`kit.py`、`props.py`、`street.py`、`mascot.py` 是建模工具库；`areas/<区域>.py` 摆放。
+2. `bake.py` 合并网格、展开、用 Blender Cycles 烘焙全局光照并降噪。天光、阳光反弹、灯光、夏日祭灯光**各烘一张**，运行时按天色相加，所以傍晚、夜晚、雨天、夏日祭都有正确的光。
+3. `pack.mjs` 压缩成 `public/interlude/areas/<区域>.glb` 加几张 webp。静态网格按材质拆开再量化，不然大场景里的薄地毯会和地板打架。`<区域>.json` 记录互动点、灯、光照探针、材质。
+4. 角色替身由 `people.py`、`people2.py`、`people3.py` 生成，`packchar.mjs` 压缩。
+5. 玩偶都在 `toys.py` 一个文件里，导出成 `areas/toys.glb`；娃娃机、背包、架子、周边店用的是同一份（`world/toys.ts`），名字也只写在一处。
+
+```bash
+python tools/studio/bake.py cafe --fast   # 快速预览
+python tools/studio/bake.py cafe --mid    # 正式画质
+python tools/studio/bake.py cafe --nobake # 只改了碰撞体、互动点、会动的东西：不重新烘焙，几秒钟
+```
+
+需要 Python 3.13 和 `bpy numpy scipy pillow pyoidn`，以及系统字体 Noto Sans CJK。
+
+### 运行时（`game3d/interlude/`）
+- `gfx/`：场景载入、按天色混合光照贴图、直射阳光的实时阴影、角色的卡通着色（不描黑边）、天空、后期。画质分流畅 / 均衡 / 精致，掉帧时会自动降低渲染分辨率，流畅了再升回来。
+  - 远处的地面和天际线是天空着色器里画的，每个区域的颜色和高度在 `gfx/sky.ts` 的表里。
+  - `gfx/env.ts` 的 `blockers()` 从场景里挑出天花板、墙、柜子这些硬的大面，镜头碰到就停。
+  - `gfx/toon.ts` 里 `CLOTH` 那一段：坐下时裙摆和衣摆贴着坐垫铺开，坐垫高度由 `world/main.ts` 的 `sitAt()` 量出来。
+- `world/main.ts`：总控。区域切换、镜头、互动、天色、存档。`player.ts` 是走跑和碰撞，`npc.ts` 是路人，`ui.ts`、`glyph.ts`、`wipe.ts` 是界面和转场。
+- `world/home.ts`、`town.ts`、`far.ts`、`gugu.ts`：各个地方的互动。`minis.ts` 是街上的小游戏，`gugugames.ts` 是咕咕街的。
+- `world/pick.ts`、`guests.ts`、`stay.ts`：选人、来家里做客、留宿和派对。
+- `world/dark.ts`：咕咕街那份没人肯接的委托（剧透：八步，两种结局）；台词在 `texts.ts` 的 `DARK`。
+- `world/instruments.ts`、`synth.ts`：五样乐器和合成器。`live.ts` 是 Livehouse 的随机演出。`bili.ts` 是大屏幕：网页贴在屏幕的位置上，只会打开由编号拼出来的哔哩哔哩地址。
+- `world/bag.ts`：背包和展示架。
+- `arcade/`：音乐游戏（谱面在 `public/interlude/songs/`，由 `charts.ts` 按难度取用）、赛车、娃娃机。
+- `cards.ts`、`carve.ts`、`hanami.ts`、`tenhalf.ts`：四种桌游的规则和牌面，规则与之前一致；`tablecast.ts` 和 `cardTable.ts` 是围着桌子坐的 3D 场面。
+- `danmaku.ts`、`shipbg.ts`、`shipbullets.ts` 等：厕所大战。章节、关卡、道具和 Boss 的数值在 `danmakuData.ts`，全部对话在 `danmakuTalk.ts`，结局插画由 `tools/portraits/endings.mjs` 在家的场景里拍。
+- `core/bgmfiles.ts`：间章用的曲子和出处；哪个地方放哪首在 `world/` 各文件里用 `score.scene('<id>')` 指定。文件加载不到时退回 `core/tracks.ts` 里自己写的合成曲。
+- `cast.ts`、`motion.ts`：角色载入和动作。动作是按每个人的身材实时算出来的，不再用动作文件。
+- `outdoor/state.ts`：存档，键名和结构没有改，老存档可以直接用。
+
+### 熊猫币
+价钱和收入全在 `world/eco.ts` 一张表里，想调改那里就行。开局 50 枚。
+
+| 花在哪 | 枚 | | 怎么赚 | 枚 |
+|---|---|---|---|---|
+| 车票（有交通卡不用） | 2 | | 厕所大战 | 礼物 ÷4，通关再加 20，最多 60 |
+| 汽水、抽签、赛钱箱、缴费 | 1 | | 桌游 | 赢 8 起，每多一个对手加 4；输了 3；十点半另加赢来的筹码（最多 20） |
+| 鲷鱼烧、爆米花、捞金鱼、射击 | 2 | | 音游 | 按评级 2～10，过关按难度加，全连再加 3；家里的机器减半 |
+| 音游、赛车 | 2 | | 赛车 | 按名次 1～10，前三按难度加，新纪录加 2；家里的机器减半 |
+| 扭蛋、拿铁、娃娃机、大头贴 | 3 | | 侦探事务所接案 | 12 |
+| 诊所的药 / 器官冷柜 | 2～4 / 5 | | 找齐六颗彩蛋 | 15 |
+| 面具（夏日祭） | 8 | | 快递、便利店、踢罐、荡秋千、打水漂…… | 1～8，一天里前三次全额，之后三分之一 |
+| 开派对 | 10 | | 每天第一次赢（桌游、音游、赛车、直播、接案） | 另加 8 |
+
+值得攒钱买的在商店街的熊猫周边店：鱼缸气泡石 12、鱼缸小城堡 25、熊猫霓虹灯 45、星空投影灯 50、小皇冠 60、彩球灯 70、巨型 Kimo熊 90、绕桌小火车 120，一共 472 枚。普通玩法一分钟大约净赚 2～4 枚，买齐要玩两三个小时。买了自动摆进家里，灯和火车能开能关；皇冠和面具在背包里戴上、换位置、摘下。
+
+### 入口
+「她们的房间」墙上只有一张照片，点它直接进间章（上面策划稿里的八张照片没有采用）。
+
+### 角色模型
+公开版的海月薰、露蒂丝、秋凛子、南町、病院坂灵用的是自己做的替身（`alt_*.glb`）。如果本机的 `public/interlude/` 里有对应的 `kaoru.glb`、`lds.glb`、`rinco.glb`、`nanting.glb`、`ling.glb`，构建时会自动改用它们。这几个文件名已经写进 `.gitignore`，**没有权利人的书面同意不要提交，也不要把带着它们的 `dist` 发到网上**。
+
+### 新加的文字
+`world/texts.ts` 里是新物品的查看短句和角色气泡，和 `story/` 分开放，想改随时改。`story/` 里的字没有动过。
+
+### 怎么加一个地方
+1. 写 `tools/studio/areas/<名字>.py`，`build()` 里摆东西、标互动点。
+2. `--fast` 烘一遍，用 `dev/stage.html?a=<名字>&m=dusk` 看效果，满意后 `--mid`。
+3. 在 `world/` 里用 `w.inter('<名字>', '<互动点>', 半径, 图标, 做什么)` 接上互动，用 `w.go('<名字>', '<落脚点>')` 连上入口。

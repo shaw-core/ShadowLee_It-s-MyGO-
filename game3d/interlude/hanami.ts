@@ -1,5 +1,5 @@
 // ============================================================
-// 熊猫小路 —— 和小室抢 7 样东西的「好感」（花见小路那种两人卡牌）
+// 熊猫小路 —— 两个人抢 7 样东西的「好感」（花见小路那种两人卡牌）
 //
 // 7 样东西：橘子 2、猫 2、耳机 2、闹钟 3、麦克风 3、王冠 4、熊猫 5（数字 = 那样东西的牌有几张，也是它值几分）
 // 每局：牌堆 21 张，先拿掉 1 张不用，每人 6 张。轮流：摸 1 张，然后用掉一个还没用过的行动（每人 4 个，每局各用一次）：
@@ -13,8 +13,9 @@
 import * as THREE from 'three';
 import { synthTone, synthNoise } from '../../core/audio';
 import { iconURL, IconKind } from './icons';
-import { ensureStyles } from './stream';
-import type { CardTable } from './cardTable';
+import { PAPER, type CardTable } from './cardTable';
+import { TableUi, mk } from './tableui';
+import type { Player, TableMood } from './people';
 
 interface Item { name: string; val: number; icon: IconKind; color: string; }
 const ITEMS: Item[] = [
@@ -29,8 +30,8 @@ const ITEMS: Item[] = [
 const ACTIONS = [
   { name: '密约', n: 1, text: '1 张扣着，局末才放上去' },
   { name: '取舍', n: 2, text: '2 张扣着扔掉' },
-  { name: '赠予', n: 3, text: '亮 3 张，小室挑 1 张，剩下 2 张归你' },
-  { name: '竞争', n: 4, text: '亮 4 张分两组，小室挑 1 组，另一组归你' },
+  { name: '赠予', n: 3, text: '亮 3 张，对方挑 1 张，剩下 2 张归你' },
+  { name: '竞争', n: 4, text: '亮 4 张分两组，对方挑 1 组，另一组归你' },
 ];
 const CW = 0.075, CH = 0.11;
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -44,7 +45,7 @@ interface Side { hand: CardObj[]; placed: CardObj[][]; secret: CardObj | null; d
 
 export class HanamiGame {
   private g = new THREE.Group();
-  private ui: HTMLDivElement; private help: HTMLDivElement; private tip: HTMLDivElement; private confirmBtn: HTMLDivElement; private scoreEl: HTMLDivElement;
+  private tu: TableUi; private ui: HTMLDivElement; private tip: HTMLDivElement;
   private tex = new Map<number, THREE.Texture>(); private backMat!: THREE.Material;
   private geo = new THREE.BoxGeometry(CW, 0.0015, CH);
   private deck: number[] = [];
@@ -57,22 +58,12 @@ export class HanamiGame {
   private hover: THREE.Object3D | null = null;
   private ended = false; private busy = false;
 
-  constructor(private host: HTMLElement, private table: CardTable, private onEnd: (won: boolean, me: number, her: number) => void, private mood?: (who: 0 | 1, m: 'idle' | 'happy' | 'sad' | 'think') => void) {
-    ensureStyles();
-    table.letterProps(false); table.plush.position.set(0.48, 0.062, -0.38);
-    table.root.add(this.g);
-    this.backMat = new THREE.MeshBasicMaterial({ map: this.backTex(), color: 0xcfcfcf });
-    this.ui = div(host, 'position:absolute;inset:0;z-index:40;pointer-events:none;font-family:system-ui,sans-serif;user-select:none');
-    this.help = div(this.ui, 'position:absolute;left:50%;top:14px;transform:translateX(-50%);background:rgba(251,247,239,.93);color:#4a3b33;padding:7px 16px;border-radius:12px;font:15px/1.5 "Klee One","KaiTi",serif;box-shadow:0 4px 14px rgba(0,0,0,.35);white-space:nowrap');
-    this.tip = div(this.ui, 'position:absolute;left:50%;bottom:6%;transform:translateX(-50%);background:#fbf7ef;color:#4a3b33;padding:7px 14px;border-radius:12px;font:14px/1.5 "Klee One","KaiTi",serif;box-shadow:0 6px 20px rgba(0,0,0,.35);display:none');
-    this.confirmBtn = div(this.ui, 'position:absolute;right:6%;bottom:16%;padding:10px 26px;border-radius:999px;background:#ff5a7a;color:#fff;font:800 17px "Klee One",system-ui;cursor:pointer;pointer-events:auto;box-shadow:0 6px 0 #c23a5a;display:none', '确定');
-    this.confirmBtn.addEventListener('click', () => this.confirm());
-    this.scoreEl = div(this.ui, 'position:absolute;left:16px;bottom:16px;background:rgba(0,0,0,.45);color:#fff;padding:8px 12px;border-radius:12px;font:700 14px/1.6 system-ui');
-    const ex = div(this.ui, 'position:absolute;right:16px;top:12px;width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.35);display:grid;place-items:center;cursor:pointer;pointer-events:auto',
-      '<svg viewBox="0 0 20 20" width="16" height="16"><path d="M4 4l12 12M16 4L4 16" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>');
-    ex.addEventListener('click', () => this.finish(false));
-    const rules = div(this.ui, 'position:absolute;left:16px;top:12px;padding:6px 14px;border-radius:999px;background:rgba(0,0,0,.4);color:#fff;font:700 14px system-ui;cursor:pointer;pointer-events:auto', '规则');
-    rules.addEventListener('click', () => this.showRules());
+  constructor(private host: HTMLElement, private table: CardTable, private onEnd: (won: boolean, me: number, her: number) => void, private ps: Player[], private mood: (k: number, m: TableMood) => void = () => {}) {
+    table.setView('hanami'); table.letterProps(false); table.plush.position.set(-0.36, 0.062, -0.4);
+    table.root.add(this.g); this.g.position.z = -.1;
+    this.backMat = new THREE.MeshBasicMaterial({ map: this.backTex(), color: 0xa8957c });
+    this.tu = new TableUi(host, ps, table, { exit: () => this.finish(false), rules: () => this.rules() }); this.ui = this.tu.root;
+    this.tip = this.tu.tip;
     this.buildBoard();
     table.ext = { click: (ray, b) => this.click(ray, b), update: (dt, ray) => this.update(dt, ray) };
     this.newRound();
@@ -102,15 +93,15 @@ export class HanamiGame {
   }
   private makeCard(v: number): THREE.Group {
     const g = new THREE.Group();
-    const front = new THREE.MeshBasicMaterial({ map: this.cardTex(v), color: 0xdedede }), edge = new THREE.MeshBasicMaterial({ color: 0xe0d6c4 });
+    const front = new THREE.MeshBasicMaterial({ map: this.cardTex(v), color: PAPER }), edge = new THREE.MeshBasicMaterial({ color: 0xa8957c });
     const m = new THREE.Mesh(this.geo, [edge, edge, front, this.backMat, edge, edge]); m.name = 'card'; (m as any).v = v;
-    g.add(m); g.position.set(-0.42, 0.03, 0); this.g.add(g); return g;
+    g.add(m); g.position.set(-0.42, 0.03, 0); this.g.add(g); this.table.shade(g, CW, CH); return g;
   }
   private buildBoard() {
     for (let i = 0; i < 7; i++) {
       // 东西本身：立着的小牌 + 好感标记
       const it = ITEMS[i];
-      const stand = new THREE.Mesh(new THREE.PlaneGeometry(0.085, 0.085), new THREE.MeshBasicMaterial({ map: this.cardTex(i), transparent: true, color: 0xeeeeee, side: THREE.DoubleSide }));
+      const stand = new THREE.Mesh(new THREE.PlaneGeometry(0.085, 0.085), new THREE.MeshBasicMaterial({ map: this.cardTex(i), transparent: true, color: PAPER, side: THREE.DoubleSide }));
       stand.position.set(itemX(i), 0.05, 0); stand.rotation.x = -0.6; (stand as any).item = i; this.g.add(stand);
       const mk = new THREE.Group();
       const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.008, 20), new THREE.MeshLambertMaterial({ color: new THREE.Color(it.color), emissive: 0x221111 })); mk.add(disc);
@@ -124,9 +115,9 @@ export class HanamiGame {
       x.fillStyle = '#7a3a4a'; x.font = '900 40px "Klee One",system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(ACTIONS[a].name, 64, 60);
       x.font = '700 18px system-ui'; x.fillText('×' + ACTIONS[a].n, 64, 96);
       const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace;
-      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.01, 28), [new THREE.MeshLambertMaterial({ color: 0x7a3a4a }), new THREE.MeshBasicMaterial({ map: tx, color: 0xcccccc }), new THREE.MeshLambertMaterial({ color: 0x555555 })]);
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.01, 28), [new THREE.MeshLambertMaterial({ color: 0x7a3a4a }), new THREE.MeshBasicMaterial({ map: tx, color: PAPER }), new THREE.MeshLambertMaterial({ color: 0x555555 })]);
       disc.name = 'act'; (disc as any).act = a; grp.add(disc);
-      grp.position.set(-0.43 + a * 0.08, 0.006, 0.3); this.g.add(grp); this.actionObjs.push(grp);
+      disc.rotation.y = Math.PI / 2; grp.position.set(-0.475 + (a % 2) * 0.082, 0.006, 0.13 + (a >> 1) * 0.082); this.g.add(grp); this.actionObjs.push(grp);
     }
   }
   private blank(): Side { return { hand: [], placed: [[], [], [], [], [], [], []], secret: null, discard: [], used: [false, false, false, false] }; }
@@ -135,17 +126,19 @@ export class HanamiGame {
   private layout() {
     const set = (c: CardObj, p: THREE.Vector3, rx: number, faceDown = false, s = 1) => { c.obj.userData.tp = p; c.obj.userData.tq = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, faceDown ? Math.PI : 0)); c.obj.userData.ts = s; };
     const n = this.me.hand.length;
-    this.me.hand.forEach((c, i) => { const off = i - (n - 1) / 2, sel = this.mode?.picked.includes(c); set(c, V3(off * Math.min(0.07, 0.56 / Math.max(1, n)), 0.09 + (sel ? 0.03 : 0) - Math.abs(off) * 0.004, 0.45 - (sel ? 0.02 : 0)), 1.0, false, 0.95); });
-    this.her.hand.forEach((c, i) => set(c, V3((i - (this.her.hand.length - 1) / 2) * 0.05, 0.004 + i * 0.001, -0.37), 0, true, 0.9));
+    const T = this.table, lp = (r: { p: THREE.Vector3; q: THREE.Quaternion; s?: number }, c: CardObj, s = 1) => { c.obj.userData.tp = r.p.sub(this.g.position); c.obj.userData.tq = r.q; c.obj.userData.ts = (r.s ?? 1) * s; };
+    this.me.hand.forEach((c, i) => lp(T.inHand(i, n, { up: -.012 + (this.mode?.picked.includes(c) ? .042 : 0), size: 1.08 }), c, 1.1));
+    this.her.hand.forEach((c, i) => lp(T.theirHand(1, i, this.her.hand.length), c, .86)); T.holding(1, this.her.hand.length); T.holding(0, n);
     for (const [side, sz] of [[this.me, 1], [this.her, -1]] as const) {
       side.placed.forEach((stack, i) => stack.forEach((c, k) => set(c, V3(itemX(i), 0.002 + k * 0.002, sz * (0.11 + k * 0.022)), 0, false, 0.9)));
-      if (side.secret) set(side.secret, V3(sz > 0 ? -0.44 : 0.44, 0.003, sz * 0.15), 0, true, 0.9);
-      side.discard.forEach((c, k) => set(c, V3(sz > 0 ? -0.36 + k * 0.02 : 0.36 - k * 0.02, 0.003 + k * 0.002, sz * 0.17), 0, true, 0.9));
+      if (side.secret) set(side.secret, V3(sz > 0 ? 0.4 : -0.44, 0.003, sz > 0 ? .17 : -.2), 0, true, 0.9);
+      side.discard.forEach((c, k) => set(c, V3(sz > 0 ? 0.31 + k * 0.02 : -0.35 + k * 0.02, 0.003 + k * 0.002, sz > 0 ? .2 : -.26), 0, true, 0.9));
     }
     this.deckLayout();
     this.markers.forEach((m, i) => { this.markerObjs[i].userData.tp = V3(itemX(i), 0.004, m * 0.055); });
     this.actionObjs.forEach((o, a) => { o.userData.used = this.me.used[a]; });
-    this.scoreEl.innerHTML = `豆沙 ${this.score(1)} 分 · ${this.markers.filter(m => m === 1).length} 样<br>小室 ${this.score(-1)} 分 · ${this.markers.filter(m => m === -1).length} 样<br><span style="opacity:.7">第 ${this.round} 局 · 11 分或 4 样就赢</span>`;
+    for (const [k, sd] of [[0, 1], [1, -1]] as const) this.tu.state(k, { big: String(this.score(sd)), on: this.turn === k });
+    const R = [this.round, this.score(1), this.score(-1), this.markers.join()]; this.tu.board(R.join('|'), (x, W, H) => { const F = '"Klee One","KaiTi",system-ui'; x.textBaseline = 'middle'; x.fillStyle = '#f2efe2'; x.font = `900 38px ${F}`; x.fillText(`第 ${this.round} 局`, 24, H * .16); x.font = `700 25px ${F}`; x.globalAlpha = .8; x.fillText('11 分或 4 样就赢', 24, H * .88); x.globalAlpha = 1; [1, -1].forEach((sd, r) => { x.fillStyle = '#f2efe2'; x.font = `900 32px ${F}`; x.fillText(r ? '对面' : '你', 24, H * (.42 + r * .24)); let q = 0; ITEMS.forEach((it, i) => { if (this.markers[i] !== sd) return; x.fillStyle = it.color; x.beginPath(); x.arc(124 + q++ * 34, H * (.42 + r * .24), 14, 0, 7); x.fill(); }); }); });
   }
   private deckObjs: THREE.Mesh[] = [];
   private deckLayout() {
@@ -174,10 +167,10 @@ export class HanamiGame {
     const side = this.turn === 0 ? this.me : this.her;
     if (side.used.every(Boolean)) { this.turn = (1 - this.turn) as 0 | 1; return this.beginTurn(); }
     this.draw(side); this.layout();
-    if (this.turn === 0) { this.mood?.(1, 'idle'); this.setHelp('轮到你：点左前方一个还没用过的行动'); }
-    else { this.mood?.(1, 'think'); this.setHelp('小室在想……'); await wait(1100); await this.aiTurn(); }
+    if (this.turn === 0) { this.mood(1, 'idle'); this.setHelp('轮到你：点左手边一个还没用过的行动'); }
+    else { this.table.act(1, 'draw', V3(.44, 0, -.08)); this.mood(1, 'think'); this.setHelp(`${this.ps[1].name}在想……`); await wait(1100); await this.aiTurn(); }
   }
-  private setHelp(t: string) { this.help.textContent = t; }
+  private setHelp(t: string) { this.tu.say(t); }
   private next() { this.turn = (1 - this.turn) as 0 | 1; this.layout(); setTimeout(() => this.beginTurn(), 500); }
 
   // ---------------- 豆沙的操作 ----------------
@@ -194,37 +187,38 @@ export class HanamiGame {
     if (this.turn !== 0) return;
     const a = (hit as any).act;
     if (a !== undefined) {
-      if (this.me.used[a]) { synthTone(200, 0.1, 'square', 0.04); return; }
+      if (this.mode?.act === a) { this.cancel(); return; } if (this.me.used[a]) { synthTone(200, 0.1, 'square', 0.04); return; }
       if (this.me.hand.length < ACTIONS[a].n) { this.setHelp('手牌不够用这个行动'); return; }
       this.mode = { act: a, picked: [] }; synthTone(660, 0.06, 'triangle', 0.04);
-      this.setHelp(`${ACTIONS[a].name}：选 ${ACTIONS[a].n} 张牌（${ACTIONS[a].text}）${a === 3 ? '；先选的两张是第一组' : ''}，右键取消`);
+      this.setHelp(`${ACTIONS[a].name}：选 ${ACTIONS[a].n} 张牌（${ACTIONS[a].text}）${a === 3 ? '；先选的两张是第一组' : ''}，再点一下行动就取消`);
       this.layout(); return;
     }
     const c = this.me.hand.find(x => x.obj.getObjectByName('card') === hit);
     if (c && this.mode) {
       const i = this.mode.picked.indexOf(c);
       if (i >= 0) this.mode.picked.splice(i, 1); else if (this.mode.picked.length < ACTIONS[this.mode.act].n) this.mode.picked.push(c);
-      this.confirmBtn.style.display = this.mode.picked.length === ACTIONS[this.mode.act].n ? '' : 'none';
+      this.ready(this.mode.picked.length === ACTIONS[this.mode.act].n);
       synthTone(990, 0.04, 'triangle', 0.03); this.layout();
     }
   }
-  private cancel() { this.mode = null; this.confirmBtn.style.display = 'none'; if (this.turn === 0 && !this.resolveOffer) this.setHelp('轮到你：点左前方一个还没用过的行动'); this.layout(); }
+  private okOn = false; /** 牌选够了：桌上多一块「确定」 */ private ready(on: boolean) { if (on === this.okOn) return; this.okOn = on; this.tu.buttons(on ? [['确定', () => void this.confirm()]] : []); }
+  private cancel() { this.mode = null; this.ready(false); if (this.turn === 0 && !this.resolveOffer) this.setHelp('轮到你：点左手边一个还没用过的行动'); this.layout(); }
   private async confirm() {
     const m = this.mode; if (!m || m.picked.length !== ACTIONS[m.act].n) return;
-    this.mode = null; this.confirmBtn.style.display = 'none'; this.busy = true;
-    const cards = m.picked; this.me.used[m.act] = true;
+    this.mode = null; this.ready(false); this.busy = true;
+    const cards = m.picked; this.me.used[m.act] = true; this.table.act(0, 'play', V3(0, 0, 0));
     this.me.hand = this.me.hand.filter(c => !cards.includes(c));
     if (m.act === 0) this.me.secret = cards[0];
     else if (m.act === 1) this.me.discard.push(...cards);
     else if (m.act === 2) {
       // 赠予：小室挑一张
-      this.showOffer([[cards[0]], [cards[1]], [cards[2]]]); this.setHelp('小室在挑……'); await wait(1200);
+      this.showOffer([[cards[0]], [cards[1]], [cards[2]]]); this.setHelp(`${this.ps[1].name}在挑……`); await wait(1200);
       const k = this.aiPickOffer([[cards[0].v], [cards[1].v], [cards[2].v]]);
       this.hideOffer();
       cards.forEach((c, i) => this.place(i === k ? this.her : this.me, c));
     } else {
       const groups = [[cards[0], cards[1]], [cards[2], cards[3]]];
-      this.showOffer(groups); this.setHelp('小室在挑……'); await wait(1300);
+      this.showOffer(groups); this.setHelp(`${this.ps[1].name}在挑……`); await wait(1300);
       const k = this.aiPickOffer(groups.map(g => g.map(c => c.v)));
       this.hideOffer();
       groups.forEach((g, i) => g.forEach(c => this.place(i === k ? this.her : this.me, c)));
@@ -236,7 +230,7 @@ export class HanamiGame {
   private showOffer(groups: CardObj[][]) {
     this.offerObjs = groups;
     const n = groups.length;
-    groups.forEach((g, gi) => g.forEach((c, k) => { c.obj.userData.tp = V3((gi - (n - 1) / 2) * 0.2 + (k - (g.length - 1) / 2) * 0.08, 0.13, 0.05); c.obj.userData.tq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.9, 0, 0)); c.obj.userData.ts = 1.3; }));
+    groups.forEach((g, gi) => g.forEach((c, k) => { const r = this.table.inFront(0, 1, { y: .035, d: .66, size: 1.2 }); r.p.x += (gi - (n - 1) / 2) * (g.length > 1 ? .24 : .13) + (k - (g.length - 1) / 2) * .092; c.obj.userData.tp = r.p.sub(this.g.position); c.obj.userData.tq = r.q; c.obj.userData.ts = r.s; }));
   }
   private hideOffer() { this.offerObjs = []; }
 
@@ -266,22 +260,22 @@ export class HanamiGame {
     const act = free.includes(3) && hand.length >= 5 && Math.random() < 0.6 ? 3 : free.includes(2) && hand.length >= 4 && Math.random() < 0.6 ? 2 : free.includes(0) && Math.random() < 0.5 ? 0 : free.includes(1) ? 1 : free[0];
     s.used[act] = true;
     const take = (idxs: number[]) => { const cs = idxs.map(i => s.hand[i]); s.hand = s.hand.filter(c => !cs.includes(c)); return cs; };
-    if (act === 0) { s.secret = take([order[0].i])[0]; this.flash('小室：密约（扣了一张）'); }
-    else if (act === 1) { s.discard.push(...take(order.slice(-2).map(o => o.i))); this.flash('小室：取舍（扔了两张）'); }
+    if (act === 0) { s.secret = take([order[0].i])[0]; this.flash(`${this.ps[1].name}：密约（扣了一张）`); }
+    else if (act === 1) { s.discard.push(...take(order.slice(-2).map(o => o.i))); this.flash(`${this.ps[1].name}：取舍（扔了两张）`); }
     else if (act === 2) {
       // 赠予：拿出一张好牌两张差牌，你挑走一张
       const cs = take([order[0].i, ...order.slice(-2).map(o => o.i)]);
-      this.flash('小室：赠予——挑 1 张给你，剩下的归她');
+      this.flash(`${this.ps[1].name}：赠予——挑 1 张给你，剩下的归她`);
       const k = await this.askPick(cs.map(c => [c]));
       cs.forEach((c, i) => this.place(i === k ? this.me : this.her, c));
     } else {
       const cs = take([order[0].i, order[order.length - 1].i, order[1].i, order[order.length - 2].i]);
       const groups = [[cs[0], cs[1]], [cs[2], cs[3]]];
-      this.flash('小室：竞争——挑 1 组给你，另一组归她');
+      this.flash(`${this.ps[1].name}：竞争——挑 1 组给你，另一组归她`);
       const k = await this.askPick(groups);
       groups.forEach((g, i) => g.forEach(c => this.place(i === k ? this.me : this.her, c)));
     }
-    synthNoise(0.08, 0.05, 2500, 1);
+    synthNoise(0.08, 0.05, 2500, 1); this.table.act(1, 'play', V3(0, 0, -.22));
     this.next();
   }
   private askPick(groups: CardObj[][]): Promise<number> {
@@ -326,34 +320,27 @@ export class HanamiGame {
       if (hit !== this.hover) {
         this.hover = hit;
         const v = (hit as any)?.v, it = (hit as any)?.item, act = (hit as any)?.act;
-        if (v !== undefined || it !== undefined) { const i = v ?? it; this.tip.innerHTML = `<b>${ITEMS[i].name}</b>　值 ${ITEMS[i].val} 分，一共 ${ITEMS[i].val} 张。你这边 ${this.me.placed[i].length} 张，小室那边 ${this.her.placed[i].length} 张`; this.tip.style.display = ''; }
+        if (v !== undefined || it !== undefined) { const i = v ?? it; this.tip.innerHTML = `<b>${ITEMS[i].name}</b>　值 ${ITEMS[i].val} 分，一共 ${ITEMS[i].val} 张。你这边 ${this.me.placed[i].length} 张，${this.ps[1].name}那边 ${this.her.placed[i].length} 张`; this.tip.style.display = ''; }
         else if (act !== undefined) { this.tip.innerHTML = `<b>${ACTIONS[act].name}</b>：${ACTIONS[act].text}${this.me.used[act] ? '（这局用过了）' : ''}`; this.tip.style.display = ''; }
         else this.tip.style.display = 'none';
         (this.table as any).h.dom.style.cursor = hit ? 'pointer' : '';
       }
     }
   }
-  private showRules() {
-    const ov = div(this.ui, 'position:absolute;inset:0;background:rgba(10,5,0,.7);display:grid;place-items:center;pointer-events:auto;z-index:10;animation:vfade .25s');
-    const box = div(ov, 'background:#fbf7ef;color:#4a3b33;border-radius:18px;padding:18px 22px;max-width:min(92vw,560px);max-height:84vh;overflow:auto;font:14px/1.7 "Klee One",system-ui;animation:cpop .3s');
-    box.innerHTML = `<div style="font:900 22px 'Klee One',system-ui;text-align:center;margin-bottom:6px">熊猫小路</div>
+  private rules() { return `<div style="font:900 22px 'Klee One',system-ui;text-align:center;margin-bottom:6px">熊猫小路</div>
       桌子中间是 7 样东西：${ITEMS.map(i => `${i.name} ${i.val}`).join('、')}（数字 = 这样东西有几张牌，也是它值几分）。<br>
       每局每人 6 张牌。轮流摸 1 张，再用掉一个行动；每人 4 个行动，每局各用一次：<br>
       ${ACTIONS.map(a => `<b>${a.name}</b>：${a.text}`).join('<br>')}<br>
       两人都用完 4 个行动后，每样东西看谁那边牌多，标记就移过去（一样多不动，标记跨局保留）。<br>
-      先拿到 <b>11 分</b> 或 <b>4 样东西</b> 的人赢。
-      <div style="text-align:center;margin-top:10px"><span style="padding:6px 22px;border-radius:999px;background:#4a3b33;color:#fff;cursor:pointer" id="hrb">知道了</span></div>`;
-    box.querySelector('#hrb')!.addEventListener('click', () => ov.remove());
-  }
+      先拿到 <b>11 分</b> 或 <b>4 样东西</b> 的人赢。`; }
   private finish(won: boolean) {
     if (this.ended) return;
     this.ended = true;
-    this.mood?.(1, won ? 'sad' : 'happy');
+    this.mood(1, won ? 'sad' : 'happy');
     (won ? [523, 659, 784, 1046] : [392, 349, 330]).forEach((f, i) => synthTone(f, 0.25, 'triangle', 0.07, undefined, i * 0.1));
-    const res = div(this.ui, 'position:absolute;inset:0;display:grid;place-items:center;background:rgba(20,14,30,.5);pointer-events:auto;animation:vfade .4s;z-index:20');
-    div(res, 'color:#fff4e0;font:900 38px "Klee One",system-ui;text-shadow:0 4px 0 #7a3a4a,0 8px 20px #000;animation:cpop .5s;text-align:center', (won ? '心意都归你了！' : '小室赢了') + `<div style="font:700 18px system-ui;margin-top:8px">${this.score(1)} : ${this.score(-1)}</div>`);
+    this.tu.result(won ? '心意都归你了！' : `${this.ps[1].name}赢了`, k => `<b style="font-size:22px">${this.score(k ? -1 : 1)}</b>`, won ? [0, 1] : [1, 0]);
     setTimeout(() => this.close(won), 2400);
   }
   private close(won: boolean) { this.dispose(); this.onEnd(won, this.score(1), this.score(-1)); }
-  dispose() { this.ended = true; this.table.ext = null; this.table.letterProps(true); this.table.plush.position.set(0.3, 0.062, -0.34); this.table.root.remove(this.g); this.ui.remove(); }
+  dispose() { this.ended = true; this.table.ext = null; this.table.letterProps(true); this.table.plushHome(); this.table.root.remove(this.g); this.tu.dispose(); }
 }
