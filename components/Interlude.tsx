@@ -57,6 +57,7 @@ export const Memory: React.FC<{ index: number; onExit: () => void }> = ({ index,
   const [err, setErr] = useState<string | null>(null);
   const [turn, setTurn] = useState(0);
   const exitRef = useRef(onExit); exitRef.current = onExit;
+  const world = useRef<World | null>(null);
 
   useEffect(() => {
     let alive = true, game: World | null = null;
@@ -70,10 +71,12 @@ export const Memory: React.FC<{ index: number; onExit: () => void }> = ({ index,
       });
       await g.load();
       if (!alive) return;
-      g.start(); setReady(true);
+      world.current = g; setReady(true);
     }).catch(e => { if (!alive) return; console.error(e); setErr(String(e?.message ?? e)); });
-    return () => { alive = false; game?.dispose(); };
+    return () => { alive = false; world.current = null; game?.dispose(); };
   }, [index, turn]);
+  // 照片展开完、画面露出来才开始一帧帧画：看不见的画布浏览器不限速，显卡慢的电脑会攒下一堆没画完的帧，进场时一次补完就卡住了
+  useEffect(() => { if (entered) world.current?.start(); }, [entered]);
 
   return (
     <div className="fixed inset-0 z-50 bg-[#1b1622] overflow-hidden select-none">
