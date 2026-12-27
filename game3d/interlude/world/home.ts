@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { initTank } from './tank';
 import { initGoods } from './goods';
+import { initStay, HOME, type Spot } from './stay';
 import { EARN, PRICE, firstWin } from './eco';
 import { V, D2R, isNight, pick, type World } from './main';
 import { NEW, KAORU, GUEST } from './texts';
@@ -20,7 +21,6 @@ import { loadMeta, saveMeta, type Meta } from '../streamMeta';
 import { synthNoise, synthTone, sfx } from '../../../core/audio';
 import type { RunResult, ReactKind, StreamRun } from '../danmaku';
 
-interface Spot { a: string; p: [number, number, number]; ry: number; clip: Clip; seat?: boolean; ok?: () => boolean; r?: number }
 /** 小室会待的地方 */
 const SH: Spot[] = [
   { a: 'house', p: [6.45, .44, -1.35], ry: -90, clip: 'Sitting_Idle_Loop', seat: true }, { a: 'house', p: [11.7, .46, -3.17], ry: 0, clip: 'Sitting_Idle_Loop', seat: true },
@@ -44,26 +44,26 @@ export function setupHome(w: World): HomeCtl {
 
   // ======================================================== 小室和海月薰在哪
   /** 现在住在家里、或者来做客的人 */
-  function living(): Who[] { return ['shitsu', ...OTHERS.slice(1).filter(k => k === 'kaoru' ? o.kaoru : o.visit?.includes(k))]; }
+  function living(): Who[] { return ['shitsu', ...OTHERS.slice(1).filter(k => k === 'kaoru' ? o.kaoru : o.visit?.includes(k) || o.stay?.includes(k))]; }
   function guest(who: Who): Promise<Actor | null> { const a = actorOf(w, who); if (a) return Promise.resolve(a); let p = loading.get(who); if (!p) { p = import('./guests').then(m => m.loadGuest(who as Guest)).then(k => { if (k) { k.object.visible = false; w.guests.set(who, k); w.stage.scene.add(k.object); } return k; }); loading.set(who, p); } return p; }
   const getKaoru = () => guest('kaoru') as Promise<Actor>;
   async function invite(who: Guest) { if (!(o.visit ??= []).includes(who)) o.visit.push(who); saveOutdoor(); await guest(who); if (pos[who] && HOME.includes(pos[who]!.a)) return; pos[who] = null; roam(who); }
   function put(who: Who, s: Spot | null) { const a = actorOf(w, who); if (!a) return; pos[who] = s; const here = !!s && s.a === w.area; a.object.visible = here; if (!s || !here) { w.casters(); return; } if (a.object.parent !== w.stage.scene) w.stage.scene.add(a.object); const p = V(...s.p); if (s.seat) w.sitAt(a, p, s.ry * D2R, s.clip); else { const g = w.player.surface(p.x, p.z, p.y + .5); a.object.position.set(p.x, g > p.y - .5 ? g : p.y, p.z); a.object.rotation.set(0, s.ry * D2R, 0); a.play(s.clip, { fade: 0 }); a.settle(); } w.casters(); }
   const same = (a: Spot | null, b: Spot) => !!a && a.a === b.a && Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1], a.p[2] - b.p[2]) < 1.1;
   let atTable = false; // 正在打牌：桌边的位子留给牌友
-  function roam(who: Who, prefer?: string) { const list = who === 'shitsu' ? SH : KA, other = living().filter(k => k !== who).map(k => pos[k]); let c = list.filter(s => !other.some(q => same(q, s)) && s !== pos[who] && !(s.a === 'roof' && outdoor().mode === 'rain') && !(atTable && s.a === 'house' && Math.hypot(s.p[0] - 11.7, s.p[2] + 2.3) < 2.2)); if (prefer && Math.random() < .6) { const q = c.filter(s => s.a === prefer); if (q.length) c = q; } if (c.length) put(who, pick(c)); }
-  const HOME = ['house', 'base', 'up', 'roof']; let roamT = 60;
+  function roam(who: Who, prefer?: string) { const mine = who !== 'shitsu' && Math.random() < (prefer === 'guest' || o.mode === 'night' ? .8 : .3) ? st.own(who) : null; if (mine) { put(who, mine); mood(w, who, /Lie/.test(mine.clip) ? 'sleep' : 'idle'); return; } mood(w, who, 'idle'); const list = who === 'shitsu' ? SH : KA, other = living().filter(k => k !== who).map(k => pos[k]); let c = list.filter(s => !other.some(q => same(q, s)) && s !== pos[who] && !(s.a === 'roof' && outdoor().mode === 'rain') && !(atTable && s.a === 'house' && Math.hypot(s.p[0] - 11.7, s.p[2] + 2.3) < 2.2)); if (prefer && Math.random() < .6) { const q = c.filter(s => s.a === prefer); if (q.length) c = q; } if (c.length) put(who, pick(c)); }
+  let roamT = 60; const st = initStay(w, { living, put, roam, guest, sayBy, pos });
   let day = outdoor().mode;
   w.onEnter(id => {
     // 换了一天：来做客的人回自己那边去
-    if (outdoor().mode !== day) { day = outdoor().mode; for (const k of o.visit ?? []) put(k as Who, null); if (o.visit?.length) { o.visit = []; saveOutdoor(); } }
+    if (outdoor().mode !== day) { day = outdoor().mode; for (const k of o.visit ?? []) if (!o.stay?.includes(k)) put(k as Who, null); if (o.visit?.length) { o.visit = o.visit.filter(k => o.stay?.includes(k)); saveOutdoor(); } }
     const L = living(); if (!HOME.includes(id)) { if (id !== 'cell') for (const k of L) put(k, pos[k]); return; }
     if (first) { first = false; for (const k of L) put(k, k === 'shitsu' ? SH[1] : k === 'kaoru' ? KA[1] : null); for (const k of L.slice(1)) if (!pos[k]) roam(k); return; }
     // 换楼层回来的时候，她们可能已经挪地方了；下播等合照时小室一直在沙发上
-    for (const k of L) if (k === 'shitsu' && phase === 'after') put(k, SH[0]); else if (!pos[k] || Math.random() < .55) roam(k, id); else put(k, pos[k]);
+    for (const k of L) if (k === 'shitsu' && phase === 'after') put(k, SH[0]); else if (st.party.on) continue; else if (!pos[k] || !HOME.includes(pos[k]!.a) || Math.random() < .55) roam(k, id); else put(k, pos[k]);
     if (id === 'house' && o.catHome) cat(); else if (kitty) kitty.visible = false;
   });
-  w.tick('*', dt => { if (w.modal || w.going2) return; if ((roamT -= dt) > 0) return; roamT = 50 + Math.random() * 40; if (!HOME.includes(w.area)) return; for (const who of living()) { const a = actorOf(w, who); if (!a || (who === 'shitsu' && (phase === 'after' || want))) continue; const p = pos[who]; if (p && p.a === w.area && a.object.visible) { const q = w.project(a.object.position.clone().setY(a.object.position.y + 1)); if (q && q.x > -.1 && q.x < 1.1 && q.y > -.1 && q.y < 1.1) continue; } roam(who); } });
+  w.tick('*', dt => { if (w.modal || w.going2) return; if ((roamT -= dt) > 0) return; roamT = 50 + Math.random() * 40; if (!HOME.includes(w.area) || st.party.on) return; for (const who of living()) { const a = actorOf(w, who); if (!a || (who === 'shitsu' && (phase === 'after' || want))) continue; const p = pos[who]; if (p && p.a === w.area && a.object.visible) { const q = w.project(a.object.position.clone().setY(a.object.position.y + 1)); if (q && q.x > -.1 && q.x < 1.1 && q.y > -.1 && q.y < 1.1) continue; } roam(who); } });
   function pushers() { const r: { x: number; y: number; z: number; r: number }[] = []; for (const who of OTHERS) { const a = actorOf(w, who), s = pos[who]; if (a?.object.visible && s && !s.seat && a.object.parent === w.stage.scene) { const p = a.object.position; r.push({ x: p.x, y: p.y, z: p.z, r: .24 }); } } return r; }
   function bubbleAt() { const a = actorOf(w, speaker); if (!a || !a.object.visible || a.object.parent !== w.stage.scene) return null; const h = headPos(a); h.y += .34; return w.project(h); }
   function sayBy(who: Who, l: readonly string[], sec?: number) { speaker = who; w.say(l, sec); }
@@ -83,7 +83,7 @@ export function setupHome(w: World): HomeCtl {
   // 床：坐下弹两下
   const bounce = (seat: THREE.Vector3, ry: number, back: THREE.Vector3) => { let n = 0; w.sit(seat, ry, back, { update: dt => { n += dt; const y = Math.abs(Math.sin(n * 5.2)) * Math.max(0, .22 - n * .07); w.dousha.object.position.y = base + y; }, end: () => {} }); const base = w.dousha.object.position.y; for (let i = 0; i < 4; i++) synthTone(120, .12, 'sine', .07, 60, .15 + i * .6); };
   w.inter('up', 'bed', 1, 'bed', () => { w.card(EX.upBed); bounce(V(1.98, .54, -2.4), Math.PI / 2, w.S.bed); }); w.inter('house', 'sofaIn', .7, 'bed', () => { bounce(V(6.45, .44, pos.shitsu && same(pos.shitsu, SH[0]) ? -2.2 : -1.35), -Math.PI / 2, w.S.sofaIn); if (pos.shitsu?.a === 'house') sayBy('shitsu', SB.sofaBounce); }, () => phase !== 'after' && !w.carry);
-  w.inter('house', 'hammock', .9, 'seat', () => w.sit(V(6.4, 6.37, -6.76), 0, w.S.hammock)); w.inter('house', 'mattress', .9, 'seat', () => w.sit(V(4.72, 6.14, -1.95), Math.PI / 2, w.S.mattress, { clip: 'Seiza_Loop' }));
+  w.inter('house', 'mattress', .9, 'seat', () => w.sit(V(4.72, 6.14, -1.95), Math.PI / 2, w.S.mattress, { clip: 'Seiza_Loop' })); w.examine('up', 'vanity', .85, NEW.vanity); w.examine('up', 'bed2', .85, NEW.bed2);
   initTank(w); initGoods(w); /** 每天第一次赢 */ const dayWin = (k: Parameters<typeof firstWin>[0]) => { const n = firstWin(k); if (n) w.later(1.6, () => { w.coin(n); w.ui.pill(`今天第一次赢　+${n}`, 120, 2400); }); };
   w.inter('house', 'gswing', .9, 'seat', () => w.sit(V(5.6, .3, 5.2), 24 * D2R, w.S.gswing));
   // 日历：换天色；床头随身听；书架上的小熊猫
@@ -105,7 +105,7 @@ export function setupHome(w: World): HomeCtl {
   for (const who of OTHERS) {
     w.inter('*', near(who), 1.15, 'orange', () => give(who), () => w.carry?.kind === 'orange', 1.75);
     // 空着手走过去：打个招呼。小室只冒小图标，客人会说两句
-    w.inter('*', near(who), 1.05, 'heart', () => { const a = actorOf(w, who)!; w.face(a.object.position); w.reach(); speaker = who; if (who !== 'shitsu') sayBy(who, GUEST[who as Guest].home); else if (want) w.ui.bubble('orange', 3); else { const t = w.town.canBark(); if (t) sayBy('shitsu', [t]); else w.ui.bubble(pick(['heart', 'cards', 'note', 'orange', 'panda'] as const), 2.2); } mood(w, who, 'happy'); w.later(2.2, () => mood(w, who, 'idle')); }, () => !w.carry && (who === 'shitsu' || living().includes(who)) && ['house', 'base', 'up', 'roof'].includes(w.area), 1.75);
+    w.inter('*', near(who), 1.05, 'heart', () => { const a = actorOf(w, who)!; w.face(a.object.position); w.reach(); speaker = who; if (who !== 'shitsu') { st.menu(who as Guest, () => { sayBy(who, GUEST[who as Guest].home); mood(w, who, 'happy'); w.later(2.2, () => mood(w, who, 'idle')); }); return; } else if (want) w.ui.bubble('orange', 3); else { const t = w.town.canBark(); if (t) sayBy('shitsu', [t]); else w.ui.bubble(pick(['heart', 'cards', 'note', 'orange', 'panda'] as const), 2.2); } mood(w, who, 'happy'); w.later(2.2, () => mood(w, who, 'idle')); }, () => !w.carry && (who === 'shitsu' || living().includes(who)) && HOME.includes(w.area), 1.75);
   }
 
   // ======================================================== 厕所大战

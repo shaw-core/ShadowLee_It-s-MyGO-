@@ -8,12 +8,12 @@ import { GUESTS, NAME, WHO_COL, type Player, type Who } from '../people';
 import { outdoor } from '../outdoor/state';
 export type { Who } from '../people';
 
-export type Mood = 'idle' | 'happy' | 'sad' | 'think' | 'wow' | 'angry';
-const D: Record<Mood, Record<string, number>> = { idle: { Fcl_MTH_Joy: .45, Fcl_EYE_Surprised: .15 }, happy: { Fcl_EYE_Fun: 1, Fcl_MTH_Joy: 1 }, sad: { Fcl_EYE_Sorrow: 1, Fcl_MTH_Sorrow: 1 }, think: { Fcl_EYE_Angry: .3, Fcl_MTH_Small: .6 }, wow: { Fcl_EYE_Surprised: 1, Fcl_EYE_Spread: .6, Fcl_MTH_Surprised: .9 }, angry: { Fcl_EYE_Angry: .8, Fcl_MTH_Angry: .7 } };
-const K: Record<Mood, Record<string, number>> = { idle: { 口角上げ: .4 }, happy: { にっこり: 1, 口角上げ: 1, ワ: .35 }, sad: { 困る: 1, 口角下げ: .8 }, think: { じと目: .45, 口角下げ: .3 }, wow: { びっくり: .9, お: .5 }, angry: { 怒: 1, 口角下げ: .6 } };
-const S: Record<Mood, [string, number][]> = { idle: [], happy: [['happy', 1]], sad: [['sad', .9]], think: [['relaxed', .6]], wow: [['surprised', .9]], angry: [['angry', .8]] };
+export type Mood = 'idle' | 'happy' | 'sad' | 'think' | 'wow' | 'angry' | 'sleep';
+const D: Record<Mood, Record<string, number>> = { sleep: { Fcl_EYE_Close: 1, まばたき: 1, Fcl_MTH_Joy: .2 }, idle: { Fcl_MTH_Joy: .45, Fcl_EYE_Surprised: .15 }, happy: { Fcl_EYE_Fun: 1, Fcl_MTH_Joy: 1 }, sad: { Fcl_EYE_Sorrow: 1, Fcl_MTH_Sorrow: 1 }, think: { Fcl_EYE_Angry: .3, Fcl_MTH_Small: .6 }, wow: { Fcl_EYE_Surprised: 1, Fcl_EYE_Spread: .6, Fcl_MTH_Surprised: .9 }, angry: { Fcl_EYE_Angry: .8, Fcl_MTH_Angry: .7 } };
+const K: Record<Mood, Record<string, number>> = { sleep: { まばたき: 1, 口角上げ: .3 }, idle: { 口角上げ: .4 }, happy: { にっこり: 1, 口角上げ: 1, ワ: .35 }, sad: { 困る: 1, 口角下げ: .8 }, think: { じと目: .45, 口角下げ: .3 }, wow: { びっくり: .9, お: .5 }, angry: { 怒: 1, 口角下げ: .6 } };
+const S: Record<Mood, [string, number][]> = { sleep: [['blink', 1]], idle: [], happy: [['happy', 1]], sad: [['sad', .9]], think: [['relaxed', .6]], wow: [['surprised', .9]], angry: [['angry', .8]] };
 export const actorOf = (w: World, who: Who): Actor | null => who === 'dousha' ? w.dousha : who === 'shitsu' ? w.shitsu : w.guests.get(who) ?? null;
-export function mood(w: World, who: Who, m: Mood) { const a = actorOf(w, who); if (!a) return; if (who === 'dousha') a.face = { ...D[m] }; else if (who !== 'shitsu') a.face = { ...K[m] }; else { const em = (a as any).char?.vrm?.expressionManager; if (!em) return; for (const e of ['happy', 'sad', 'relaxed', 'surprised', 'angry']) em.setValue(e, 0); for (const [e, v] of S[m]) em.setValue(e, v); } }
+export function mood(w: World, who: Who, m: Mood) { const a = actorOf(w, who); if (!a) return; if (who === 'dousha') a.face = { ...D[m] }; else if (who !== 'shitsu') a.face = { ...K[m] }; else { const em = (a as any).char?.vrm?.expressionManager; if (!em) return; for (const e of ['happy', 'sad', 'relaxed', 'surprised', 'angry', 'blink']) em.setValue(e, 0); for (const [e, v] of S[m]) em.setValue(e, v); } }
 export const headPos = (a: Actor, out = new THREE.Vector3()) => a.headBone ? a.headBone.getWorldPosition(out) : out.copy(a.object.position).setY(a.object.position.y + 1.4);
 /** 现在能请到的人：小室一直在；别人要先见过面（海月薰要先放出来） */
 export const cast = (_w?: World): Who[] => { const o = outdoor(), met = o.met ?? []; return ['dousha', 'shitsu', ...GUESTS.filter(k => k === 'kaoru' ? o.kaoru : met.includes(k))]; };

@@ -11,7 +11,7 @@ const own = (id: string) => !!outdoor().bag?.[id]; const isOn = (id: string) => 
 const flip = (id: string) => { const o = outdoor(), L = (o.off ??= []), i = L.indexOf(id); if (i >= 0) L.splice(i, 1); else L.push(id); saveOutdoor(); return i >= 0; };
 
 /** 打在墙上、天花板上的光点：从 o 往外射线，碰到哪就在哪贴一个小亮片 */
-class Dots {
+export class Dots {
   im: THREE.InstancedMesh; mat: THREE.MeshBasicMaterial; dirs: THREE.Vector3[]; private i = 0; private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private ray = new THREE.Ray(); private Z = V(0, 0, 1); private z0 = new THREE.Matrix4().makeScale(0, 0, 0);
   constructor(public w: World, public o: THREE.Vector3, dirs: THREE.Vector3[], private size: (i: number) => number, col: (i: number) => THREE.Color, geo: THREE.BufferGeometry) { this.dirs = dirs; this.mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }); this.im = new THREE.InstancedMesh(geo, this.mat, dirs.length); this.im.frustumCulled = false; dirs.forEach((_, i) => { this.im.setColorAt(i, col(i)); this.im.setMatrixAt(i, this.z0); }); }
   /** 重算 n 个（yaw 是整盏灯转了多少） */

@@ -86,8 +86,9 @@ export class Motion {
   private sideK = 1; private armK: Pose = new Pose(); private armOn = false;
   private base(w: Pose, dt: number) {
     const s = this.st, c = this.clip, t = this.t;
-    if (SITS.test(c) || c === 'Sitting_Idle_Loop') { this.sitting(w, /Talking/.test(c)); this.wLoco = 0; return; }
+    this.lie = false; if (SITS.test(c) || c === 'Sitting_Idle_Loop') { this.sitting(w, /Talking/.test(c)); this.wLoco = 0; return; }
     if (c === 'Seiza_Loop') { this.seiza(w); this.wLoco = 0; return; }
+    this.lie = c === 'Lie_Loop' || c === 'Hammock_Loop'; if (this.lie) { this.lying(w, c === 'Hammock_Loop'); this.wLoco = 0; return; }
     if (SQUAT.test(c)) { this.squat(w, /Fixing/.test(c)); this.wLoco = 0; return; }
     if (c === 'Dance_Loop') { this.dance(w); return; }
     this.stand(w, dt);
@@ -136,6 +137,13 @@ export class Motion {
     for (const i of [0, 1]) { const l = w.leg[i], sg = i ? -1 : 1; l.p.set(sg * .062, .056, th.z - .03); l.pit = 136 * D2R; l.yaw = sg * 5 * D2R; l.knee = .1; }
     for (const i of [0, 1]) { const sh = this.b['upperarm_' + SIDE[i]].p, a = w.arm[i]; a.p.set((.045 - Math.abs(sh.x)) / this.La, (H + .075 - sh.y - w.hip.y) / this.La, (this.Lt * .5 - sh.z) / this.La); a.e.set(.8, -.2, -.7); a.h.set(-.5, -.3, .8); a.c = .2; a.t = .7; }
   }
+  private lie = false;
+  /** 躺着：背贴着面（seat 是面的高度），头朝身后、脚朝身前，手搭在肚子上；吊床里上身抬起来一些，腿顺着布兜 */
+  private lying(w: Pose, sling: boolean) {
+    const t = this.t, br = Math.sin(t * 1.15), h = this.seat ?? .4, L = this.Lt + this.Ls, back = sling ? 62 : 88, th = this.b.thigh_l.p; w.hip.set(0, h + (sling ? .15 : .085) - this.hipY, 0); w.hipR.set(-back * D2R, 0, 0); w.sp.set((sling ? 17 : 3) * D2R + br * 1.1 * D2R, 0, wob(t * .2, 2) * 1.5 * D2R); w.hd.set((sling ? 20 : 9) * D2R + br * .5 * D2R, wob(t * .16, 9) * 9 * D2R, wob(t * .2, 4) * 4 * D2R); w.sh[0] = w.sh[1] = br * .003;
+    for (const i of [0, 1]) { const l = w.leg[i], sg = i ? -1 : 1, up = i ? .0 : .045; l.p.set(sg * (this.st.gap * .7 + .008), h + (sling ? .2 : .055) + (sling ? 0 : up * .2), th.z + L * (sling ? .95 : .985 - up)); l.pit = (sling ? -52 : -68) * D2R; l.yaw = -sg * 9 * D2R; l.knee = .2; }
+    for (const i of [0, 1]) { const b = this.b, sh = b['upperarm_' + SIDE[i]].p, a = w.arm[i]; a.p.set(((i ? .02 : .035) - Math.abs(sh.x)) / this.La, (this.hipY + (i ? .15 : .1) - sh.y) / this.La, (this.st.front + (i ? .025 : -.005) + br * .004 - sh.z) / this.La); a.e.set(1, -.25, -.5); a.h.set(-.92, -.3, .05); a.c = .28; a.t = .5; }
+  }
   private squat(w: Pose, work: boolean) { const t = this.t, s = this.st, L = this.Lt; w.hip.set(0, -this.hipY + this.ankle + this.Ls * .52 + .05, -.1); w.hipR.set(16 * D2R, 0, 0); w.sp.set(17 * D2R, 0, wob(t * .4, 2) * D2R); w.hd.set((work ? -8 : -20) * D2R, wob(t * .4, 8) * 8 * D2R, wob(t * .3, 3) * 5 * D2R); w.sh[0] = w.sh[1] = .004; for (const i of [0, 1]) { const l = w.leg[i], sg = i ? -1 : 1; l.pit = 26 * D2R; l.p.set(sg * s.gap * .9, this.ankle + Math.sin(l.pit) * this.foot, .02 - i * .03); l.yaw = -sg * 3 * D2R; l.knee = .25; const a = w.arm[i]; a.p.set(-.2, -.56, .62); a.e.set(1, -.5, 0); a.h.set(-.95, -.1, .3); a.c = .35; a.t = .5; } if (work) { const a = w.arm[1]; a.p.set(-.12 + Math.sin(t * 9) * .03, -.62 + Math.sin(t * 9 + 1) * .04, .78); a.h.set(-.2, -.5, .8); a.c = .7; } void L; }
   private dance(w: Pose) { const t = this.t * this.speed, b = t * 2.1 * Math.PI, s1 = Math.sin(b / 2), hop = Math.abs(Math.sin(b / 2)); this.stand(w, 0); w.hip.set(s1 * .045, -.035 + hop * .03, 0); w.hipR.set(0, s1 * 10 * D2R, -s1 * 5 * D2R); w.sp.set(0, -s1 * 9 * D2R, s1 * 7 * D2R); w.hd.set(0, s1 * 7 * D2R, -s1 * 9 * D2R); for (const i of [0, 1]) { const sg = i ? -1 : 1, l = w.leg[i], fr = clamp(-s1 * sg, 0, 1); l.p.set(sg * (this.st.gap + .02), this.ankle + fr * .05, fr * .05); l.pit = fr * 26 * D2R; l.yaw = -sg * 5 * D2R; const a = w.arm[i], u = Math.sin(b / 2 + (i ? Math.PI : 0)); a.p.set(.06 + u * .04, -.18 + u * .2, .46); a.e.set(1, -.6, -.1); a.h.set(-.35, .9, .25); a.c = 1.05; a.t = .3; } }
   private gesture(w: Pose, c: string, u: number) {
@@ -173,7 +181,7 @@ export class Motion {
     const dot = clamp(_h.dot(ax), -1, 1), ang = Math.acos(dot); if (ang > 1.13) _h.lerp(ax, 1 - 1.13 / ang).normalize(); aim(this.sol[i].h, this.sol[i].l, r3, _h); this.sol[i].h.premultiply(_q.setFromAxisAngle(_h, -sg * tw * .5));
   }
   private leg(P: Pose, i: number) {
-    const s = SIDE[i], sg = i ? -1 : 1, b = this.b, U = b['thigh_' + s], F = b['calf_' + s], H = b['foot_' + s], L = P.leg[i], base = _q3.copy(U.D); _d.copy(L.p).sub(U.w); _e.set(-sg * L.knee * .35, 0, 1); const r1 = _r1.copy(F.p).sub(U.p), r2 = _r2.copy(H.p).sub(F.p); two(r1.length(), r2.length(), _d, _e, _m); aim(U.D, base, r1, _m); U.D.premultiply(_q.setFromAxisAngle(_n.copy(_m).normalize(), -L.yaw * .55)); aim(this.lol[i].l, U.D, r2, _f.copy(_d).sub(_m)); this.lol[i].h.setFromAxisAngle(Y, L.yaw).multiply(_q.setFromAxisAngle(X, L.pit)); void H; void this.legX; void this.hold;
+    const s = SIDE[i], sg = i ? -1 : 1, b = this.b, U = b['thigh_' + s], F = b['calf_' + s], H = b['foot_' + s], L = P.leg[i], base = _q3.copy(U.D); _d.copy(L.p).sub(U.w); _e.set(-sg * L.knee * .35, this.lie ? 1 : 0, this.lie ? 0 : 1); const r1 = _r1.copy(F.p).sub(U.p), r2 = _r2.copy(H.p).sub(F.p); two(r1.length(), r2.length(), _d, _e, _m); aim(U.D, base, r1, _m); U.D.premultiply(_q.setFromAxisAngle(_n.copy(_m).normalize(), -L.yaw * .55)); aim(this.lol[i].l, U.D, r2, _f.copy(_d).sub(_m)); this.lol[i].h.setFromAxisAngle(Y, L.yaw).multiply(_q.setFromAxisAngle(X, L.pit)); void H; void this.legX; void this.hold;
   }
 }
 const _g = v3(), _id = qt(), _q = qt(), _q2 = qt(), _q3 = qt(), _v = v3(), _a = v3(), _b = v3(), _c = v3(), _d = v3(), _e = v3(), _f = v3(), _m = v3(), _n = v3(), _h = v3(), _r1 = v3(), _r2 = v3(), _r3 = v3(), _u = v3(), _w = v3(), _eu = new THREE.Euler();

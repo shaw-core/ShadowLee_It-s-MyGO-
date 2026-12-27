@@ -23,13 +23,13 @@ const LUDIS2: Post = { a: 'agency', spot: 'ludis', ry: 205, clip: 'Idle_Loop', r
 const chime = (f: number[], g = .05, gap = .09, type: OscillatorType = 'triangle') => f.forEach((x, i) => synthTone(x, .2, type, g, undefined, i * gap));
 
 export function setupGugu(w: World) {
-  const o = outdoor(), dark = initDark(w); const away = (k: string) => !!o.visit?.includes(k); const best = (k: string, v: number) => { const g = (o.gugu ??= {}); if (v > (g[k] ?? 0)) { g[k] = v; saveOutdoor(); } };
+  const o = outdoor(), dark = initDark(w); const stays = (k: string) => !!o.stay?.includes(k), away = (k: string) => !!o.visit?.includes(k) && !stays(k); const best = (k: string, v: number) => { const g = (o.gugu ??= {}); if (v > (g[k] ?? 0)) { g[k] = v; saveOutdoor(); } };
 
   // ======================================================== 谁在上班
   if (import.meta.env.DEV) (window as any).__dark = dark;
   let post = AT.ludis; const at = (who: Staff) => who === 'ludis' ? post : AT[who];
   async function staff(who: Staff) { const s = at(who); if (away(who)) return; await w.home.guest(who); if (w.area !== s.a || away(who) || !w.S[s.spot]) return; const p = w.S[s.spot]; w.home.put(who, { a: s.a, p: [p.x, p.y, p.z], ry: s.ry, clip: s.clip, seat: s.seat }); mood(w, who, 'idle'); }
-  let rinco = false; w.onEnter(id => { rinco = false; for (const who of Object.keys(AT) as Staff[]) if (at(who).a !== id && !away(who)) w.home.put(who, null);
+  let rinco = false; w.onEnter(id => { rinco = false; for (const who of Object.keys(AT) as Staff[]) if (at(who).a !== id && !away(who) && !(stays(who) && ['house', 'base', 'up', 'roof', 'guest'].includes(id))) w.home.put(who, null);
     if (!['gugu', 'clinic', 'office', 'lab', 'agency', 'crema'].includes(id)) post = !dark.waiting() && o.met?.includes('ludis') && Math.random() < .4 ? LUDIS2 : AT.ludis;   // 离开这条街再回来，才换地方；第一次见面一定在诊所
     if (dark.waiting() && id !== 'agency') { post = AT.ludis; if (id === 'office' && away('ludis')) { o.visit = o.visit!.filter(x => x !== 'ludis'); saveOutdoor(); } } if (id === 'clinic') void staff('ling'); if (id === 'agency') void staff('nanting'); if (id === post.a) void staff('ludis'); });
   w.tick('town', () => { if (!rinco && w.me.y > .9 && w.me.z < -11) { rinco = true; void staff('rinco'); } });   // 爬上石阶才去加载
@@ -38,7 +38,7 @@ export function setupGugu(w: World) {
     w.inter(s.a, () => { const a = actorOf(w, who); return a?.object.visible && !away(who) && at(who) === s && w.S[s.spot] ? V(w.S[s.spot].x, w.me.y, w.S[s.spot].z) : null; }, s.r, 'heart', () => {
       const a = actorOf(w, who)!; w.face(a.object.position); if (meet(who) || !hi) { hi = true; saveOutdoor(); w.reach(); say(WORK[who].first); return; }
       const h = headPos(a), out = s === LUDIS2, d = out ? w.me.clone().sub(a.object.position).setY(0).normalize() : V(Math.sin(s.ry * D2R), 0, Math.cos(s.ry * D2R)), k = out ? -.95 : .55; w.camTo(h.clone().addScaledVector(d, out ? 1.5 : 1.7).add(V(d.z * k, .1, -d.x * k)), h.clone().add(V(out ? -d.z * .22 : 0, -.12, out ? d.x * .22 : 0)), 36, 4);
-      const rows: Row[] = [{ g: 'panda', label: '聊聊天', c: C.LEMON, act: () => { end(); { const x = dark.line(who); say(x ? [x] : s === LUDIS2 ? LUDIS_OUT : WORK[who].talk, x ? 4 : 3); } } }]; if (who === 'ludis' && s.a === 'office' && dark.waiting()) rows.push({ g: 'eye', label: DARK.who, c: '#e8e0f0', act: () => { close(); dark.confront(); } }); if (who === 'nanting') rows.push({ g: 'lens', label: '接委托', c: C.MINT, act: () => { end(); quest(say); } }); if (!w.modal && !w.carry) rows.push({ g: 'house', label: '来我家玩', c: C.CORAL, act: () => { end(); going = true; say(WORK[who].come, 2.8); w.later(3, () => { going = false; leave(who); }); } }, { g: 'close', label: '再见', c: '#c8c0d8', act: () => end() });
+      const rows: Row[] = [{ g: 'panda', label: '聊聊天', c: C.LEMON, act: () => { end(); { const x = dark.line(who); say(x ? [x] : s === LUDIS2 ? LUDIS_OUT : WORK[who].talk, x ? 4 : 3); } } }]; if (who === 'ludis' && s.a === 'office' && dark.waiting()) rows.push({ g: 'eye', label: DARK.who, c: '#e8e0f0', act: () => { close(); dark.confront(); } }); if (who === 'nanting') rows.push({ g: 'lens', label: '接委托', c: C.MINT, act: () => { end(); quest(say); } }); if (!w.modal && !w.carry && !stays(who)) rows.push({ g: 'house', label: '来我家玩', c: C.CORAL, act: () => { end(); going = true; say(WORK[who].come, 2.8); w.later(3, () => { going = false; leave(who); }); } }, { g: 'close', label: '再见', c: '#c8c0d8', act: () => end() });
       let close = () => {}; const end = () => { close(); w.later(1.6, () => { if (!w.modal) w.camFree(); }); }; w.cover(c => { close = c; openMenu(w.host, rows, end, s.a === 'clinic' || s.a === 'office' ? 'clinic' : s.a === 'agency' ? 'lens' : 'shrine'); });
     }, () => !w.carry && !going, 1.75);
   }

@@ -26,7 +26,7 @@ export class Satchel {
   /** 收进东西：鼓一下 */
   bump() { this.pop = 1; }
   update(dt: number) {
-    if (!this.hip || dt <= 0) return; const o = this.a.object, sit = /Sit|Kneel|Sleep|Lie/.test(this.a.current); this.g.visible = !sit; const v = Math.min(4, Math.hypot(o.position.x - this.px.x, o.position.z - this.px.z) / dt); this.px.copy(o.position); const turn = Math.atan2(Math.sin(o.rotation.y - this.heading), Math.cos(o.rotation.y - this.heading)) / dt; this.heading = o.rotation.y;
+    if (!this.hip || dt <= 0) return; const o = this.a.object, sit = /Sit|Kneel|Sleep|Lie|Hammock/.test(this.a.current); this.g.visible = !sit; const v = Math.min(4, Math.hypot(o.position.x - this.px.x, o.position.z - this.px.z) / dt); this.px.copy(o.position); const turn = Math.atan2(Math.sin(o.rotation.y - this.heading), Math.cos(o.rotation.y - this.heading)) / dt; this.heading = o.rotation.y;
     const want = v * .07 + Math.sin(performance.now() * .0088 * (v > 2.4 ? 1.5 : 1)) * Math.min(.13, v * .05); this.sv += ((want - this.sw) * 90 - this.sv * 9) * Math.min(.033, dt); this.sw += this.sv * Math.min(.033, dt); this.g.rotation.x = this.sw; this.g.rotation.z = Math.max(-.02, Math.min(.35, turn * .03)); this.pop = Math.max(0, this.pop - dt * 1.6); const k = Math.sin(this.pop * Math.PI * 3) * this.pop * .22; this.body.scale.set(1 + k, 1 - k * .6, 1 + k);
   }
 }

@@ -58,7 +58,7 @@ for (const s of ['l', 'r'] as const) {
 
 // ---------- 演员 ----------
 export type Clip = 'Idle_Loop' | 'Idle_Talking_Loop' | 'Walk_Loop' | 'Jog_Fwd_Loop' | 'Interact' | 'PickUp_Table' | 'Sitting_Enter'
-  | 'Sitting_Idle_Loop' | 'Sitting_Exit' | 'Sitting_Talking_Loop' | 'Seiza_Loop' | 'Fixing_Kneeling' | 'Dance_Loop' | 'Crouch_Idle_Loop'
+  | 'Sitting_Idle_Loop' | 'Sitting_Exit' | 'Sitting_Talking_Loop' | 'Seiza_Loop' | 'Lie_Loop' | 'Hammock_Loop' | 'Fixing_Kneeling' | 'Dance_Loop' | 'Crouch_Idle_Loop'
   | 'Walk_Carry_Loop' | 'Yes' | 'Idle_No_Loop' | 'Chest_Open' | 'Idle_FoldArms_Loop' | 'Consume' | 'Wave' | 'Bow' | 'Cheer';
 
 const _q = new THREE.Quaternion();
@@ -98,8 +98,15 @@ export class Actor {
     }
   }
 
+  /** 躺下来的时候，长发顺着背往脚那边铺，不直直地垂穿床面 */
+  private flat = false; private hairG: { s: any; p: number }[] | null = null;
+  private lay() {
+    const on = this.motion.clip === 'Lie_Loop' || this.motion.clip === 'Hammock_Loop'; if (!on && !this.flat) return; this.flat = on; if (!this.springs) return;
+    this.hairG ??= [...this.springs.joints].filter(j => /hair|发|tail/i.test(j.bone.name) && !/front|呆|ahoge/i.test(j.bone.name)).map(j => ({ s: j.settings, p: j.settings.gravityPower })); const y = this.object.rotation.y;
+    for (const h of this.hairG) { h.s.gravityPower = on ? 2.6 : h.p; if (on) h.s.gravityDir.set(Math.sin(y) * .94, this.motion.clip === 'Lie_Loop' ? -.2 : -.34, Math.cos(y) * .94); else h.s.gravityDir.set(0, -1, 0); }
+  }
   update(dt: number) {
-    this.motion.update(dt);
+    this.motion.update(dt); this.lay();
     this.body.updateMatrixWorld(true);
     for (const f of this.extraUpdate) f(dt);
     this.springs?.update(dt); this.aimHead();
