@@ -26,7 +26,8 @@ export function board(s: Sign, stops: Stop[], state: string, sec: number) {
   const now = state === 'open' ? '请上车' : state === 'in' ? '进站中' : state === 'out' ? '发车了' : `还有 ${sec} 秒`;
   s.draw(now, (g, W, H) => {
     g.fillStyle = '#10142a'; g.fillRect(0, 0, W, H); g.textBaseline = 'middle'; g.fillStyle = LEMON; g.fillRect(0, 0, H * .92, H); g.fillStyle = INK; g.textAlign = 'center'; g.font = F(H * .6); g.fillText('1', H * .46, H * .4); g.font = F(H * .2); g.fillText('站台', H * .46, H * .8);
-    g.textAlign = 'left'; g.fillStyle = CREAM; const x = H * 1.12, w = W * .665 - x; g.font = F(H * .24); g.fillStyle = '#9fb0e0'; g.fillText('开往', x, H * .25); g.fillStyle = CREAM; fit(g, stops.map(q => STOP_NAME[q.id]).join(' · '), H * .33, w); g.fillText(stops.map(q => STOP_NAME[q.id]).join(' · '), x, H * .66);
+    g.textAlign = 'left'; g.fillStyle = CREAM; const x = H * 1.08, w = W * .67 - x, n = stops.map(q => STOP_NAME[q.id]), k = Math.ceil(n.length / 2), rows = ['开往 ' + n.slice(0, k).join(' · '), n.slice(k).join(' · ')];
+    rows.forEach((t, i) => { fit(g, t, H * .34, w); g.fillText(t, x, H * (.3 + i * .42)); });
     g.textAlign = 'center'; g.fillStyle = state === 'open' ? '#7dffb0' : state === 'in' ? '#ff9a5a' : LEMON; fit(g, now, H * .46, W * .29); g.fillText(now, W * .84, H * .53); g.fillStyle = '#39406a'; g.fillRect(W * .68, H * .16, 3, H * .68);
   });
 }
@@ -41,5 +42,5 @@ export function lineMap(s: Sign, stops: Stop[]) {
 }
 /** 对面墙上的站名牌 */
 export function station(s: Sign) {
-  s.draw('st', (g, W, H) => { g.fillStyle = '#fffdf6'; g.fillRect(0, 0, W, H); g.fillStyle = '#ff8a1f'; g.fillRect(0, H * .66, W, H * .2); g.fillStyle = '#2fa86a'; g.fillRect(W * .5 - H * .1, H * .66, H * .2, H * .2); g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = INK; g.font = F(H * .46); g.fillText('家门口', W / 2, H * .35); g.fillStyle = '#fff'; g.font = F(H * .15); g.textAlign = 'right'; g.fillText('下一站 商店街 ▶', W * .97, H * .765); g.textAlign = 'left'; g.fillText('地铁站', W * .03, H * .765); });
+  s.draw('st', (g, W, H) => { g.fillStyle = '#fffdf6'; g.fillRect(0, 0, W, H); g.fillStyle = '#ff8a1f'; g.fillRect(0, H * .58, W, H * .34); g.fillStyle = '#2fa86a'; g.fillRect(W * .5 - H * .15, H * .58, H * .3, H * .34); g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = INK; g.font = F(H * .48); g.fillText('家门口', W / 2, H * .31); g.fillStyle = '#fff'; g.font = F(H * .27); g.textAlign = 'right'; g.fillText('下一站 商店街 ▶', W * .98, H * .755); g.textAlign = 'left'; g.fillText('地铁站', W * .02, H * .755); });
 }
