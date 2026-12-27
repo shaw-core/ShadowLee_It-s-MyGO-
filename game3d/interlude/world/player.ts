@@ -6,9 +6,9 @@ import { U } from '../gfx/env';
 const R = .24, HEAD = 1.55, STEP = .33;
 const FEET = [[.13, 0], [-.13, 0], [0, .13], [0, -.13]] as const;
 const ARM = [[0, 0], [.16, .1], [-.16, .1], [.16, -.1], [-.16, -.1]] as const;
-const FAR = 999, V3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const RISE = .46, V3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-const DOWN = new THREE.Vector3(0, -1, 0);
+const DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0); /** 往两边看多少 */ const FAN = [.07, .15, .25, .37, .5];
 /** 镜头设置，单独存一份。turn 拖动时转多快，dist 离人多远，follow 走路时镜头自己转到身后（默认不转，容易晕） */
 export const CAM0 = { turn: 1, dist: 3.1, follow: false }; const CAMKEY = 'shadowlee.interlude.camera'; const lim = THREE.MathUtils.clamp;
 export const CAM = { ...CAM0 }; try { const v = JSON.parse(localStorage.getItem(CAMKEY) ?? '{}'); if (v.turn > 0) CAM.turn = lim(+v.turn, .3, 2); if (v.dist > 0) CAM.dist = lim(+v.dist, 1.7, 6.5); CAM.follow = v.follow === true; } catch { /* 存坏了就用默认 */ }
@@ -58,46 +58,43 @@ export class Player {
     this.moving = this.v > .1; if (w.busy <= 0) { if (this.moving) d.play(carry ? 'Walk_Carry_Loop' : this.v > 2.5 ? 'Jog_Fwd_Loop' : 'Walk_Loop', { fade: .18, speed: carry ? 1.3 : this.v > 2.5 ? 1.12 : 1.2 }); else d.play(carry ? 'Walk_Carry_Loop' : 'Idle_Loop', { fade: .22, speed: carry ? 0 : 1 }); }
     if (this.moving && this.ground) { this.stepT -= dt * this.v; if (this.stepT <= 0) { this.stepT = this.v > 2.5 ? 1.05 : .72; w.foot(this.v > 2.5); } }
   }
-  /** 剖面开多大：靠镜头那一侧的墙（四面）和天花板，各自推到哪；cur = 1e3 就是没切 */
-  private sec = { x0: -FAR, x1: FAR, z0: -FAR, z1: FAR, y1: FAR, r: 0 }; /** 每面墙最后一次挡住是多久以前、那时候在哪；高家具同理 */ private secT = { x0: 9, x1: 9, z0: 9, z1: 9, y1: 9, r: 9, on: 0 }; private secV = { x0: 0, x1: 0, z0: 0, z1: 0, y1: 0 }; private yS = 0; private cube = Array.from({ length: 6 }, () => new THREE.Color());
-  /** 室内：镜头离人的距离不变，不躲墙。挡在中间的墙从镜头那头一路推着切掉，走开了再合上；挡在人前面的高家具只开一个洞 */
-  private section(look: THREE.Vector3, c: THREE.Vector3, dt: number, snap: boolean, free: boolean) {
-    const A = this.w.A!, b = A.bvh, F = U.uSecF.value as THREE.Vector4, S = this.sec, fy = this.at.y; this.yS = snap || Math.abs(fy - this.yS) > 1.5 ? fy : this.yS + (fy - this.yS) * (1 - Math.exp(-dt * 8)); if (!b) { F.w = 0; return; }
-    const cast = (o: THREE.Vector3, to: THREE.Vector3) => { this.ray.origin.copy(o); this.ray.direction.copy(to).sub(o); const L = this.ray.direction.length(); if (L < .02) return null; this.ray.direction.divideScalar(L); let best: THREE.Intersection | null = null; for (const g of [b, A.ceil]) { const h = g?.raycastFirst(this.ray, THREE.DoubleSide); if (h && h.distance > .1 && h.distance < L && (!best || h.distance < best.distance)) best = h; } return best; };
-    const T = { x0: -FAR, x1: FAR, z0: -FAR, z1: FAR, y1: FAR }; let rad = 0; const up = look.clone(); up.y += 9; const top = cast(look, up), ceil = top ? Math.max(top.point.y, look.y + .4) : FAR; if (c.y > ceil - .16) T.y1 = ceil + .05;
-    if (!free) {
-      // 高过门框、高过家具的一条线：碰得到的只有墙。先找正对着的那面，再沿着它找拐角的另一面
-      const hy = Math.min(fy + 2.28, ceil - .12), a = V3(look.x, hy, look.z), e = V3(c.x, hy, c.z); for (let i = 0; i < 2; i++) { const h = cast(a, e); if (!h) break; const n = h.face!.normal, dx = e.x - a.x, dz = e.z - a.z; if (Math.abs(n.x) > Math.abs(n.z)) { if (dx < 0) T.x0 = h.point.x; else T.x1 = h.point.x; e.x = h.point.x - Math.sign(dx) * .03; } else { if (dz < 0) T.z0 = h.point.z; else T.z1 = h.point.z; e.z = h.point.z - Math.sign(dz) * .03; } }
-      // 剩下还挡在人和镜头中间的：柜子、柱子
-      const q = c.clone(); q.x = Math.min(T.x1, Math.max(T.x0, q.x)); q.z = Math.min(T.z1, Math.max(T.z0, q.z)); q.y = Math.min(T.y1, q.y); const k = Math.min(1, Math.hypot(q.x - look.x, q.z - look.z) / Math.max(.01, Math.hypot(c.x - look.x, c.z - look.z))); q.copy(look).lerp(c, k); const sx = -(c.z - look.z), sz = c.x - look.x, sl = Math.hypot(sx, sz) || 1; for (const o of [0, .2, -.2]) { const f = V3(look.x + sx / sl * o, look.y, look.z + sz / sl * o), h = cast(f, V3(q.x + sx / sl * o * .6, q.y, q.z + sz / sl * o * .6)); if (!h || h.distance < .3) continue; if (Math.abs(h.face!.normal.y) > .6 && h.point.y > look.y + .5) T.y1 = Math.min(T.y1, h.point.y + .06); else rad = .62; }
-    }
-    // 刚走开的那一下先别合：连着路过几道门、几样柜子，不会一开一合
-    const H = this.secT; for (const k of ['x0', 'x1', 'z0', 'z1', 'y1'] as const) { if (Math.abs(T[k]) < FAR) { H[k] = 0; this.secV[k] = T[k]; } else if (!free && !snap && (H[k] += dt) < 1.1 && Math.abs(S[k]) < FAR) T[k] = this.secV[k]; }
-    if (rad) { H.on += dt; H.r = 0; if (H.on < .07 && !S.r && !snap) rad = 0; } else { H.on = 0; if (!free && !snap && (H.r += dt) < .8 && S.r > .1) rad = .62; }
-    // 推过去快、合上慢；没切的那几面停在镜头外面，镜头还在墙外就先不合
-    const fast = snap ? 1 : 1 - Math.exp(-dt * 13), slow = snap ? 1 : 1 - Math.exp(-dt * 5); let on = false;
-    for (const [k, cc, s] of [['x0', c.x, -1], ['x1', c.x, 1], ['z0', c.z, -1], ['z1', c.z, 1], ['y1', c.y, 1]] as const) {
-      const t = T[k], v = S[k], idle = Math.abs(v) >= FAR, out = cc + s * .12;
-      if (Math.abs(t) < FAR) { const from = idle ? (snap ? t : out) : v; S[k] = from + (t - from) * fast; if ((t - S[k]) * s > 0) S[k] = t; on = true; }
-      else if (!idle) { if ((cc - v) * s < -.04 || snap) S[k] = s * FAR; else { if (!free) { S[k] = v + (out - v) * slow; } on = true; if (Math.abs(S[k] - out) < .03) S[k] = s * FAR; } }
-    }
-    S.r += (rad - S.r) * (snap ? 1 : 1 - Math.exp(-dt * (rad > S.r ? 12 : 5))); if (S.r < .03 && !rad) S.r = 0; if (S.r) on = true;
-    U.uSecA.value.set(S.x0, -FAR, S.z0); U.uSecB.value.set(S.x1, S.y1, S.z1); U.uSecP.value.copy(look); const D = U.uSecD.value.copy(c).sub(look) as THREE.Vector3, L = D.length() || 1; D.divideScalar(L); F.set(this.yS, S.r, L + .3, on ? 1 : 0); A.twoSided(on); if (on) { A.sampleProbe(look, this.cube); const L = U.uSecL.value.set(0, 0, 0) as THREE.Vector3; for (const q of this.cube) { L.x += q.r / 7; L.y += q.g / 7; L.z += q.b / 7; } }
+  /** 贴得太近时人淡出：1 = 正常，0 = 看不见 */ private fade = 1; /** 背后没地方退了，镜头平着升到头顶后上方，从头上看过去，人不挡住画面 */ private rise = 0; /** 转镜头的手感在这里稍微磨圆一点 */ private sy = 0; private sp = .3; /** 从固定机位回来，还在往人身后飞 */ private fly = false; private flyT = 0;
+  /** 不归走路镜头管的时候（牌桌、大屏幕、小游戏）：人照常画 */
+  solid() { this.fade = 1; this.w.dousha.light.uFade.value = 1; }
+  /** 从 o 朝 d 看，镜头最远能退多远。墙斜着擦过去也留出一点空，不会贴上去 */
+  private free(o: THREE.Vector3, d: THREE.Vector3, D: number) {
+    this.ray.origin.copy(o); this.ray.direction.copy(d); let m = D; const A = this.w.A!; for (const g of [A.bvh, A.ceil]) { const h = g?.raycastFirst(this.ray, THREE.DoubleSide); if (h && h.distance < D + .6) m = Math.min(m, Math.max(h.distance * .62, h.distance - .15 / Math.max(.25, Math.abs(h.face!.normal.dot(d))))); } return Math.max(.12, m);
   }
-  /** 这个点现在是不是被切掉、看不见了（切掉的墙后面站着的人也别画，鼠标也点不到） */
-  cut(p: THREE.Vector3) { const F = U.uSecF.value as THREE.Vector4, S = this.sec; return F.w > 0 && (p.x < S.x0 || p.x > S.x1 || p.z < S.z0 || p.z > S.z1 || p.y > S.y1); }
-  /** 不归走路镜头管的时候（牌桌、大屏幕、小游戏）：墙全部合上 */
-  whole() { const S = this.sec; S.x0 = S.z0 = -FAR; S.x1 = S.z1 = S.y1 = FAR; S.r = 0; U.uSecF.value.w = 0; this.w.A?.twoSided(false); }
-  /** 室外是弹簧臂：背后的空间先平滑过再用；碰到东西收近之后稳住一会儿才慢慢退开，连着路过几样东西不会一进一退；
-   *  抬头的角度跟着空间连续变，不在几个固定角度之间跳；一根柱子的边擦过去不算挡住。室内见 section() */
+  /** 室内镜头：一直留在屋里，不穿墙也不穿柜子，自己从不转头。hard = 现在最远能退到哪；soft = 把两边也看一眼，快要被墙挡住之前就先慢慢靠近，不等撞上了再猛收 */
+  private indoor(o: THREE.Vector3, yaw: number, pitch: number, D: number) {
+    const d = this.t, aim = (a: number, b = 0) => d.set(Math.sin(yaw + a) * Math.cos(pitch + b), Math.sin(pitch + b), Math.cos(yaw + a) * Math.cos(pitch + b)); const mid = this.free(o, aim(0), D); let hard = D;
+    // 正中间挡着的是整面的东西才让；一根柱子、一条椅背，让它从镜头前面过去就好（镜头正好落在它里面的话还是要让）
+    if (mid < D) { let n = 0; const s = V3(Math.cos(yaw), 0, -Math.sin(yaw)), p = V3(0, 0, 0); for (const [u, v] of [[.17, 0], [-.17, 0], [0, .13], [0, -.13]]) { p.copy(o).addScaledVector(s, u); p.y += v; if (this.free(p, aim(0), D) < mid + .5) n++; } if (n >= 3 || D - mid < .3) hard = mid; }
+    let soft = hard; for (const k of [1, -1]) { let last = mid, la = 0; for (const a of FAN) { const q = this.free(o, aim(a * k), D); if (q < D && last < D) soft = Math.min(soft, Math.max(q, last) + la * 1.9); last = q; la = a; } } for (const a of [.14, .3]) soft = Math.min(soft, this.free(o, aim(0, a), D) + a * 3.2); return { hard, soft };
+  }
+  /** 屋子有多宽敞：朝一圈看出去的平均距离。小屋子里镜头本来就站近一点，转一圈不会一进一退 */ private ring = new Float32Array(12).fill(9); private ringI = 0; private wide = 9;
+  private roomy(o: THREE.Vector3, D: number, dt: number, snap: boolean) {
+    for (let i = 0; i < (snap ? 12 : 2); i++) { const a = this.ringI / 12 * Math.PI * 2; this.ring[this.ringI] = Math.min(4, this.free(o, this.t.set(Math.sin(a), 0, Math.cos(a)), 4)); this.ringI = (this.ringI + 1) % 12; }
+    let v = 0; for (const x of this.ring) v += Math.min(x, D * 1.25) / 12; this.wide += (v - this.wide) * (snap ? 1 : 1 - Math.exp(-dt * .9)); return lim(this.wide * 1.12, Math.min(D, 1.45), D);
+  }
+  /** 室外是弹簧臂（室内见 indoor()）：背后的空间先平滑过再用；碰到东西收近之后稳住一会儿才慢慢退开，连着路过几样东西不会一进一退；
+   *  抬头的角度跟着空间连续变，不在几个固定角度之间跳；一根柱子的边擦过去不算挡住 */
   camera(dt: number) {
     const w = this.w, cam = w.stage.camera, d = w.dousha.object; let pos: THREE.Vector3, look: THREE.Vector3, k: number, fov = this.fov; this.near = false; const inn = !!w.A && !w.A.json.outdoor, snap = this.snapCam; this.ramp = Math.min(1, this.ramp + dt / .5);
     { const n = this.over, o = this.last; if (snap) this.ramp = 1; else if (!n !== !o || n && o && (n.pos.distanceTo(o.pos) > .8 || n.look.distanceTo(o.look) > .8)) this.ramp = 0; if (n) { if (o) { o.pos.copy(n.pos); o.look.copy(n.look); } else this.last = { pos: n.pos.clone(), look: n.look.clone() }; } else this.last = null; }
     const ey = d.position.y + 1.22; this.eye = snap || Math.abs(ey - this.eye) > 1.2 ? ey : this.eye + (ey - this.eye) * (1 - Math.exp(-dt * 7));
-    if (this.over) { pos = this.over.pos; look = this.over.look; fov = this.over.fov; k = 1 - Math.exp(-dt * this.over.k); }
+    if (this.over) { pos = this.over.pos; look = this.over.look; fov = this.over.fov; k = 1 - Math.exp(-dt * this.over.k); this.fly = true; this.flyT = 0;
+      // 固定机位要是高过了天花板，顺着视线退回屋里
+      if (inn && w.A!.ceil) { const v = this.t.copy(pos).sub(look), L = v.length() || 1; this.ray.origin.copy(look); this.ray.direction.copy(v.divideScalar(L)); const h = w.A!.ceil.raycastFirst(this.ray, THREE.DoubleSide); if (h && h.distance < L + .1 && v.y > .15 && Math.abs(h.face!.normal.y) > .7 && h.point.y > this.at.y + 1.9) { pos = look.clone().addScaledVector(v, Math.max(.4, h.distance - .15)); if (import.meta.env.DEV) (window as any).__ceilcam = ((window as any).__ceilcam ?? 0) + 1; } }
+    }
     else if (inn) {
-      // 室内：固定距离，自己不转、不推近，只听玩家的
-      this.idleLook += dt; const D = this.dist * .9, cp = Math.cos(this.pitch); look = this.a.set(d.position.x, this.eye, d.position.z).clone(); pos = look.clone(); pos.x += Math.sin(this.yaw) * cp * D; pos.y += Math.sin(this.pitch) * D; pos.z += Math.cos(this.yaw) * cp * D; const g = this.at.y + .16; if (pos.y < g) pos.y = g; this.cur = D; this.room = D; this.want = this.lift = this.turn = 0; k = 1 - Math.exp(-dt * 16);
+      this.idleLook += dt; const e = snap ? 1 : 1 - Math.exp(-dt * 16); fov = 53; look = this.a.set(d.position.x, this.eye, d.position.z).clone(); this.want = this.lift = this.turn = 0; const D = this.roomy(look, this.dist * .8, dt, snap);
+      // 刚换到一个背后就是墙的地方：先转到旁边空旷的方向
+      if (snap && this.indoor(look, this.yaw, this.pitch, D).hard < .9) { const y0 = this.yaw; let best = -9; for (const o of [0, .45, -.45, .8, -.8, 1.15, -1.15, 1.6, -1.6, 2.2, -2.2, Math.PI]) { const q = Math.min(2, this.indoor(look, y0 + o, this.pitch, D).soft) - Math.abs(o) * .4; if (q > best + .04) { best = q; this.yaw = y0 + o; } } }
+      this.sy = snap ? this.yaw : this.sy + wrap(this.yaw - this.sy) * e; this.sp = snap ? this.pitch : this.sp + (this.pitch - this.sp) * e; if (!this.fly && !snap) { look.x = this.look.x + (look.x - this.look.x) * e; look.z = this.look.z + (look.z - this.look.z) * e; }
+      if (snap) this.cur = this.indoor(look, this.sy, this.sp, D).soft; const up = lim((1.25 - this.cur) / .85, 0, 1) * RISE, top = up > 0 ? this.free(look, UP, 1.2) - .12 : 9; this.rise += (Math.max(0, Math.min(up, top)) - this.rise) * (snap ? 1 : 1 - Math.exp(-dt * 7)); look.y += this.rise;
+      const { hard, soft } = this.indoor(look, this.sy, this.sp, D); if (snap) this.cur = Math.min(hard, soft); else if (soft < this.cur - .01) { this.cur = Math.min(hard, this.cur + (soft - this.cur) * (1 - Math.exp(-dt * 11))); this.back = 1; } else if ((this.back -= dt) <= 0) this.cur += Math.min((soft - this.cur) * (1 - Math.exp(-dt * 1.5)), dt); this.cur = Math.min(this.cur, hard);
+      this.room = this.cur; const cp = Math.cos(this.sp); pos = look.clone(); pos.x += Math.sin(this.sy) * cp * this.cur; pos.y += Math.sin(this.sp) * this.cur; pos.z += Math.cos(this.sy) * cp * this.cur; k = 1 - Math.exp(-dt * 12);
     } else {
       look = this.a.set(d.position.x, this.eye, d.position.z).clone(); const rx = new THREE.Vector3(), dir = new THREE.Vector3(); const b = w.A?.bvh, D = this.dist; let wide = false;
       /** 朝这个方向，镜头最远能退到哪；wide 是不是整面挡住（墙），不是一根细的 */
@@ -123,7 +120,9 @@ export class Player {
       pos = look.clone().addScaledVector(dir, this.cur); k = 1 - Math.exp(-dt * 16); this.near = this.cur < .62;
     }
     if (this.ramp < 1) { const q = this.ramp * this.ramp * (3 - 2 * this.ramp); k = 1 - Math.pow(1 - k, q); }
-    if (this.snapCam) { k = 1; this.snapCam = false; cam.fov = fov; cam.updateProjectionMatrix(); } cam.position.lerp(pos, k); this.look.lerp(look, k); if (Math.abs(cam.fov - fov) > .01) { cam.fov += (fov - cam.fov) * Math.min(1, k * 1.2); cam.updateProjectionMatrix(); } cam.lookAt(this.look);
-    if (inn) this.section(this.over ? V3(d.position.x, d.position.y + 1.22, d.position.z) : this.look, cam.position, dt, snap, !!this.over); else if (U.uSecF.value.w) this.whole();
+    if (snap) { k = 1; this.snapCam = this.fly = false; cam.fov = fov; cam.updateProjectionMatrix(); } else if (inn && !this.over) { if (this.fly && this.ramp >= 1 && (this.flyT += dt) > .5) this.fly = false; k = this.fly ? 1 - (1 - k) * (1 - this.flyT / .5) : 1; }
+    cam.position.lerp(pos, k); this.look.lerp(look, k); if (Math.abs(cam.fov - fov) > .01) { cam.fov += (fov - cam.fov) * (snap ? 1 : Math.min(1, (1 - Math.exp(-dt * 12)) * 1.2)); cam.updateProjectionMatrix(); } cam.lookAt(this.look);
+    // 离人的身体（从小腿到头顶的一根竖线）太近才淡出
+    const c = cam.position, gap = Math.hypot(c.x - d.position.x, c.z - d.position.z, Math.max(0, c.y - d.position.y - 1.42)), f = this.over || !inn ? 1 : lim((gap - .2) / .2, 0, 1); this.fade = snap ? f : this.fade + (f - this.fade) * (1 - Math.exp(-dt * 14)); w.dousha.light.uFade.value = this.fade > .97 ? 1 : this.fade; if (inn) this.near = this.fade < .06;
   }
 }

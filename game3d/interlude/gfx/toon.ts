@@ -4,8 +4,8 @@ import { U, lightVersion, type AreaScene } from './env';
 import { COMMON, PROBE } from './glsl';
 
 /** 每个角色一份的光照（探针、主光方向、头的朝向） */
-export interface CharLight { uCube: { value: THREE.Color[] }; uKeyDir: { value: THREE.Vector3 }; uKeyCol: { value: THREE.Color }; uSunVis: { value: number }; uHead: { value: THREE.Vector3 }; uFwd: { value: THREE.Vector3 }; uUp: { value: THREE.Vector3 }; uBoost: { value: number }; uFlash: { value: number }; /** 坐下时坐垫面：xyz=坐的点（y 是面的高度），w=开关；F=脸朝哪 */ uSeat: { value: THREE.Vector4 }; uSeatF: { value: THREE.Vector2 }; }
-export const newCharLight = (): CharLight => ({ uCube: { value: Array.from({ length: 6 }, () => new THREE.Color(.5, .5, .5)) }, uKeyDir: { value: new THREE.Vector3(.3, .8, .5).normalize() }, uKeyCol: { value: new THREE.Color(.4, .4, .4) }, uSunVis: { value: 1 }, uHead: { value: new THREE.Vector3(0, 1.4, 0) }, uFwd: { value: new THREE.Vector3(0, 0, 1) }, uUp: { value: new THREE.Vector3(0, 1, 0) }, uBoost: { value: 1 }, uFlash: { value: 0 }, uSeat: { value: new THREE.Vector4() }, uSeatF: { value: new THREE.Vector2(0, 1) } });
+export interface CharLight { uCube: { value: THREE.Color[] }; uKeyDir: { value: THREE.Vector3 }; uKeyCol: { value: THREE.Color }; uSunVis: { value: number }; uHead: { value: THREE.Vector3 }; uFwd: { value: THREE.Vector3 }; uUp: { value: THREE.Vector3 }; uBoost: { value: number }; uFlash: { value: number }; /** 镜头贴得太近时淡出：1 = 正常，0 = 看不见 */ uFade: { value: number }; /** 坐下时坐垫面：xyz=坐的点（y 是面的高度），w=开关；F=脸朝哪 */ uSeat: { value: THREE.Vector4 }; uSeatF: { value: THREE.Vector2 }; }
+export const newCharLight = (): CharLight => ({ uCube: { value: Array.from({ length: 6 }, () => new THREE.Color(.5, .5, .5)) }, uKeyDir: { value: new THREE.Vector3(.3, .8, .5).normalize() }, uKeyCol: { value: new THREE.Color(.4, .4, .4) }, uSunVis: { value: 1 }, uHead: { value: new THREE.Vector3(0, 1.4, 0) }, uFwd: { value: new THREE.Vector3(0, 0, 1) }, uUp: { value: new THREE.Vector3(0, 1, 0) }, uBoost: { value: 1 }, uFlash: { value: 0 }, uFade: { value: 1 }, uSeat: { value: new THREE.Vector4() }, uSeatF: { value: new THREE.Vector2(0, 1) } });
 const VERT = /* glsl */`
 #include <common>
 #include <morphtarget_pars_vertex>
@@ -36,8 +36,9 @@ const FRAG = COMMON + PROBE + /* glsl */`
 #define CHROMA .68
 #endif
 
-varying vec3 vW, vN; varying vec2 vUv; uniform sampler2D uMap; uniform vec3 uTint, uKeyDir, uKeyCol, uHead, uFwd, uUp; uniform float uCut, uSunVis, uBoost, uFlash;
+varying vec3 vW, vN; varying vec2 vUv; uniform sampler2D uMap; uniform vec3 uTint, uKeyDir, uKeyCol, uHead, uFwd, uUp; uniform float uCut, uSunVis, uBoost, uFlash, uFade;
 void main(){
+  if (uFade < 1. && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) >= uFade) discard;
   vec4 t = texture2D(uMap, vUv); vec3 a = t.rgb * uTint; if (t.a < uCut) discard;
   vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; vec3 V = normalize(cameraPosition - vW);
   float sv = 1.;

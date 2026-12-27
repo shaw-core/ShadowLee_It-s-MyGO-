@@ -23,7 +23,6 @@ export const U: Record<string, THREE.IUniform> = {
   uPool: { value: new THREE.Vector4(0, 2, 0, 1) }, uPoolC: { value: new THREE.Color(1, .74, .46) }, uPoolK: { value: 0 },
   uBlob: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) },
   uEnv: { value: dummyCube() }, uBoxA: { value: new V3() }, uBoxB: { value: new V3() }, uBoxP: { value: new V3() }, uBoxK: { value: 0 }, /** 换探头时的上一张，淡出用 */ uEnv2: { value: dummyCube() }, uBoxA2: { value: new V3() }, uBoxB2: { value: new V3() }, uBoxP2: { value: new V3() }, uBoxK2: { value: 0 }, uEnvMix: { value: 0 }, uSpecAA: { value: 1 },
-  uSecA: { value: new V3(-999, -999, -999) }, uSecB: { value: new V3(999, 999, 999) }, uSecP: { value: new V3() }, uSecD: { value: new V3(0, 0, 1) }, uSecF: { value: new THREE.Vector4(0, 0, 0, 0) }, uSecL: { value: new V3() },
 };
 
 // ---------- 贴图 ----------
@@ -51,10 +50,11 @@ const WHITE = flat(255, 255, 255), FLATN = flat(128, 128, 200), BLACK = flat(0, 
 
 // ---------- 材质 ----------
 const WETTABLE = new Set(['asphalt', 'concrete', 'paver', 'cobble', 'stonewall', 'roof', 'deck', 'brick', 'metal', 'corrugated', 'dirt', 'decal', 'rock', 'plain', 'terrazzo', 'sand']);
+/** 室外这些料做的多是横梁、枝干、石头、摆件：贴到镜头跟前时淡掉，不会糊满屏幕。墙和地面不算，淡了会露出后面的空洞 */ const THIN = new Set(['concrete', 'wood', 'bark', 'rock', 'metal', 'plain', 'plush', 'leather', 'fabric', 'paper']);
 const FUZZ = new Set(['plush', 'fabric']); const NOTEX = new Set(['emit', 'glass', 'mirror', 'plain0']);
 export interface LmSet { sky: THREE.Texture; sun: THREE.Texture; lamp: THREE.Texture; fest: THREE.Texture | null; r: THREE.Vector4; }
 export async function envMaterial(name: string, lm: LmSet | null, outdoor: boolean, planar?: string) {
-  const b = name.split('.')[0]; const def: Record<string, any> = { UV0: '32.0', SOFT: outdoor ? '1.6' : '2.6' }; if (outdoor) def.OUTDOOR = 1; else def.SECTION = 1; const u: Record<string, any> = { ...U };
+  const b = name.split('.')[0]; const def: Record<string, any> = { UV0: '32.0', SOFT: outdoor ? '1.6' : '2.6' }; if (outdoor) def.OUTDOOR = 1; const u: Record<string, any> = { ...U };
   const atlas = b === 'decal' || b === 'decal_e', noLm = ['emit', 'decal_e', 'screen', 'glass', 'leaf', 'water', 'cloth_a'].includes(b) || !lm;
   let map: THREE.Texture | null = null, nrm: THREE.Texture | null = null;
   if (b === 'mirror') def.MIRROR = 1; else if (b === 'glass') def.GLASS = 1; else if (b === 'emit') { /* 纯色 */ } else if (b === 'water') { def.WATER = 1; nrm = await loadTex('mat/water_n.webp', false); }
@@ -67,6 +67,7 @@ export async function envMaterial(name: string, lm: LmSet | null, outdoor: boole
   if (noLm) { if (!def.EMIT) u.uCube = { value: Array.from({ length: 6 }, () => new THREE.Color(.3, .3, .3)) }; }
   else { def.LM = 1; u.uLmSky = { value: lm!.sky }; u.uLmSun = { value: lm!.sun }; u.uLmLamp = { value: lm!.lamp }; u.uLmR = { value: lm!.r }; if (lm!.fest) { def.FEST = 1; u.uLmFest = { value: lm!.fest }; } }
   if (outdoor && WETTABLE.has(b)) def.WETTABLE = 1;
+  if (outdoor && THIN.has(b)) def.NEAR = 1;
   let frag = ENV_FRAG; if (planar) { def.PLANAR = 1; frag = frag.replace('PLANAR_CODE', planar); u.uPlanar = PL.uPlanar; u.uPlanarM = PL.uPlanarM; u.uPlanarK = PL.uPlanarK; u.uPlanarY = PL.uPlanarY; frag = 'uniform sampler2D uPlanar; uniform mat4 uPlanarM; uniform float uPlanarK, uPlanarY;\n' + frag; }
   const m = new THREE.ShaderMaterial({ name, defines: def, uniforms: u, vertexShader: ENV_VERT, fragmentShader: COMMON + frag, side: ['leaf', 'cloth_a', 'glass', 'decal', 'decal_e'].includes(b) ? THREE.DoubleSide : THREE.FrontSide });
   if (b === 'glass' || b === 'water') { m.transparent = true; m.depthWrite = false; } if (atlas) { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; }
@@ -100,26 +101,35 @@ export class AreaScene {
       for (let a = 0; a < 4; a++) for (let f = 0; f < 6; f++) { const o = (id[a] * 6 + f) * 3; out[f].r += d[o] * w[a] * (c ? c.r : k); out[f].g += d[o + 1] * w[a] * (c ? c.g : k); out[f].b += d[o + 2] * w[a] * (c ? c.b : k); }
     }
   }
-  private two = false;
-  /** 墙被切开的时候两面都画，断口才不是一条黑缝 */
-  twoSided(on: boolean) { if (on === this.two) return; this.two = on; for (const m of this.statics) { const x = m.material as THREE.Material; if (x.transparent) continue; x.userData.side ??= x.side; x.side = on ? THREE.DoubleSide : x.userData.side; } }
   dispose() { this.root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (Array.isArray(m.material) ? m.material : [m.material]).forEach(q => q.dispose()); } }); this.disposables.forEach(d => d.dispose()); this.root.removeFromParent(); }
 }
 const tmpP = new V3();
 /** 会动的物体：每次画之前按自己的位置取探针 */
 export function probeLit(mesh: THREE.Mesh, area: () => AreaScene | null) {
-  const m = mesh.material as THREE.ShaderMaterial; const cube = m.uniforms?.uCube?.value as THREE.Color[] | undefined; if (!cube) return; let last = -1; const lp = new V3(1e9, 0, 0);
-  mesh.onBeforeRender = () => { const a = area(); if (!a) return; mesh.getWorldPosition(tmpP); const v = lightVersion.v; if (last !== v || lp.distanceToSquared(tmpP) > .01) { a.sampleProbe(tmpP, cube); lp.copy(tmpP); last = v; } m.uniformsNeedUpdate = true; };
+  const m = mesh.material as THREE.ShaderMaterial; if (!m.uniforms?.uCube) return; let last = -1; const lp = new V3(1e9, 0, 0);
+  // 好几件东西会共用一份材质（一街的伞、娃娃机里的玩偶）：光要各记各的，画自己之前换上，不然别人一动，自己跟着闪一下
+  const cube = (m.uniforms.uCube.value as THREE.Color[]).map(c => c.clone());
+  mesh.onBeforeRender = () => { const a = area(); if (!a) return; mesh.getWorldPosition(tmpP); const v = lightVersion.v; if (last !== v || lp.distanceToSquared(tmpP) > .01) { a.sampleProbe(tmpP, cube); lp.copy(tmpP); last = v; } m.uniforms.uCube.value = cube; m.uniformsNeedUpdate = true; };
 }
 export const lightVersion = { v: 0 };
 
+/** 看得见、碰撞却缩进去了的几段墙：[x0, y0, z0, x1, y1, z1]，读场景时补成实心的 */
+const SOLID: Record<string, number[][]> = {
+  crema: [[-4.8, 0, -1.5, -3.35, 2.5, 1.5]],
+  house: [[7.87, 0, -8.95, 8.35, 2.8, -6.3]],
+  gugu: [[-5.66, 0, 3.95, -2.05, 3, 4.8]],
+};
+function extra(g: THREE.BufferGeometry, L: number[][]) {
+  const p = Array.from(g.attributes.position.array), ix = Array.from(g.index!.array); for (const [a, b, c, d, e, f] of L) { const n = p.length / 3; for (let i = 0; i < 8; i++) p.push(i & 1 ? d : a, i & 2 ? e : b, i & 4 ? f : c); for (const [q, r, s, t] of [[0, 2, 3, 1], [4, 5, 7, 6], [0, 4, 6, 2], [1, 3, 7, 5], [2, 6, 7, 3], [0, 1, 5, 4]]) ix.push(n + q, n + r, n + s, n + q, n + s, n + t); }
+  const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); o.setIndex(ix); return o;
+}
 /** 挡镜头用的大面：天花板，和没给碰撞的墙板、柜子（碰撞网格是简化过的盒子，镜头会从缝里钻进柜子或墙里）。
  *  细的、软的不算：横梁、栏杆、布帘、叶子、玻璃、贴纸 */
 const SOFT = /glass|lea|foliage|grass|flower|beam|glow|halo|decal|water|fabric|plush|cloth|paper/;
-function blockers(ms: THREE.Mesh[]) {
+function blockers(ms: THREE.Mesh[], outdoor: boolean) {
   const out: number[] = []; const a = new V3(), b = new V3(), c = new V3(), n = new V3(), e = new V3();
-  for (const m of ms) { const g = m.geometry, p = g.attributes.position, ix = g.index; if (!p) continue; const N = ix ? ix.count : p.count, soft = SOFT.test(m.name);
-    for (let i = 0; i < N; i += 3) { const at = (v: THREE.Vector3, k: number) => v.fromBufferAttribute(p, ix ? ix.getX(i + k) : i + k).applyMatrix4(m.matrixWorld); at(a, 0); at(b, 1); at(c, 2); n.subVectors(b, a).cross(e.subVectors(c, a)); const L = n.length(); if (L < .5) continue;
+  for (const m of ms) { const g = m.geometry, p = g.attributes.position, ix = g.index; if (!p) continue; const N = ix ? ix.count : p.count, soft = SOFT.test(m.name), rock = outdoor && /^rock/.test(m.name);
+    for (let i = 0; i < N; i += 3) { const at = (v: THREE.Vector3, k: number) => v.fromBufferAttribute(p, ix ? ix.getX(i + k) : i + k).applyMatrix4(m.matrixWorld); at(a, 0); at(b, 1); at(c, 2); n.subVectors(b, a).cross(e.subVectors(c, a)); const L = n.length(); if (rock && n.y < .9 * L) { out.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z); continue; } if (L < .5) continue;
       const top = a.y > 1.9 && L > 1.6 && n.y < -.7 * L, side = !soft && n.y < .9 * L && L / Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) > .36; if (top || side) out.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z); } }
   if (!out.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(out), 3)); return new MeshBVH(g);
 }
@@ -136,7 +146,7 @@ export async function loadArea(id: string, tier: Tier): Promise<AreaScene> {
   for (const n of nodes) {
     if (n.name === 'col') {
       const geos: THREE.BufferGeometry[] = []; n.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { const q = m.geometry.clone(); const p = q.attributes.position, f = new Float32Array(p.count * 3), v = new V3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); v.toArray(f, i * 3); } const o2 = new THREE.BufferGeometry(); o2.setAttribute('position', new THREE.BufferAttribute(f, 3)); o2.setIndex(q.index); geos.push(o2); } });
-      if (geos[0]) { A.colGeo = geos[0]; A.bvh = new MeshBVH(geos[0]); } continue;
+      if (geos[0]) { const g = SOLID[id] ? extra(geos[0], SOLID[id]) : geos[0]; A.colGeo = g; A.bvh = new MeshBVH(g); } continue;
     }
     const isDyn = /^dyn/.test(n.name); const holder = isDyn ? new THREE.Group() : A.root;
     if (isDyn) { const nm = n.name.replace(/^dyn[_:]?/, ''), dj = json.dyn[nm] ?? { at: [0, 0, 0], ry: 0, visible: false }; holder.name = nm; holder.position.set(...(dj.at as [number, number, number])); holder.rotation.y = dj.ry * Math.PI / 180; holder.visible = dj.visible; Object.assign(holder.userData, dj); A.dyn[nm] = holder; A.root.add(holder); holder.updateMatrixWorld(true); }
@@ -150,5 +160,5 @@ export async function loadArea(id: string, tier: Tier): Promise<AreaScene> {
     }
   }
   for (const q of json.probes) { const data: Record<string, Float32Array> = {}; for (const [k, d] of Object.entries(q.data as Record<string, { r: number; b: string }>)) { const u = b64(d.b), f = new Float32Array(u.length); for (let i = 0; i < u.length; i++) { const t = u[i] / 255; f[i] = t * t * d.r; } data[k] = f; } A.grids.push({ ...q, data }); }
-  await Promise.all(jobs); A.root.updateMatrixWorld(true); A.box.setFromObject(A.root); A.ceil = blockers(A.statics); return A;
+  await Promise.all(jobs); A.root.updateMatrixWorld(true); A.box.setFromObject(A.root); A.ceil = blockers(A.statics, json.outdoor); return A;
 }
