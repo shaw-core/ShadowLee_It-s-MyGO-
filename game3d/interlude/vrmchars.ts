@@ -6,6 +6,7 @@
 // 摆动（spring bone）照样由源模型的管理器驱动，碰撞体也搬到目标骨架。
 // ============================================================
 import * as THREE from 'three';
+import { again } from '../../core/net';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRM, VRMLoaderPlugin, VRMUtils, VRMExpression, VRMExpressionMorphTargetBind, VRMSpringBoneCollider, VRMSpringBoneColliderShapeCapsule } from '@pixiv/three-vrm';
 
@@ -13,7 +14,7 @@ const loader = new GLTFLoader();
 loader.register(p => new VRMLoaderPlugin(p));
 
 export async function loadVRM(url: string): Promise<VRM> {
-  const g = await loader.loadAsync(url);
+  const g = await again(() => loader.loadAsync(url));
   const vrm = g.userData.vrm as VRM;
   VRMUtils.removeUnnecessaryVertices(g.scene);
   vrm.scene.traverse(o => { o.frustumCulled = false; });

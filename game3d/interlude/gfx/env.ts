@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { MeshBVH } from 'three-mesh-bvh';
 import { COMMON, ENV_FRAG, ENV_VERT } from './glsl';
+import { again, grab } from '../../../core/net';
 
 export const BASE = import.meta.env.BASE_URL + 'interlude/';
 export type Tier = 'high' | 'medium' | 'low';
@@ -22,6 +23,7 @@ export const U: Record<string, THREE.IUniform> = {
   uPool: { value: new THREE.Vector4(0, 2, 0, 1) }, uPoolC: { value: new THREE.Color(1, .74, .46) }, uPoolK: { value: 0 },
   uBlob: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) },
   uEnv: { value: dummyCube() }, uBoxA: { value: new V3() }, uBoxB: { value: new V3() }, uBoxP: { value: new V3() }, uBoxK: { value: 0 }, /** 换探头时的上一张，淡出用 */ uEnv2: { value: dummyCube() }, uBoxA2: { value: new V3() }, uBoxB2: { value: new V3() }, uBoxP2: { value: new V3() }, uBoxK2: { value: 0 }, uEnvMix: { value: 0 }, uSpecAA: { value: 1 },
+  uSecA: { value: new V3(-999, -999, -999) }, uSecB: { value: new V3(999, 999, 999) }, uSecP: { value: new V3() }, uSecD: { value: new V3(0, 0, 1) }, uSecF: { value: new THREE.Vector4(0, 0, 0, 0) }, uSecL: { value: new V3() },
 };
 
 // ---------- 贴图 ----------
@@ -34,11 +36,13 @@ async function downscale(tex: THREE.Texture, max: number) {
 function loadTex(file: string, srgb: boolean, clamp = false, mip = true, max = 0) {
   let p = texCache.get(file);
   if (!p) {
-    p = texLoader.loadAsync(BASE + file).then(async t => {
+    p = again(() => texLoader.loadAsync(BASE + file)).then(async t => {
       t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.flipY = false;
       t.generateMipmaps = mip; t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.anisotropy = mip ? aniso : 1; if (max) await downscale(t, max); t.needsUpdate = true; return t;
+    }).catch(e => {   // 试了几次还是没下来：材质贴图用纯色顶上（树叶和贴纸就先不画），烘焙光照不能缺，往外报
+      if (!file.startsWith('mat/')) throw e; texCache.delete(file); return /leaf|decals/.test(file) ? flat(0, 0, 0, 0) : srgb ? flat(210, 205, 198) : FLATN;
     });
-    texCache.set(file, p);
+    texCache.set(file, p); p.catch(() => texCache.delete(file));   // 没下来的不记着，下次重新下
   }
   return p;
 }
@@ -50,7 +54,7 @@ const WETTABLE = new Set(['asphalt', 'concrete', 'paver', 'cobble', 'stonewall',
 const FUZZ = new Set(['plush', 'fabric']); const NOTEX = new Set(['emit', 'glass', 'mirror', 'plain0']);
 export interface LmSet { sky: THREE.Texture; sun: THREE.Texture; lamp: THREE.Texture; fest: THREE.Texture | null; r: THREE.Vector4; }
 export async function envMaterial(name: string, lm: LmSet | null, outdoor: boolean, planar?: string) {
-  const b = name.split('.')[0]; const def: Record<string, any> = { UV0: '32.0', SOFT: outdoor ? '1.6' : '2.6' }; if (outdoor) def.OUTDOOR = 1; const u: Record<string, any> = { ...U };
+  const b = name.split('.')[0]; const def: Record<string, any> = { UV0: '32.0', SOFT: outdoor ? '1.6' : '2.6' }; if (outdoor) def.OUTDOOR = 1; else def.SECTION = 1; const u: Record<string, any> = { ...U };
   const atlas = b === 'decal' || b === 'decal_e', noLm = ['emit', 'decal_e', 'screen', 'glass', 'leaf', 'water', 'cloth_a'].includes(b) || !lm;
   let map: THREE.Texture | null = null, nrm: THREE.Texture | null = null;
   if (b === 'mirror') def.MIRROR = 1; else if (b === 'glass') def.GLASS = 1; else if (b === 'emit') { /* 纯色 */ } else if (b === 'water') { def.WATER = 1; nrm = await loadTex('mat/water_n.webp', false); }
@@ -96,6 +100,9 @@ export class AreaScene {
       for (let a = 0; a < 4; a++) for (let f = 0; f < 6; f++) { const o = (id[a] * 6 + f) * 3; out[f].r += d[o] * w[a] * (c ? c.r : k); out[f].g += d[o + 1] * w[a] * (c ? c.g : k); out[f].b += d[o + 2] * w[a] * (c ? c.b : k); }
     }
   }
+  private two = false;
+  /** 墙被切开的时候两面都画，断口才不是一条黑缝 */
+  twoSided(on: boolean) { if (on === this.two) return; this.two = on; for (const m of this.statics) { const x = m.material as THREE.Material; if (x.transparent) continue; x.userData.side ??= x.side; x.side = on ? THREE.DoubleSide : x.userData.side; } }
   dispose() { this.root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (Array.isArray(m.material) ? m.material : [m.material]).forEach(q => q.dispose()); } }); this.disposables.forEach(d => d.dispose()); this.root.removeFromParent(); }
 }
 const tmpP = new V3();
@@ -118,7 +125,7 @@ function blockers(ms: THREE.Mesh[]) {
 }
 
 export async function loadArea(id: string, tier: Tier): Promise<AreaScene> {
-  const [json, g] = await Promise.all([fetch(`${BASE}areas/${id}.json`).then(r => r.json()) as Promise<AreaJson>, gltf.loadAsync(`${BASE}areas/${id}.glb`)]);
+  const [json, g] = await Promise.all([grab(`${BASE}areas/${id}.json`).then(r => r.json()) as Promise<AreaJson>, again(() => gltf.loadAsync(`${BASE}areas/${id}.glb`))]);
   const A = new AreaScene(json); const ps = json.passes; const max = tier === 'high' ? 0 : tier === 'medium' ? 2048 : 1024;
   const lt = async (p: string) => { if (!(p in ps)) return null; const t = await loadTex(`areas/${id}_${p}.webp`, false, true, false, max); texCache.delete(`areas/${id}_${p}.webp`); A.disposables.push(t); return t; };
   const [sky, sun, lamp, fest] = await Promise.all(PASSES.map(lt));
@@ -132,7 +139,7 @@ export async function loadArea(id: string, tier: Tier): Promise<AreaScene> {
       if (geos[0]) { A.colGeo = geos[0]; A.bvh = new MeshBVH(geos[0]); } continue;
     }
     const isDyn = /^dyn/.test(n.name); const holder = isDyn ? new THREE.Group() : A.root;
-    if (isDyn) { const nm = n.name.replace(/^dyn[_:]?/, ''), dj = json.dyn[nm]; holder.name = nm; holder.position.set(...(dj.at as [number, number, number])); holder.rotation.y = dj.ry * Math.PI / 180; holder.visible = dj.visible; Object.assign(holder.userData, dj); A.dyn[nm] = holder; A.root.add(holder); holder.updateMatrixWorld(true); }
+    if (isDyn) { const nm = n.name.replace(/^dyn[_:]?/, ''), dj = json.dyn[nm] ?? { at: [0, 0, 0], ry: 0, visible: false }; holder.name = nm; holder.position.set(...(dj.at as [number, number, number])); holder.rotation.y = dj.ry * Math.PI / 180; holder.visible = dj.visible; Object.assign(holder.userData, dj); A.dyn[nm] = holder; A.root.add(holder); holder.updateMatrixWorld(true); }
     const inv = holder.matrixWorld.clone().invert();
     const meshes: THREE.Mesh[] = []; n.traverse(o => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
     for (const m of meshes) {

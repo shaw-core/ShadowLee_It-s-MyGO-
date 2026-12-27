@@ -1,11 +1,12 @@
 // 小东西的模型库（tools/studio/areas/toys.py 导出的 toys.glb）：
 // 娃娃机里、背包照片上、架子上、鱼缸里、头上戴的，全从这一份里复制，所以永远是同一个样子。
 import * as THREE from 'three';
+import { again } from '../../../core/net';
 import { BASE, envMaterial, gltf, probeLit, type AreaScene } from '../gfx/env';
 
 const lib = new Map<string, THREE.Group>(); let p: Promise<void> | null = null;
 export function loadToys() {
-  return p ??= gltf.loadAsync(`${BASE}areas/toys.glb`).then(async g => {
+  return p ??= again(() => gltf.loadAsync(`${BASE}areas/toys.glb`)).then(async g => {
     g.scene.updateMatrixWorld(true); const mats = new Map<string, THREE.ShaderMaterial>();
     for (const n of g.scene.children) { if (!n.name.startsWith('dyn')) continue; const h = new THREE.Group(); h.name = n.name.replace(/^dyn[_:]?/, '');
       n.traverse(o => { const s = o as THREE.Mesh; if (!s.isMesh) return; const m = new THREE.Mesh(s.geometry); m.name = (s.material as THREE.Material).name; s.matrixWorld.decompose(m.position, m.quaternion, m.scale); m.castShadow = true; h.add(m); }); lib.set(h.name, h); }

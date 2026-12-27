@@ -7,6 +7,7 @@ import { compile, Compiled, isChip, makeImpulse, Outs, playDrum, playNote, skipO
 import { TRACKS } from './tracks';
 import { BGM_FILES } from './bgmfiles';
 import { getSave } from './save';
+import { grab } from './net';
 
 export type MusicLayer = 'real' | 'manga' | 'wire';
 
@@ -161,7 +162,7 @@ class Score {
     const p: Playing = { id, comp: null, gain, outs: { dry: gain, verb: nil, delay: nil }, step: 0, next: 0, stopping: false, chip: false, space: 0 }; this.playing.push(p); this.cur = p;
     const go = (b: AudioBuffer) => { if (p.stopping) return; const s = c.createBufferSource(); s.buffer = b; if (b.duration > F.dur + 1.2) { s.loopStart = 1; s.loopEnd = 1 + F.dur; } s.loop = true; s.connect(gain); s.start(); p.src = s; gain.gain.cancelScheduledValues(c.currentTime); gain.gain.setValueAtTime(0.0001, c.currentTime); gain.gain.setTargetAtTime(0.62, c.currentTime + 0.05, 0.4); };
     if (this.buf?.id === id) { go(this.buf.b); return; }
-    fetch(`${(import.meta as any).env.BASE_URL}interlude/bgm/${F.f}.mp3`).then(r => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }).then(a => p.stopping ? null : c.decodeAudioData(a)).then(b => { if (!b) return; if (!p.stopping) this.buf = { id, b }; go(b); }).catch(() => { this.bad.add(id); if (this.cur === p) { gain.disconnect(); this.playing = this.playing.filter(x => x !== p); this.playSynth(id, F.syn); } });
+    grab(`${(import.meta as any).env.BASE_URL}interlude/bgm/${F.f}.mp3`, 3).then(r => r.arrayBuffer()).then(a => p.stopping ? null : c.decodeAudioData(a)).then(b => { if (!b) return; if (!p.stopping) this.buf = { id, b }; go(b); }).catch(() => { this.bad.add(id); if (this.cur === p) { gain.disconnect(); this.playing = this.playing.filter(x => x !== p); this.playSynth(id, F.syn); } });
   }
 
   private playSynth(id: string, syn: string) {

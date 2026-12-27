@@ -2,7 +2,7 @@
 // 室外玩法的存档（localStorage）：收集、解锁、钱包、天色模式
 // 只存在本机；坏数据直接回到默认值
 // ============================================================
-export type SkyMode = 'dusk' | 'night' | 'rain' | 'festival';
+export type SkyMode = 'morning' | 'day' | 'dusk' | 'night' | 'rain' | 'festival';
 export interface OutdoorSave {
   mode: SkyMode;
   cans: string[];          // 贩卖机扭蛋收集到的口味
@@ -30,7 +30,9 @@ export interface OutdoorSave {
   emas?: { n: number; art: number }[];                // 亲手挂在老树上的绘马
   songs?: Record<string, { s: number; r: string }>;   // 音游：机台:曲:难度 → 最高分和评级
   songOff?: number;                                   // 音游对拍（毫秒）
-  keySnd?: number;                                    // 音游按键音：0 关 1 小 2 中 3 大
+  keySnd?: number;                                    // 音游按键音（旧）：0 关 1 小 2 中 3 大
+  keyVol?: Record<string, number>; keyTone?: Record<string, number>;   // 三台音游各自的按键音量（0–100）和音色
+  gtr?: number;                                       // 吉他音色：0 木吉他 1 电吉他清音 2 过载 3 失真
   maiKeys?: 'esx' | 'wedc';                           // 圆屏机的键位
   race?: Record<string, number>;                      // 赛车：赛道 → 最快一圈（毫秒）
   bili?: { fav: { id: string; t: string }[]; rec: { id: string; t: string }[] };
@@ -49,6 +51,10 @@ export interface OutdoorSave {
   wear?: { id: string; k: number };                   // 头上戴着什么、怎么戴
   off?: string[];                                     // 家里的大件：关掉的
   synth?: Record<string, any>;                        // 合成器自己存的音色
+  clock?: { d: number; t: number; w: 'sun' | 'rain' | 'fest'; e?: number; v?: number };   // 第几天、几点、天气（outdoor/clock.ts）
+  visitD?: number;                                    // 客人是哪天请来的：第二天早上回去
+  art?: string;                                       // 画架上那张自己画的（小 JPEG）
+  rec?: Record<string, number>;                       // 后加的小玩意的次数和最好成绩（晨练、许愿、钓鱼、台球……）
 }
 const KEY = 'shadowlee.interlude.outdoor';
 const DEF: OutdoorSave = {
@@ -65,7 +71,8 @@ export function outdoor(): OutdoorSave {
   return cache!;
 }
 export function saveOutdoor() {
-  try { localStorage.setItem(KEY, JSON.stringify(outdoor())); }
+  // mode 是旧版本认得的四种天色；早上和白天写成 dusk，钟点另外记在 clock 里
+  try { const o = outdoor(); localStorage.setItem(KEY, JSON.stringify({ ...o, mode: o.mode === 'morning' || o.mode === 'day' ? 'dusk' : o.mode })); }
   catch { // 照片太大存不下：丢掉最早的照片再试
     const s = outdoor(); if (s.photos.length) { s.photos.shift(); saveOutdoor(); }
   }

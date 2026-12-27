@@ -28,18 +28,30 @@ import { setupHome, type HomeCtl } from './home';
 import { setupTown, type TownCtl } from './town';
 import { setupGugu } from './gugu';
 import { setupFar, type FarCtl } from './far';
+import { SET, PARTY } from './texts';
+import { initDay } from './day';
+import { setupBeach } from './beach';
+import { setupPlay } from './play';
+import { setupFlames } from './flame';
+import { setupQuilts } from './quilt';
+import { setupShutters } from './shutters';
+import { openSettings } from './settings';
+import { setupTime, type TimeCtl } from './time';
+import { at, clock, dark, setWeather, type Weather } from '../outdoor/clock';
+import { SHOOT } from './texts';
+import { openCamera } from './camera';
 
 export const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 export const D2R = Math.PI / 180;
 export const pick = <T,>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)];
-export const isNight = () => outdoor().mode === 'night' || outdoor().mode === 'festival';
+export const isNight = () => dark();
 
 export interface VillaHooks { progress(p: number): void; photo(url: string): void; exit(): void }
 /** 进行中的小游戏 / 坐下 / 看东西。没写 free 就不能走路 */
 export interface Modal {
   update?(dt: number): void; press?(): void; key?(code: string, down: boolean, e: KeyboardEvent): boolean | void; esc?(): void; end?(): void; free?: boolean; hud?: boolean; /** false = 有自己的按键提示，走路的那排收起来 */ keys?: boolean; /** 镜头贴着机器看，豆沙先不画 */ solo?: boolean;
   /** 自己的 3D 场景（赛车、豆沙船） */ view?(): { scene: THREE.Scene; cam: THREE.PerspectiveCamera } | null;
-  /** 只有 2D 屏幕在动时，3D 画面每秒画几次就够 */ calm?: boolean; music?: string | null;
+  /** 只有 2D 屏幕在动时，3D 画面每秒画几次就够 */ calm?: boolean; /** 返回 true 时后面的世界整个停住：不算人、不算镜头、不重画（音游打歌的时候） */ still?(): boolean; music?: string | null;
 }
 interface Inter { a: string; p: () => THREE.Vector3 | null | undefined; r: number; icon: IconKind | (() => IconKind); ok: () => boolean; act: () => void; h: number; key: string; /** 图标旁边的名字；不写就查 labels.ts */ name?: string | (() => string) }
 export type Carry = 'orange' | 'parcel' | 'paper' | 'panda';
@@ -71,14 +83,15 @@ export class World {
   dousha!: Actor; shitsu!: Actor; /** 客人：见过面、用到了才加载 */ guests = new Map<Who, Actor>(); /** 除了豆沙以外的人 */ get others() { return [this.shitsu, ...this.guests.values()]; } keys = new Set<string>(); busy = 0; carry: { kind: Carry; obj: THREE.Object3D } | null = null; modal: Modal | null = null; private overlay = 0;
   private inters: Inter[] = []; private ticks: { a: string; f: (dt: number) => void }[] = []; private tweens: { t: number; d: number; f: (k: number) => void; end?: () => void }[] = []; private timers: { t: number; f: () => void }[] = []; private cache = new Map<string, Promise<AreaScene>>(); private order: string[] = [];
   private raf = 0; private last = 0; private unbind = () => {}; private going = false; private bgm: string | null = null; private quiet = 0; private slow = 0; private frames = 0; private dead = false; private calmT = 0; private preT = 5;
-  home!: HomeCtl; town!: TownCtl; far!: FarCtl; crown!: THREE.Object3D; phones!: THREE.Object3D; private enterCbs: ((id: string) => void)[] = []; noRender = false;
+  home!: HomeCtl; town!: TownCtl; far!: FarCtl; time!: TimeCtl; crown!: THREE.Object3D; phones!: THREE.Object3D; private enterCbs: ((id: string) => void)[] = []; noRender = false;
   constructor(public host: HTMLElement, public hooks: VillaHooks) {
-    (window as any).__villa = this; host.style.touchAction = 'none'; this.stage = new Stage(host, this.tier); this.ui = new Ui(host, { press: () => this.press(), exit: () => this.menu(), menu: () => this.menu() }); this.wipe = new Wipe(host); this.stage.fx.onBoom = () => synthNoise(.9, .035, 150, 1, .5);
+    (window as any).__villa = this; host.style.touchAction = 'none'; this.stage = new Stage(host, this.tier); this.ui = new Ui(host, { press: () => this.press(), exit: () => this.menu(), menu: () => this.menu(), clock: () => { if (!this.modal && !this.overlay) this.time.open(); } }); this.wipe = new Wipe(host); this.stage.fx.onBoom = () => synthNoise(.9, .035, 150, 1, .5);
   }
   get me() { return this.dousha.object.position; }
   get going2() { return this.going; }
   /** 牌桌自己管镜头 */ modalCam: ((c: THREE.PerspectiveCamera, dt: number) => void) | null = null; /** 阁楼唱片机选的曲子 */ houseMusic = '';
   get S() { return this.A!.spots; }
+  get covered() { return this.overlay > 0; }
   get locked() { return this.going || (!!this.modal && !this.modal.free) || this.overlay > 0; }
   dyn(n: string) { return this.A?.dyn[n] as THREE.Group | undefined; }
 
@@ -87,13 +100,13 @@ export class World {
     const P = this.hooks.progress; P(.04); let n = 0; const wait = <T,>(p: Promise<T>) => p.then(x => { P(.06 + .9 * ++n / 3); return x; }); const start = this.getArea('house');
     const [d, s] = await Promise.all([wait(loadDousha()), wait(loadShitsu()), wait(start)]); if (this.dead) return; this.dousha = d; this.shitsu = s; this.stage.scene.add(d.object, s.object);
     this.crown = makeCrown(); this.crown.visible = false; this.crown.position.set(.03, .27, 0); this.crown.rotation.z = .18; this.crown.scale.setScalar(1.15); this.phones = makeHeadphones(); this.phones.visible = false; this.phones.position.set(0, .095, -.01); this.phones.scale.set(1.5, 1.35, 1.35); d.headBone?.add(this.crown, this.phones); this.satchel = new Satchel(d, [.2, .8, .02], 1.15); this.wear = new Wear(this);
-    this.bind(); this.home = setupHome(this); this.town = setupTown(this); this.far = setupFar(this); setupGugu(this); await this.home.ready; this.enter(await start, 'spawn', AREAS.house.ry * D2R); this.stage.renderer.compile(this.stage.scene, this.stage.camera); this.step(1 / 60); P(1);
+    this.time = setupTime(this); this.bind(); this.home = setupHome(this); this.town = setupTown(this); this.far = setupFar(this); setupGugu(this); initDay(this); setupBeach(this); setupPlay(this); setupFlames(this); setupQuilts(this); setupShutters(this); await this.home.ready; this.enter(await start, 'spawn', AREAS.house.ry * D2R); this.stage.renderer.compile(this.stage.scene, this.stage.camera); this.step(1 / 60); P(1);
   }
   getArea(id: string) { let p = this.cache.get(id); if (!p) { p = this.stage.load(id); p.catch(() => this.cache.delete(id)); this.cache.set(id, p); } this.order = [...this.order.filter(x => x !== id), id]; return p; }
   private evict() { const max = this.tier === 'high' ? 3 : 2; while (this.order.length > max) { const id = this.order.find(x => x !== this.area); if (!id) return; this.order = this.order.filter(x => x !== id); const p = this.cache.get(id); this.cache.delete(id); p?.then(a => a !== this.A && a.dispose()); } }
   /** 换到某个区域的某个落脚点（没有动画） */
   enter(a: AreaScene, spot: string | THREE.Vector3, ry: number, camYaw?: number) {
-    this.A = a; this.area = a.json.id; this.order = [...this.order.filter(x => x !== this.area), this.area]; this.stage.setArea(a, outdoor().mode); const p = typeof spot === 'string' ? a.spots[spot] ?? a.spots.spawn : spot; this.player.over = null; this.npcs.setArea(a); this.preT = 5;
+    this.A = a; this.area = a.json.id; this.order = [...this.order.filter(x => x !== this.area), this.area]; this.time.sync(); this.stage.setArea(a, outdoor().mode); const p = typeof spot === 'string' ? a.spots[spot] ?? a.spots.spawn : spot; this.player.over = null; this.npcs.setArea(a); this.preT = 5;
     this.player.place(p, ry, camYaw); this.enterCbs.forEach(f => f(this.area)); this.casters(); this.lights(1, true); this.ui.setMode(this.zoneGlyph()); this.ui.title(AREA_NAME[this.area] ?? ''); this.evict();
   }
   casters() { this.stage.casters = [this.dousha, ...this.others].filter(x => x && x.object.visible && x.object.parent === this.stage.scene).map(x => x!.object); }
@@ -109,7 +122,10 @@ export class World {
   async goQuiet(id: string, spot: string, ry: number) { if (this.going) return; this.going = true; try { const a = await this.getArea(id); if (this.dead) return; this.ui.clear(); this.enter(a, spot, ry * D2R); this.step(1 / 60); } catch (e) { console.error(e); } this.going = false; }
   /** 同一套色带，但只是时间过去（坐车、换天色） */
   async fade(g: Glyph, mid: () => void | Promise<void>, hold = 0) { if (this.going) return; this.going = true; await this.wipe.cover(g); await mid(); if (hold && !Wipe.instant) await new Promise(r => setTimeout(r, hold)); if (this.dead) return; this.step(1 / 60); this.going = false; void this.wipe.reveal(); }
-  async setMode(to: SkyMode) { if (this.going) return; this.going = true; const o = outdoor(), from = o.mode; await this.wipe.calendar(from, to); o.mode = to; saveOutdoor(); this.stage.light(to); this.lights(1, true); this.enterCbs.forEach(f => f(this.area)); this.ui.setMode(this.zoneGlyph()); this.step(1 / 60); this.going = false; void this.wipe.reveal(); }
+  /** 日历翻页的转场，盖住的时候换时间、换天气 */
+  async pass(from: SkyMode, to: SkyMode, mid: () => void | Promise<void>) { if (this.going) return; this.going = true; await this.wipe.calendar(from, to); try { await mid(); } catch (e) { console.error(e); } this.lights(1, true); this.enterCbs.forEach(f => f(this.area)); this.ui.setMode(this.zoneGlyph()); saveOutdoor(); this.step(1 / 60); this.going = false; void this.wipe.reveal(); }
+  /** 直接换到某个时段（日历、测试） */
+  async setMode(to: SkyMode) { const T: Record<SkyMode, [number, Weather]> = { morning: [at(7, 30), 'sun'], day: [at(12, 30), 'sun'], dusk: [at(17, 20), 'sun'], night: [at(20, 30), 'sun'], rain: [at(14), 'rain'], festival: [at(19, 20), 'fest'] }; await this.time.to(T[to][0], T[to][1]); }
   doorSound() { synthNoise(.12, .05, 420, 1.4); synthTone(196, .07, 'triangle', .05, 150, .03); synthNoise(.2, .03, 900, .8, .16); }
 
   // ======================================================== 互动登记
@@ -141,8 +157,12 @@ export class World {
   flash(col = '#fff', k = 1) { const f = el('', '', 'div', `position:absolute;inset:0;background:${col};z-index:60;pointer-events:none;opacity:${k};transition:opacity .5s`); this.host.appendChild(f); requestAnimationFrame(() => requestAnimationFrame(() => { f.style.opacity = '0'; })); setTimeout(() => f.remove(), 600); }
   /** 轻轻的一团烟（换位置用） */
   puff(p: THREE.Vector3) { const g = new THREE.Group(); for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(.09, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff4e2, transparent: true, opacity: .8 })); m.userData.d = new THREE.Vector3().randomDirection().multiplyScalar(.5); g.add(m); } g.position.copy(p); this.stage.scene.add(g); this.tween(.5, k => g.children.forEach(c => { c.position.copy(c.userData.d).multiplyScalar(k); c.scale.setScalar(1 + k * .8); ((c as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = .8 * (1 - k); }), () => { g.removeFromParent(); g.children.forEach(c => { (c as THREE.Mesh).geometry.dispose(); ((c as THREE.Mesh).material as THREE.Material).dispose(); }); }); }
-  camTo(pos: THREE.Vector3, look: THREE.Vector3, fov = 44, k = 4.5, cut = false) { this.player.over = { pos, look, fov, k }; if (cut) this.player.cut(); }
-  camFree(cut = false) { this.player.over = null; if (cut) this.player.cut(); }
+  camTo(pos: THREE.Vector3, look: THREE.Vector3, fov = 44, k = 4.5, cut = false) { const o = this.player.over; if (cut) this.player.snap(); else if (!o || o.pos.distanceTo(pos) > 1 || o.look.distanceTo(look) > 1) { if (this.far1(pos, look)) this.dissolve(); } this.player.over = { pos, look, fov, k }; }
+  /** 新镜头和现在差得多不多：要转过大半圈、飞过大半间屋子的，就不让镜头飞了 */ private far1(pos: THREE.Vector3, look: THREE.Vector3) { const c = this.stage.camera, d = c.getWorldDirection(V(0, 0, 0)); return c.position.distanceTo(pos) > 5 || d.angleTo(look.clone().sub(pos)) > .95; }
+  private ghost: HTMLCanvasElement | null = null; private ghostT = 0;
+  /** 叠化：留住上一格画面慢慢淡掉，镜头直接到新位置，中间不甩 */
+  dissolve() { this.player.snap(); if (this.noRender || this.going || this.wipe.busy || this.t - this.ghostT < .12 || this.modal?.view?.()) return; this.ghostT = this.t; const s = this.stage.renderer.domElement, h = this.ghost ??= document.createElement('canvas'), k = Math.min(1, 1440 / s.width); this.stage.render(0, V(this.me.x, this.me.y + .8, this.me.z)); h.width = Math.round(s.width * k); h.height = Math.round(s.height * k); h.getContext('2d')!.drawImage(s, 0, 0, h.width, h.height); h.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:1;transition:none'; s.after(h); void h.offsetWidth; h.style.transition = 'opacity .36s ease-in-out'; h.style.opacity = '0'; }
+  camFree(cut = false) { if (this.player.over && !cut) { const p = this.player, q = Math.cos(p.pitch) * p.dist, a = V(this.me.x, this.me.y + 1.22, this.me.z); if (this.far1(a.clone().add(V(Math.sin(p.yaw) * q, Math.sin(p.pitch) * p.dist, Math.cos(p.yaw) * q)), a)) this.dissolve(); } this.player.over = null; if (cut) this.player.snap(); }
   /** 屏幕坐标（0–1），在镜头后面时返回 null */
   project(p: THREE.Vector3) { const q = p.clone().project(this.stage.camera); return q.z < 1 ? { x: (q.x + 1) / 2, y: (1 - q.y) / 2 } : null; }
   foot(run: boolean) { const out = !!this.A?.json.outdoor; synthNoise(.05, run ? .02 : .012, out ? 700 + Math.random() * 300 : 360 + Math.random() * 120, 1.1); }
@@ -163,16 +183,15 @@ export class World {
     const up = () => { this.endModal(); }; this.setModal({ hud: true, music: undefined, update: dt => { age += dt; if (o.lines && i < o.lines.length && (t -= dt) <= 0) { this.card(o.lines[i++]); t = 3; } if (o.ask && o.hint && age > .7) this.ui.showPrompt('play', .5, .74, o.hint); o.update?.(dt); }, press: () => { if (o.ask) { if (age > .4) { up(); o.ask(); } } else if (age > .4) up(); }, key: (k, down) => { if (down && age > .4 && /^(Key[WASD]|Arrow|Escape)/.test(k)) { up(); return true; } }, esc: up, end: () => { this.camFree(); this.player.place(back, ry, this.player.yaw); this.player.camera(0); this.dousha.play('Idle_Loop', { fade: .2 }); o.end?.(); } });
   }
   setModal(m: Modal) { this.endModal(true); this.modal = m; this.ui.showPrompt(null); this.ui.hud(m.hud ?? false); this.ui.hints(!!m.free || m.keys !== false); this.keys.clear(); }
-  endModal(silent = false) { const m = this.modal; if (!m) return; this.modal = null; this.modalCam = null; m.end?.(); this.ui.hud(true); this.ui.hints(true); this.keys.clear(); void silent; this.ui.coin(); }
+  endModal(silent = false) { const m = this.modal; if (!m) return; if (!silent && (this.player.over || this.modalCam)) this.dissolve(); this.modal = null; this.modalCam = null; m.end?.(); this.ui.hud(true); this.ui.hints(true); this.keys.clear(); void silent; this.ui.coin(); }
   /** 盖一层界面（菜单、地图、背包）：打开时不能走 */
   cover(open: (close: () => void) => void) { this.overlay++; this.keys.clear(); this.ui.showPrompt(null); this.ui.title(''); let on = true; open(() => { if (on) { on = false; this.overlay--; this.keys.clear(); } }); }
   menu() {
     if (this.going || this.overlay) return; if (this.modal) { this.modal.esc?.(); return; } const near = LOCAL.includes(this.area); sfx('click');
-    this.cover(close => { const rows: Row[] = []; if (near) rows.push({ g: 'map', label: '地图', c: C.MINT, act: () => { close(); this.map(); } }); rows.push({ g: 'album', label: '背包', c: C.LEMON, act: () => { close(); this.bag(); } }, { g: 'phones', label: '随身听', c: '#ff9ac8', act: () => { close(); openWalkman(); } }, { g: 'gear', label: '画质', c: '#8ab0ff', act: () => { close(); this.quality(); } }, { g: 'door', label: '离开', c: C.CORAL, act: () => { close(); this.hooks.exit(); } }); openMenu(this.host, rows, close, 'panda'); });
+    this.cover(close => { const rows: Row[] = []; if (near) rows.push({ g: 'map', label: '地图', c: C.MINT, act: () => { close(); this.map(); } }); rows.push({ g: 'eye', label: SHOOT.name, c: '#ffd0a0', act: () => { close(); if (!this.modal && !this.carry) openCamera(this); } }, { g: 'album', label: '背包', c: C.LEMON, act: () => { close(); this.bag(); } }, { g: 'clock', label: '时间', c: '#b39cff', act: () => { close(); this.time.open(); } }, ...(this.home.party ? [{ g: 'party' as Glyph, label: PARTY.end, c: '#ffb03a', act: () => { close(); this.home.endParty(); } }] : []), { g: 'phones', label: '随身听', c: '#ff9ac8', act: () => { close(); openWalkman(); } }, { g: 'gear', label: SET.name, c: '#8ab0ff', act: () => { close(); this.cover(c2 => openSettings(this, c2)); } }, { g: 'door', label: '离开', c: C.CORAL, act: () => { close(); this.hooks.exit(); } }); openMenu(this.host, rows, close, 'panda'); });
   }
   map() { if (this.modal || this.going || this.overlay) return; if (!LOCAL.includes(this.area)) return; const here = this.area === 'town' ? this.town.zone() : ['house', 'base', 'cell', 'up', 'roof', 'guest'].includes(this.area) ? 'house' : this.area === 'river' ? 'river' : 'gugu'; this.cover(close => openMap(this.host, here, PLACES.map(p => ({ ...p, n: PLACE_NAME[p.id] })), id => { close(); const t = TRAVEL[id]; if (t) void this.go(t[0], t[1], { ry: t[2], g: PLACES.find(p => p.id === id)!.g, door: false }); }, close)); }
   bag() { if (this.modal || this.going || this.overlay) return; this.cover(close => { void import('./bag').then(async m => { await m.bagReady; m.openBag(this, close); }).catch(() => close()); }); }
-  private quality() { this.cover(close => { const t: [Tier, string][] = [['high', '高 ★★★'], ['medium', '中 ★★'], ['low', '低 ★']]; openMenu(this.host, t.map(([k, s]) => ({ g: 'gear' as Glyph, label: s, c: k === this.tier ? C.MINT : C.LEMON, act: () => { close(); void this.setTier(k); } })), close, 'gear'); }); }
   /** 换画质：整个渲染器重建，人物和位置留着 */
   async setTier(t: Tier) { localStorage.setItem(TIERKEY, t); if (t === this.tier) return; await this.fade('gear', async () => { const at = this.me.clone(), ry = this.player.heading, id = this.area; const old = this.stage; for (const a of [this.dousha, ...this.others]) a.object.removeFromParent(); for (const p of this.cache.values()) void p.then(a => a.dispose()); this.cache.clear(); this.order = []; this.A = null; old.dispose(); this.tier = t; this.unbind(); this.stage = new Stage(this.host, t); this.host.prepend(this.stage.renderer.domElement); this.bind(); for (const a of [this.dousha, ...this.others]) this.stage.scene.add(a.object); this.enter(await this.getArea(id), at, ry); }); }
 
@@ -181,11 +200,11 @@ export class World {
     const c = this.stage.renderer.domElement; const typing = (e: KeyboardEvent) => /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName ?? '');
     const kd = (e: KeyboardEvent) => {
       if (typing(e) || this.going || this.dead) return; const k = e.code; if (this.modal?.key?.(k, true, e)) { e.preventDefault(); return; } if (this.modal && !this.modal.hud && !this.modal.press && !this.modal.esc && !this.modal.free) return; if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (/^Arrow|^Space$|^Tab$/.test(k)) e.preventDefault(); if (!e.repeat) { if (k === 'KeyE' || k === 'Space' || k === 'Enter') { this.press(); return; } if (k === 'Escape') { if (this.modal) this.modal.esc?.(); else this.menu(); return; } if (k === 'Tab') { this.map(); return; } if (k === 'KeyB') { this.bag(); return; } } this.keys.add(k);
+      if (/^Arrow|^Space$|^Tab$/.test(k)) e.preventDefault(); if (!e.repeat) { if (k === 'KeyE' || k === 'Space' || k === 'Enter') { this.press(); return; } if (k === 'Escape') { if (this.modal) this.modal.esc?.(); else this.menu(); return; } if (k === 'Tab') { this.map(); return; } if (k === 'KeyB') { this.bag(); return; } if (k === 'KeyT' && !this.modal && !this.overlay) { this.time.open(); return; } if (k === 'KeyP' && !this.modal && !this.overlay && !this.going && !this.carry) { openCamera(this); return; } } this.keys.add(k);
     };
     const ku = (e: KeyboardEvent) => { this.keys.delete(e.code); this.modal?.key?.(e.code, false, e); }; const clear = () => this.keys.clear(); let d: { x: number; y: number; m: number; id: number } | null = null;
     const pd = (e: PointerEvent) => { if (d) return; d = { x: e.clientX, y: e.clientY, m: 0, id: e.pointerId }; c.setPointerCapture(e.pointerId); }; const pm = (e: PointerEvent) => { if (!d || e.pointerId !== d.id) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; d.x = e.clientX; d.y = e.clientY; d.m += Math.abs(dx) + Math.abs(dy); if (!this.player.over) this.player.drag(dx, dy); };
-    const pu = (e: PointerEvent) => { if (!d || e.pointerId !== d.id) return; const tap = d.m < 7; d = null; if (!tap || this.going || this.overlay) return; if (this.modal) { this.modal.press?.(); return; } if (this.player.over) return; const r = c.getBoundingClientRect(), ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), this.stage.camera); const h = this.A?.bvh?.raycastFirst(ray.ray, THREE.DoubleSide); if (!h) return; const n = this.nearest(), q = n?.p(); if (n && q && Math.hypot(q.x - h.point.x, q.z - h.point.z) < .8) this.press(); else if (e.pointerType === 'mouse') this.player.goal = h.point.clone(); };
+    const pu = (e: PointerEvent) => { if (!d || e.pointerId !== d.id) return; const tap = d.m < 7; d = null; if (!tap || this.going || this.overlay) return; if (this.modal) { this.modal.press?.(); return; } if (this.player.over) return; const r = c.getBoundingClientRect(), ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), this.stage.camera); let h = this.A?.bvh?.raycastFirst(ray.ray, THREE.DoubleSide) ?? null; for (let i = 0; h && i < 12 && this.player.cut(h.point) && h.point.y > this.player.at.y + .06; i++) { ray.ray.origin.copy(h.point).addScaledVector(ray.ray.direction, .02); h = this.A!.bvh!.raycastFirst(ray.ray, THREE.DoubleSide); } if (!h) return; const n = this.nearest(), q = n?.p(); if (n && q && Math.hypot(q.x - h.point.x, q.z - h.point.z) < .8) this.press(); else if (e.pointerType === 'mouse') this.player.goal = h.point.clone(); };
     const wh = (e: WheelEvent) => this.player.zoom(e.deltaY), rs = () => this.stage.resize(); addEventListener('keydown', kd); addEventListener('keyup', ku); addEventListener('blur', clear); addEventListener('resize', rs); c.addEventListener('pointerdown', pd); c.addEventListener('pointermove', pm); c.addEventListener('pointerup', pu); c.addEventListener('pointercancel', () => { d = null; }); c.addEventListener('wheel', wh, { passive: true });
     this.unbind = () => { removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('blur', clear); removeEventListener('resize', rs); };
   }
@@ -204,18 +223,18 @@ export class World {
   }
   step(dt: number) {
     this.t += dt; for (const w of [...this.tweens]) { w.t += dt; const k = Math.min(1, w.t / w.d); w.f(k); if (k >= 1) { this.tweens.splice(this.tweens.indexOf(w), 1); w.end?.(); } } for (const x of [...this.timers]) if ((x.t -= dt) <= 0) { this.timers.splice(this.timers.indexOf(x), 1); x.f(); }
-    this.busy = Math.max(0, this.busy - dt); this.modal?.update?.(dt); const view = this.modal?.view?.() ?? null; if (!view) { this.npcs.tick(dt); this.player.move(dt); for (const t of this.ticks) if (t.a === this.area || t.a === '*') t.f(dt); } else for (const t of this.ticks) if (t.a === '*') t.f(dt);
-    this.music(); this.dousha.update(dt); this.satchel?.update(dt); if (!view) for (const a of this.others) if (a.object.visible) a.update(dt); if (!view) { if (this.modalCam) this.modalCam(this.stage.camera, dt); else this.player.camera(dt); } this.dousha.object.visible = view ? true : !this.player.near && !this.home.hidden && !this.modal?.solo; this.lights(dt);
+    this.busy = Math.max(0, this.busy - dt); this.time.step(dt); this.modal?.update?.(dt); if (this.modal?.still?.() && !this.wipe.busy) { this.music(); return; } const view = this.modal?.view?.() ?? null; if (!view) { this.npcs.tick(dt); this.player.move(dt); for (const t of this.ticks) if (t.a === this.area || t.a === '*') t.f(dt); } else for (const t of this.ticks) if (t.a === '*') t.f(dt);
+    this.music(); this.dousha.update(dt); this.satchel?.update(dt); if (!view) for (const a of this.others) if (a.object.visible) a.update(dt); if (!view) { if (this.modalCam) { this.player.whole(); this.modalCam(this.stage.camera, dt); } else this.player.camera(dt); } this.dousha.object.visible = view ? true : !this.player.near && !this.home.hidden && !this.modal?.solo; this.lights(dt);
     const it = this.nearest(), q = it?.p(); if (it && q) { const s = this.project(V(q.x, q.y + it.h, q.z)); if (this.player.over && (!s || s.x < .04 || s.x > .96 || s.y < .06 || s.y > .96)) this.ui.showPrompt(null); else { const ic = typeof it.icon === 'function' ? it.icon() : it.icon; this.ui.showPrompt(ic, s?.x ?? .5, s?.y ?? .5, (typeof it.name === 'function' ? it.name() : it.name) ?? labelOf(it.key, ic)); } } else if (!this.modal || this.modal.free) this.ui.showPrompt(null);
     this.ui.update(dt, this.home.bubbleAt(), this.player.moving); if ((this.preT -= dt) < 0 && !this.going) { this.preT = 1e9; if (this.tier !== 'low') for (const n of (NEAR[this.area] ?? []).slice(0, 1)) if (!this.cache.has(n)) void this.getArea(n).then(() => this.evict(), () => {}); }
-    if (this.noRender) return; if (this.modal?.calm && !this.wipe.busy) { this.calmT -= dt; if (this.calmT > 0) return; this.calmT = .1; } if (view) this.stage.render(dt, this.me, 3.2, view.scene, view.cam); else { this.stage.camera.updateMatrixWorld(); this.stage.render(dt, V(this.me.x, this.me.y + .8, this.me.z)); }
+    if (this.noRender) return; if (this.modal?.calm && !this.wipe.busy) { this.calmT -= dt; if (this.calmT > 0) return; this.calmT = .1; } if (view) this.stage.render(dt, this.me, 3.2, view.scene, view.cam); else { this.stage.camera.updateMatrixWorld(); const hid = this.others.filter(x => x.object.visible && this.player.cut(x.object.position)); for (const x of hid) x.object.visible = false; this.stage.render(dt, V(this.me.x, this.me.y + .8, this.me.z)); for (const x of hid) x.object.visible = true; }
   }
   /** 立刻画一帧并返回照片 */
   photo(w: number, h: number) { this.stage.render(0, V(this.me.x, this.me.y + .8, this.me.z)); return this.stage.snap(w, h); }
   zoneGlyph(): Glyph { const m = outdoor().mode; return this.A?.json.outdoor ? m : AREAS[this.area]?.g ?? 'panda'; }
   private music() {
     let id: string | null | undefined = this.modal?.music; if (id === null) { if (this.bgm !== null) { this.bgm = null; score.scene(null); } return; }
-    if (id === undefined) { const m = outdoor().mode, o = m === 'festival' ? 'pt_matsuri' : m === 'dusk' ? 'pt_dusk_walk' : 'pt_night'; id = this.area === 'town' ? this.town.music() ?? o : GUGU_BGM[this.area] ?? this.far.music(this.area) ?? (this.A?.json.outdoor ? o : this.area === 'house' ? this.houseMusic || (m === 'dusk' ? 'pt_home' : 'pt_home_night') : 'interlude'); } if (id !== this.bgm) { this.bgm = id; score.scene(id || null); }
+    if (id === undefined) { const m = outdoor().mode, lit = !dark(), o = m === 'festival' ? 'pt_matsuri' : lit ? 'pt_dusk_walk' : 'pt_night'; id = this.area === 'town' ? this.town.music() ?? o : GUGU_BGM[this.area] ?? this.far.music(this.area) ?? (this.A?.json.outdoor ? o : this.area === 'house' ? this.houseMusic || (lit ? 'pt_home' : 'pt_home_night') : 'interlude'); } if (id !== this.bgm) { this.bgm = id; score.scene(id || null); }
   }
   // ======================================================== 对外（测试和 React 用）
   resize() { this.stage.resize(); }

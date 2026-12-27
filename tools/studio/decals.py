@@ -233,7 +233,7 @@ im = grad(240, 140, [(0, 0xffb84a), (1, 0xff6a3a)]); d = D(im); [E(d, 20 + i * 3
 for x, r, c in ((72, 15, 0xf04a2a), (110, 15, 0x4ab8e0), (144, 15, 0xf04a2a), (186, 21, 0xf04a2a), (228, 15, 0x4ab8e0)): E(d, x, 72, r + 2.4, fill=W_); E(d, x, 72, r, fill=C(c)); [E(d, x + q * r * .36, 70, r * .13, fill=K_) for q in (-1, 1)]; E(d, x, 72 + r * .3, r * .18, r * .13, fill=K_)
 E(d, 24, 72, 18, fill=C(0xfff2dc)); d.ellipse([6 * S, 54 * S, 42 * S, 90 * S], outline=C(0xf0a020), width=4 * S); panda(d, 60, 122, 15); panda(d, 180, 122, 15); [E(d, x, 121, 12, 14, fill=C(0xf0402a)) for x in (100, 120, 140)]; put('scr_taiko', im)
 im = Image.new('RGBA', (220 * S, 220 * S), (0, 0, 0, 0)); d = D(im); E(d, 110, 110, 109, fill=C(0x3a1a78)); E(d, 110, 110, 86, fill=C(0x6a2ab0)); E(d, 110, 110, 56, fill=C(0xa04ae0)); d.ellipse([12 * S, 12 * S, 208 * S, 208 * S], outline=W_, width=3 * S)
-for i in range(8): a = math.radians(i * 45 + 22.5); E(d, 110 + math.cos(a) * 98, 110 + math.sin(a) * 98, 6, fill=W_); r_ = (98, 62, 0, 80, 98, 0, 58, 76)[i]; x, y = 110 + math.cos(a) * r_, 110 + math.sin(a) * r_; c = [0xff5a9a, 0xffc824, 0, 0xff5a9a, 0x3ab4ff, 0, 0xffc824, 0xff5a9a][i]; (E(d, x, y, 17, fill=W_), E(d, x, y, 14.5, fill=C(c)), E(d, x, y, 6.5, fill=C(0x5a2aa0))) if r_ and i != 4 else (star(d, x, y, 21, W_), star(d, x, y, 16.5, C(c))) if r_ else None
+for i in range(6): a = math.radians(i * 60); E(d, 110 + math.cos(a) * 98, 110 + math.sin(a) * 98, 6, fill=W_); r_ = (98, 62, 80, 98, 58, 76)[i]; x, y = 110 + math.cos(a) * r_, 110 + math.sin(a) * r_; c = [0xff5a9a, 0xffc824, 0xff5a9a, 0x3ab4ff, 0xffc824, 0xff5a9a][i]; (E(d, x, y, 17, fill=W_), E(d, x, y, 14.5, fill=C(c)), E(d, x, y, 6.5, fill=C(0x5a2aa0))) if i != 3 else (star(d, x, y, 21, W_), star(d, x, y, 16.5, C(c)))
 panda(d, 110, 114, 27); put('scr_mai', im)
 im = grad(240, 140, [(0, 0xff7a4a), (.42, 0xffd88a), (.43, 0x3a8a5a), (1, 0x2a6a4a)]); d = D(im); E(d, 176, 46, 18, fill=C(0xfff2c0)); P(d, [(0, 60), (40, 32), (84, 60)], fill=C(0x7a4a8a)); P(d, [(54, 60), (100, 40), (150, 60)], fill=C(0x5a3a7a)); P(d, [(104, 60), (136, 60), (250, 140), (-10, 140)], fill=C(0x3a3e4a)); [P(d, [(120 - w_ * .5, y0), (120 + w_ * .5, y0), (120 + w1 * .5, y1), (120 - w1 * .5, y1)], fill=W_) for y0, y1, w_, w1 in ((64, 70, 1.6, 2.4), (76, 86, 3, 5), (96, 114, 6, 9))]
 [P(d, [(120 + q * (16 + 114 * k), 60 + 80 * k), (120 + q * (18 + 126 * k), 60 + 80 * k), (120 + q * (18 + 126 * (k + .1)), 60 + 80 * (k + .1)), (120 + q * (16 + 114 * (k + .1)), 60 + 80 * (k + .1))], fill=C([0xe8301e, 0xffffff][int(k * 10) % 2])) for q in (-1, 1) for k in np.arange(0, 1, .1)]
@@ -259,8 +259,21 @@ im, d = cv(170, 34, 0x3a2418); d.rectangle([S, S, im.width - S - 1, 33 * S], out
 def led(n, t): im, d = cv(56, 34, 0x14161e); d.text((im.width / 2, 16.4 * S), t, font=SS(24), fill=C(0xffb04a), anchor='mm'); put(n, im)
 led('led_1', '1F'); led('led_3', '3F')
 
+# ---------- 院长办公室的指路、海边栈桥、站里的钢琴（再往后排一组） ----------
+LATE5 = len(items)
+def arrow_(d, x, y, r, c, s=1): P(d, [(x + s * r, y), (x - s * r * .1, y - r * .8), (x - s * r * .1, y - r * .3), (x - s * r, y - r * .3), (x - s * r, y + r * .3), (x - s * r * .1, y + r * .3), (x - s * r * .1, y + r * .8)], fill=c)
+for n_, s_ in (('fg_office_r', 1), ('fg_office_l', -1)): im, d = cv(196, 50, 0x5a3ab0); d.rectangle([2 * S, 2 * S, 194 * S, 48 * S], outline=C(0xf0c860), width=round(1.6 * S)); T(d, '院长办公室', 98 - s_ * 17, 24, 27, W_, 'mm'); arrow_(d, 98 + s_ * 76, 25, 13, C(0xffdf8a), s_); put(n_, im)
+im, d = cv(250, 74, 0x5a3ab0); d.rectangle([3 * S, 3 * S, 247 * S, 71 * S], outline=C(0xf0c860), width=2 * S); ic(d, 'office', 36, 37, 21, C(0xffdf8a), C(0x5a3ab0)); T(d, '院长办公室', 68, 29, 33, W_); T(d, "Director's Office", 69, 57, 11.5, C(0xffdf8a), 'lm', False); put('pl_office', im)
+def fishy(d, x, y, r, c, s=1): E(d, x, y, r, r * .52, fill=c); P(d, [(x + s * r * .8, y), (x + s * r * 1.55, y - r * .55), (x + s * r * 1.55, y + r * .55)], fill=c); E(d, x - s * r * .5, y - r * .12, r * .11, fill=W_)
+def pengy(d, x, y, r): E(d, x, y, r * .7, r, fill=C(0x35507e)); E(d, x, y + r * .22, r * .48, r * .7, fill=W_); [E(d, x + q * r * .25, y - r * .4, r * .09, fill=K_) for q in (-1, 1)]; P(d, [(x - r * .13, y - r * .22), (x + r * .13, y - r * .22), (x, y - r * .02)], fill=C(0xffa02a)); [E(d, x + q * r * .3, y + r * .98, r * .24, r * .11, fill=C(0xffa02a)) for q in (-1, 1)]
+im, d = cv(170, 46, 0xf6fbff); d.rectangle([2 * S, 2 * S, 168 * S, 44 * S], outline=C(0x2f7ab0), width=round(1.8 * S)); T(d, '海边栈桥', 85, 22, 30, C(0x1f5a8a), 'mm'); put('pr_name', im)
+im, d = cv(150, 46, 0x2f8fc8); fishy(d, 27, 23, 12, W_); T(d, '钓鱼处', 97, 22, 28, W_, 'mm'); put('pr_fish', im)
+im, d = cv(196, 96, 0x1f3a6a); d.rectangle([3 * S, 3 * S, 193 * S, 93 * S], outline=C(0xffe08a), width=2 * S); pengy(d, 32, 46, 27); T(d, '企鹅观察处', 124, 33, 24, W_, 'mm'); T(d, '请小声　不要开闪光灯', 124, 66, 11.5, C(0xffe08a), 'mm'); put('pr_peng', im)
+im, d = cv(250, 48, 0x2f9a86); fishy(d, 24, 24, 11, C(0xfff6dc)); T(d, '栈桥小卖部', 122, 23, 30, C(0xfff6dc), 'mm'); E(d, 228, 24, 11, fill=C(0xffc83a)); T(d, '币', 228, 23.4, 13, C(0x8a5a1a), 'mm'); put('pr_kiosk', im)
+im, d = cv(170, 46, 0xfff6e4); d.rectangle([2 * S, 2 * S, 168 * S, 44 * S], outline=C(0xf08a3a), width=round(1.8 * S)); T(d, '请随意弹奏', 85, 22, 28, C(0x3a2a24), 'mm'); put('pn_free', im)
+
 def main():
-    pad = 3; L = list(items.items()); o = sorted(L[:LATE], key=lambda t: -t[1].height) + [None] + sorted(L[LATE:LATE2], key=lambda t: -t[1].height) + [None] + sorted(L[LATE2:LATE3], key=lambda t: -t[1].height) + [None] + sorted(L[LATE3:LATE4], key=lambda t: -t[1].height) + [None] + sorted(L[LATE4:], key=lambda t: -t[1].height); sheet = Image.new('RGBA', (A, A), (0, 0, 0, 0)); x = y = pad; sh = 0; J = {}
+    pad = 3; L = list(items.items()); o = sorted(L[:LATE], key=lambda t: -t[1].height) + [None] + sorted(L[LATE:LATE2], key=lambda t: -t[1].height) + [None] + sorted(L[LATE2:LATE3], key=lambda t: -t[1].height) + [None] + sorted(L[LATE3:LATE4], key=lambda t: -t[1].height) + [None] + sorted(L[LATE4:LATE5], key=lambda t: -t[1].height); sheet = Image.new('RGBA', (A, A), (0, 0, 0, 0)); x = y = pad; sh = 0; J = {}
     for q in o:
         if q is None: x = pad; y += sh + pad * 2; sh = 0; continue
         n, im = q
@@ -271,6 +284,15 @@ def main():
         for dx in range(-pad, pad + 1, pad):
             for dy in range(-pad, pad + 1, pad): sheet.paste(q, (x + dx, y + dy))
         sheet.paste(q, (x, y)); J[n] = [round(v, 5) for v in ((x + .5) / A, (y + .5) / A, (x + w - .5) / A, (y + h - .5) / A)] + [w, h]; x += w + pad * 2; sh = max(sh, h)
+    # 最后一组塞进前面排剩的空当里（图集已经排到底了）
+    occ = np.zeros((A // 4, A // 4), bool)
+    for u0, v0, *_, w, h in J.values(): a_, b_ = int(u0 * A) - pad - 1, int(v0 * A) - pad - 1; occ[max(0, b_ // 4):(b_ + h + pad * 2 + 6) // 4 + 1, max(0, a_ // 4):(a_ + w + pad * 2 + 6) // 4 + 1] = True
+    for n, im in sorted(L[LATE5:], key=lambda t: -t[1].width * t[1].height):
+        w, h = im.width // S, im.height // S; q = im.resize((w, h), Image.LANCZOS); cw, ch = (w + pad * 2) // 4 + 2, (h + pad * 2) // 4 + 2; I = np.pad(occ.astype(np.int32).cumsum(0).cumsum(1), ((1, 0), (1, 0))); fr = I[ch:, cw:] - I[:-ch, cw:] - I[ch:, :-cw] + I[:-ch, :-cw]; at = np.argwhere(fr == 0); assert len(at), '图集满了 ' + n
+        x, y = int(at[0][1]) * 4 + pad, int(at[0][0]) * 4 + pad; occ[at[0][0]:at[0][0] + ch, at[0][1]:at[0][1] + cw] = True
+        for dx in range(-pad, pad + 1, pad):
+            for dy in range(-pad, pad + 1, pad): sheet.paste(q, (x + dx, y + dy))
+        sheet.paste(q, (x, y)); J[n] = [round(v, 5) for v in ((x + .5) / A, (y + .5) / A, (x + w - .5) / A, (y + h - .5) / A)] + [w, h]
     f = os.path.join(ROOT, 'public/interlude/mat/decals.webp'); sheet.save(f, quality=88, method=6); json.dump(J, open(os.path.join(HERE, 'decals.json'), 'w')); print(len(J), '用到高度', y + sh, os.path.getsize(f) // 1024, 'KB')
     sheet.convert('RGB').crop((0, 0, A, min(A, y + sh + 8))).save('/tmp/decals_preview.png') if os.environ.get('PREVIEW') else None
 main()

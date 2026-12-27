@@ -55,6 +55,7 @@ export const Memory: React.FC<{ index: number; onExit: () => void }> = ({ index,
   const [prog, setProg] = useState(0);
   const [photo, setPhoto] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [turn, setTurn] = useState(0);
   const exitRef = useRef(onExit); exitRef.current = onExit;
 
   useEffect(() => {
@@ -72,7 +73,7 @@ export const Memory: React.FC<{ index: number; onExit: () => void }> = ({ index,
       g.start(); setReady(true);
     }).catch(e => { if (!alive) return; console.error(e); setErr(String(e?.message ?? e)); });
     return () => { alive = false; game?.dispose(); };
-  }, [index]);
+  }, [index, turn]);
 
   return (
     <div className="fixed inset-0 z-50 bg-[#1b1622] overflow-hidden select-none">
@@ -90,7 +91,7 @@ export const Memory: React.FC<{ index: number; onExit: () => void }> = ({ index,
           <div className="h-1 bg-white/15 rounded overflow-hidden"><div className="h-full bg-[#f6d7a7] transition-all" style={{ width: `${prog * 100}%` }} /></div>
         </div>
       )}
-      {err && <div className="absolute inset-0 z-50 grid place-items-center text-white/80 text-sm p-6 text-center">这段回忆没能展开：{err}<br /><button className="btn px-3 py-1 mt-3 text-sm" onClick={onExit}>回到房间</button></div>}
+      {err && <div className="absolute inset-0 z-50 grid place-items-center text-white/90 text-sm p-6 text-center"><div className="bg-[#1b1622]/90 px-8 py-6 rounded-lg">这段回忆没能展开：{err}<br /><button className="btn px-3 py-1 mt-3 mr-2 text-sm" onClick={() => { setErr(null); setProg(0); setTurn(turn + 1); }}>再试一次</button><button className="btn px-3 py-1 mt-3 text-sm" onClick={onExit}>回到房间</button></div></div>}
       {/* 定格成照片，挂回墙上 */}
       {photo && (
         <div className="absolute inset-0 z-30 bg-[#1b1622]/80 flex flex-col items-center justify-center anim-fade p-6">

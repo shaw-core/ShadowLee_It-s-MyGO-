@@ -2,12 +2,16 @@
 import { EARN, PRICE, chore } from './eco';
 import * as THREE from 'three';
 import { V, D2R, isNight, pick, type World } from './main';
-import { GOOD, NEW } from './texts';
+import { GOOD, NEW, DAY } from './texts';
+import { between, clock, rainK } from '../outdoor/clock';
 import { outdoor, saveOutdoor } from '../outdoor/state';
 import { LETTER_CARDS } from '../carve';
 import { INTERLUDE_EXAMINE as EX } from '../../../story/interlude_barks';
 import { synthNoise, synthTone } from '../../../core/audio';
 import { el, C } from './ui';
+import { SHOOT } from './texts';
+import { openCamera, keep, album as openAlbum } from './camera';
+import { openMorse } from './morse';
 
 export const CANS = [{ id: 'peach', name: '白桃汽水', col: 0xffc8d6 }, { id: 'tea', name: '冰绿茶', col: 0x9ad08a }, { id: 'cola', name: '可乐', col: 0xd9432f }, { id: 'coffee', name: '罐装咖啡', col: 0x8a5a3a }, { id: 'lemon', name: '柠檬苏打', col: 0xffe066 }, { id: 'calpis', name: '乳酸饮料', col: 0xf4f6ff }] as const;
 export const RARE_CAN = { id: 'bluewhite', name: '蓝白包装的汽水', col: 0x5a9ae6 };
@@ -36,17 +40,17 @@ export function setupTown(w: World): TownCtl {
     if (street) { const can = w.dyn('can'); if (can) { can.position.copy(w.S.canSpawn).setY(.06); can.rotation.set(Math.PI / 2, 0, 0); can.visible = true; canV = null; w.later(2, () => w.ui.pill('喝完的空罐可以踢进回收桶', 120, 2200)); } }
   }
   function canBark() { if (!o.canToldShitsu && CANS.every(x => o.cans.includes(x.id))) { o.canToldShitsu = true; saveOutdoor(); return o.cans.includes('bluewhite') ? '六种口味加那罐稀有的都集齐了？……你是贩卖机的股东吗。' : '贩卖机六种口味都喝遍了？糖分超标了吧。'; } return null; }
-  w.inter(T, 'photo', .95, 'camera', () => { if (o.mode !== 'dusk') return w.card('这个机位要傍晚拍才好看。'); if (!gold()) { w.card('光线还差一点……等太阳再低一点。'); w.ui.pill('等天空变红的那一刻再按', 120, 2200); return; } snap('咔嚓——斑马线、电线、晚霞，全都拍进去了。手账多了一页。'); });
-  const gold = () => o.mode === 'dusk' && w.t % 40 > 28; let goldK = 0;
+  w.inter(T, 'photo', .95, 'camera', () => { const bow = () => clock().w === 'rain' && !rainK(clock()) && w.stage.sky.u.uBow.value > .3; if (!bow()) { if (o.mode !== 'dusk') w.card(SHOOT.duskNo); else if (!gold()) w.card('光线还差一点……等太阳再低一点。'); } openCamera(w, { pose: 0, shot: n => n > 1 ? undefined : bow() ? DAY.bowSnap : gold() ? '咔嚓——斑马线、电线、晚霞，全都拍进去了。手账多了一页。' : undefined }); });
+  const gold = () => o.mode === 'dusk' && between(17.3, 18.6); let goldK = 0;
   function polaroid(src: string) { return new Promise<void>(done => w.cover(close => { const d = el('iw-modal', `<div style="background:#fffdf8;padding:16px 16px 64px;transform:rotate(-2.5deg);box-shadow:0 18px 50px rgba(0,0,0,.5);animation:pop .3s"><img src="${src}" style="display:block;max-width:min(62vw,620px);max-height:70vh"/></div>`, 'div', 'position:absolute;inset:0;z-index:44;display:grid;place-items:center;background:rgba(20,14,30,.45);cursor:pointer;pointer-events:auto'); w.host.appendChild(d); let live = false; setTimeout(() => { live = true; }, 350); const end = () => { if (!live) return; removeEventListener('keydown', k, true); d.remove(); close(); done(); }, k = (e: KeyboardEvent) => { if (/KeyE|Space|Enter|Escape/.test(e.code)) { e.stopPropagation(); e.preventDefault(); end(); } }; d.onclick = end; addEventListener('keydown', k, true); })); }
-  function snap(text: string) { synthNoise(.12, .08, 5000, 1); const url = w.photo(640, 360); w.flash(); o.photos.push(url); if (o.photos.length > 6) o.photos.shift(); saveOutdoor(); w.card(text); w.later(.5, () => void polaroid(url)); }
+  function snap(text: string) { synthNoise(.12, .08, 5000, 1); const url = w.photo(640, 360); w.flash(); keep(url); w.card(text); w.later(.5, () => void polaroid(url)); }
   async function hidden() { const c = document.createElement('canvas'); c.width = 640; c.height = 480; const g = c.getContext('2d')!, r = g.createLinearGradient(0, 0, 0, 480); r.addColorStop(0, '#6a6fb8'); r.addColorStop(.6, '#f2a7a0'); r.addColorStop(1, '#ffd59a'); g.fillStyle = r; g.fillRect(0, 0, 640, 480); const load = (n: string) => new Promise<HTMLImageElement | null>(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = import.meta.env.BASE_URL + 'portraits_hd/' + n + '.webp'; }); const [a, b] = await Promise.all([load('dousha_smile'), load('novus_smile')]); if (b) g.drawImage(b, 300, 40, 300 * b.width / b.height, 440); if (a) g.drawImage(a, 20, 40, 300 * a.width / a.height, 440); return c.toDataURL('image/jpeg', .85); }
-  async function album(list: string[]) { for (const s of list) await polaroid(s === 'hidden' ? await hidden() : s); w.card('……原来已经拍了这么多了。'); }
+  async function album(list: string[]) { const L = await Promise.all(list.map(s => s === 'hidden' ? hidden() : s)); await openAlbum(w, L); w.card('……原来已经拍了这么多了。'); }
 
   // ---------------- 会闪的路灯：跟着节奏按
-  const code = ['-..', '...', '-..-', '...'], seq: [boolean, number][] = [], M = .28; code.forEach((l, i) => { [...l].forEach((ch, k) => { seq.push([true, ch === '.' ? M : M * 3]); if (k < l.length - 1) seq.push([false, M]); }); seq.push([false, i === 1 ? M * 7 : M * 3]); }); seq.push([false, M * 6]); const per = seq.reduce((s, x) => s + x[1], 0), total = seq.filter(x => x[0]).length; let hits = 0, lastP = -1;
+  const code = ['-..', '...', '-..-', '...'], seq: [boolean, number][] = [], M = .28; code.forEach((l, i) => { [...l].forEach((ch, k) => { seq.push([true, ch === '.' ? M : M * 3]); if (k < l.length - 1) seq.push([false, M]); }); seq.push([false, i === 1 ? M * 7 : M * 3]); }); seq.push([false, M * 6]); const per = seq.reduce((s, x) => s + x[1], 0), total = seq.filter(x => x[0]).length; void total;
   const morse = () => { let t = w.t % per, n = 0; for (const [on, d] of seq) { if (t < d) return { on, n }; t -= d; if (on) n++; } return { on: false, n }; };
-  w.inter(T, 'flicker', 1.6, 'light', () => { const { on, n } = morse(); if (!on) { if (hits) w.ui.pill('节奏乱了……从头再来', 120, 1400); hits = 0; lastP = -1; return; } if (n === lastP) return; if (hits && n !== (lastP + 1) % total) hits = 0; lastP = n; hits++; synthTone(660 + hits * 30, .05, 'square', .04); if (hits === 1) w.ui.pill('跟着路灯的节奏按 E', 120, 1600); if (hits >= total) { o.morsePhoto = true; saveOutdoor(); hits = 0; w.card('路灯不闪了。灯柱底下压着一张照片——是两个人的合影。'); void hidden().then(polaroid); } }, () => !o.morsePhoto);
+  let lampOn: boolean | null = null; w.inter(T, 'flicker', 1.7, 'light', () => openMorse(w, w.dyn('flickerBulb')!, on => { lampOn = on; }, () => { lampOn = null; o.morsePhoto = true; saveOutdoor(); w.card('路灯不闪了。灯柱底下压着一张照片——是两个人的合影。'); void hidden().then(polaroid); }), () => !o.morsePhoto && !w.carry);
 
   // ---------------- 流浪猫
   let catI = 0, catGone = 0; const catAt = () => o.catHome || catGone > 0 ? null : w.S['cat' + catI] ?? null;
@@ -70,7 +74,7 @@ export function setupTown(w: World): TownCtl {
   w.inter(T, 'busStop', 1.7, () => bus.st === 'wait' ? 'play' : 'eye', () => { if (bus.st !== 'wait') { w.card(EX.streetBusStop); w.face(w.S.busStop.clone().add(V(1, 0, 0))); w.reach(); return; } w.card('赶上了！刷卡上车，坐到商店街。'); synthTone(880, .08, 'square', .05); bus.st = 'go'; bus.t = 5; w.later(.8, () => { for (let i = 0; i < 4; i++) synthNoise(.5, .03, 190, 1, i * .4); void w.go('shotengai', 'busIn', { ry: 180, g: 'bus', door: false, before: () => w.far.busCome() }); }); });
   /** 从商店街坐回来：车停在站牌边，过一会儿开走 */ function busDrop() { bus.st = 'wait'; bus.t = 5; dropped = true; }
   /** 祭典那天多出来的摊子：不能从柜台里穿过去 */
-  const STALLS = [[8.2, -4.9], [17.6, -4.9], [11.4, -9.2]]; w.tick(T, () => { if (o.mode === 'festival') for (const [x, z] of STALLS) for (const e of [-.95, -.32, .32, .95]) w.player.pushers.push({ x: x + e, y: 0, z, r: .62 }); });
+  const STALLS = [[8.2, -4.9], [17.6, -4.9], [11.4, -9.2]]; w.tick(T, () => { if (clock().w === 'fest') for (const [x, z] of STALLS) for (const e of [-.95, -.32, .32, .95]) w.player.pushers.push({ x: x + e, y: 0, z, r: .62 }); });
   function busStep(dt: number) { const b = w.dyn('bus'), d = w.dyn('busDoor'); if (!b) return; bus.t -= dt; if (d && d.parent !== b) { b.add(d); d.position.set(0, 0, 0); d.rotation.set(0, 0, 0); const c = new THREE.Box3(); d.traverse(x => { const h = x as THREE.Mesh; if (h.isMesh) { h.geometry.computeBoundingBox(); c.union(h.geometry.boundingBox!); } }); const m = c.getCenter(V(0, 0, 0)); busStopZ = w.S.busStop.z + (Number.isFinite(m.z) ? m.z : 2.6); }
     let z = 70, open = 0; if (bus.st === 'away') { if (bus.t <= 0) { bus.st = 'come'; bus.t = 7; if (dist(w.S.busStop) < 11) { if (!w.modal) w.ui.pill('公交车来了！30 秒内跑到站牌上车', 150, 3000); synthTone(523, .1, 'square', .05); synthTone(659, .12, 'square', .05, undefined, .14); } } } if (bus.st === 'come') { const k = 1 - Math.max(0, bus.t) / 7; z = 70 + (busStopZ - 70) * (1 - (1 - k) ** 2); if (bus.t <= 0) { bus.st = 'wait'; bus.t = 23; synthNoise(.4, .05, 900, 1); } } if (bus.st === 'wait') { z = busStopZ; open = Math.min(1, (23 - bus.t) * 1.5, bus.t); if (bus.t <= 0) { bus.st = 'go'; bus.t = 5; if (dist(w.S.busStop) < 7 && !w.modal && !dropped) w.card('……没赶上。下一班要等好一会儿了。'); dropped = false; } } if (bus.st === 'go') { const k = 1 - Math.max(0, bus.t) / 5; z = busStopZ - 80 * k * k; if (bus.t <= 0) { bus.st = 'away'; bus.t = 60; } }
     b.visible = z < 69; b.position.z = z; if (d) d.position.z = open * 1.0; if (b.visible) for (const e of [-2.6, 0, 2.6]) w.player.pushers.push({ x: b.position.x, y: 0, z: z + e, r: 1.35 }); }
@@ -109,7 +113,8 @@ export function setupTown(w: World): TownCtl {
   }
 
   // ---------------- 夏日祭
-  const fest = () => o.mode === 'festival'; w.inter(T, 'goldfish', 1.1, 'hand', () => void import('./minis').then(m => m.goldfish(w)), fest); w.inter(T, 'masks', 1.2, 'mask', () => { w.face(w.S.masks.clone().add(V(0, 0, -1))); w.card(GOOD.stall); w.cover(close => void import('./bag').then(async m => { await m.bagReady; m.openShop(w, close, [['mask', PRICE.mask], ['mask:fox', PRICE.mask], ['mask:cat', PRICE.mask]], GOOD.gotMask); }).catch(() => close())); }, fest); w.inter(T, 'shooting', 1.1, 'star', () => void import('./minis').then(m => m.shooting(w)), fest);
+  // 祭典当天摊子一早就支起来，下午五点以后开张
+  const fest = () => clock().w === 'fest' && between(17, .5), stalls = () => { const on = clock().w === 'fest'; if (w.area === T) for (const [n, g] of Object.entries(w.A!.dyn)) if (/^(festival|fish\d|target\d)$/.test(n)) g.visible = on; }; w.time.on(stalls); for (const s of ['goldfish', 'masks', 'shooting']) w.inter(T, s, 1.1, 'eye', () => w.card(DAY.stall), () => clock().w === 'fest' && !fest()); w.inter(T, 'goldfish', 1.1, 'hand', () => void import('./minis').then(m => m.goldfish(w)), fest); w.inter(T, 'masks', 1.2, 'mask', () => { w.face(w.S.masks.clone().add(V(0, 0, -1))); w.card(GOOD.stall); w.cover(close => void import('./bag').then(async m => { await m.bagReady; m.openShop(w, close, [['mask', PRICE.mask], ['mask:fox', PRICE.mask], ['mask:cat', PRICE.mask]], GOOD.gotMask); }).catch(() => close())); }, fest); w.inter(T, 'shooting', 1.1, 'star', () => void import('./minis').then(m => m.shooting(w)), fest);
 
   // ---------------- 神社
   const egg = (id: string) => { const e = (o.eggs ??= []); if (!e.includes(id)) { e.push(id); saveOutdoor(); synthTone(1175, .09, 'triangle', .05); synthTone(1568, .14, 'triangle', .05, undefined, .09); if (e.length === 6) { w.later(1.2, () => w.coin(EARN.eggs)); } } };
@@ -123,12 +128,12 @@ export function setupTown(w: World): TownCtl {
   w.inter(T, 's_ema', 1.1, 'heart', () => { if ((o.emas ?? []).length + Math.min(o.ema, 24) >= 24 && (o.emas ?? []).length >= 24) return w.card('绘马架已经挂满了，大家的愿望好多。'); void import('./minis').then(m => m.drawEma(w)); }); w.inter(T, 's_tree', 1.7, 'paw', () => void import('./minis').then(m => m.hangEma(w)), () => !!w.carry && !!w.carry.obj.userData.ema); w.examine(T, 's_tree', 1.6, '系着注连绳的老树。树洞里好像有只松鼠探了下头。');
 
   // ---------------- 每帧
-  let emaDone = false; w.onEnter(id => { if (id !== T) { note(null); if (dash) { dash = null; dashCool = 30; } return; } const f = w.dyn('festival'); const on = fest(); for (const [n, g] of Object.entries(w.A!.dyn)) if (/^(festival|fish\d|target\d)$/.test(n)) g.visible = on; void f; const p = w.dyn('pandaFigure'); if (p) p.visible = !o.pandaFigure; const b = w.dyn('barber'); if (b) b.visible = true; emaDone = false; const h = w.dyn('catHead'), t = w.dyn('catTail'), c = w.dyn('catBody'); if (c && h && t && h.parent !== c) c.add(h, t); });
+  let emaDone = false; w.onEnter(id => { if (id !== T) { note(null); if (dash) { dash = null; dashCool = 30; } return; } stalls(); const p = w.dyn('pandaFigure'); if (p) p.visible = !o.pandaFigure; const b = w.dyn('barber'); if (b) b.visible = true; emaDone = false; const h = w.dyn('catHead'), t = w.dyn('catTail'), c = w.dyn('catBody'); if (c && h && t && h.parent !== c) c.add(h, t); });
   w.tick(T, dt => {
     if (w.me.y < -1.6 && Math.abs(w.me.x - 14.3) < 4 && !w.going2 && !w.modal) void w.go('subway', 'spawn', { ry: 180 });   // 顺着台阶走下去，就到地铁站里了
     if (!emaDone) { emaDone = true; void import('./minis').then(m => w.area === T && m.showEmas(w)); }
     const c = w.dyn('catBody'), sp = w.S['cat' + catI]; if (c && sp) { c.visible = !o.catHome && catGone <= 0; if (catGone > 0 && !o.catHome) { catGone -= dt; if (catGone <= 0) catI = (catI + 1 + Math.floor(Math.random() * 4)) % 5; } else if (c.visible) { c.position.copy(sp); c.rotation.y = Math.atan2(w.me.x - sp.x, w.me.z - sp.z) * .9; w.dyn('catHead')!.rotation.y = Math.sin(w.t * .7) * .3; w.dyn('catTail')!.rotation.z = Math.sin(w.t * 2.2) * .4; if (w.player.running && w.player.moving && dist(sp) < 3) { catGone = 18; synthTone(1100, .08, 'sawtooth', .03, 700); w.ui.pill('猫被吓跑了……走慢一点过去', 120, 1800); } } }
-    const fb = w.dyn('flickerBulb'); if (fb) fb.visible = o.morsePhoto || morse().on; const b = w.dyn('barber'); if (b) b.rotation.y = w.t * 1.6;
+    const fb = w.dyn('flickerBulb'); if (!w.modal) lampOn = null; if (fb) fb.visible = o.morsePhoto || (lampOn ?? morse().on); const b = w.dyn('barber'); if (b) b.rotation.y = w.t * 1.6;
     busStep(dt); if (canV) canStep(dt); if (dashCool > 0) dashCool -= dt; if (dash) { dash.t -= dt; note(`${Math.ceil(dash.t)}`); if (dash.carry && dist(w.S.courier) < 1.3) endDash(true); else if (dash.t <= 0) endDash(false); }
     if (shop && shop.got.includes('ice')) { shop.ice -= dt; note(`${Math.ceil(Math.max(0, shop.ice))}`); if (shop.ice <= 0) { shop.got = shop.got.filter(x => x !== 'ice'); note(null); w.card('……冰淇淋化掉了。重新拿一个，这次跑快点。'); } }
     // 便利店自动门

@@ -1,5 +1,5 @@
 // 街区里用的单色图形（时段、地点、菜单）。画面上尽量不出现字，所以全部用图形表示。
-export type Glyph = 'dusk' | 'night' | 'rain' | 'festival' | 'house' | 'bed' | 'roof' | 'konbini' | 'park' | 'shrine' | 'river' | 'subway' | 'bus' | 'shotengai' | 'beach' | 'arcade' | 'backstage' | 'terminus' | 'town'
+export type Glyph = 'morning' | 'day' | 'clock' | 'dusk' | 'night' | 'rain' | 'festival' | 'house' | 'bed' | 'roof' | 'konbini' | 'park' | 'shrine' | 'river' | 'subway' | 'bus' | 'shotengai' | 'beach' | 'arcade' | 'backstage' | 'terminus' | 'town'
   | 'map' | 'phones' | 'gear' | 'door' | 'play' | 'album' | 'coin' | 'run' | 'panda' | 'menu' | 'ticket' | 'close' | 'dove' | 'clinic' | 'lab' | 'lens' | 'flame' | 'fish' | 'hand' | 'eye' | 'mask' | 'shop' | 'party';
 const P: Record<Glyph, string> = {
   fish: '<path d="M4 33c8-16 26-18 38-5 4-8 11-12 19-12-4 11-4 23 0 34-8 0-15-4-19-12C30 51 12 49 4 33z"/><circle cx="16" cy="30" r="3.500" fill="K"/>',
@@ -8,6 +8,9 @@ const P: Record<Glyph, string> = {
   mask: '<circle cx="14" cy="14" r="10"/><circle cx="50" cy="14" r="10"/><path d="M32 8c16 0 25 11 25 25S46 60 32 60 7 47 7 33 16 8 32 8z"/><ellipse cx="22" cy="33" rx="6" ry="8" fill="K" transform="rotate(20 22 33)"/><ellipse cx="42" cy="33" rx="6" ry="8" fill="K" transform="rotate(-20 42 33)"/><circle cx="32" cy="46" r="3.500" fill="K"/>',
   shop: '<path d="M8 20h48l4 40H4z"/><path d="M20 26V16a12 12 0 0 1 24 0v10" fill="none" stroke="C" stroke-width="5"/><path d="M20 27v5M44 27v5" stroke="K" stroke-width="5" stroke-linecap="round"/>',
   party: '<path d="M6 60l14-38 24 24z"/><path d="M34 6l2 7 7 2-7 2-2 7-2-7-7-2 7-2zM56 26l1.500 5 5 1.500-5 1.500-1.500 5-1.500-5-5-1.500 5-1.500z"/><path d="M42 24c2-10 8-10 10-16M46 34c6 0 8 6 14 6" fill="none" stroke="C" stroke-width="4" stroke-linecap="round"/>',
+  morning: '<path d="M14 44a18 18 0 0 1 36 0z"/><path d="M4 49h56v5H4zM14 58h36v4H14z"/><path d="M32 8v11M11 19l8 8M53 19l-8 8M3 40h7M54 40h7" stroke="C" stroke-width="5" stroke-linecap="round"/>',
+  day: '<circle cx="32" cy="32" r="14"/><path d="M32 3v8M32 53v8M3 32h8M53 32h8M11.500 11.500l5.500 5.500M47 47l5.500 5.500M52.500 11.500L47 17M17 47l-5.500 5.500" stroke="C" stroke-width="6" stroke-linecap="round"/>',
+  clock: '<circle cx="32" cy="32" r="27"/><path d="M32 15v18l12 8" fill="none" stroke="K" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>',
   dusk: '<circle cx="32" cy="36" r="12"/><path d="M4 48h56v5H4zM12 57h40v4H12z"/><path d="M32 8v10M10 16l7 8M54 16l-7 8M4 36h9M51 36h9" stroke="C" stroke-width="5" stroke-linecap="round"/>',
   night: '<path d="M42 6a27 27 0 1 0 16 38A24 24 0 0 1 42 6z"/><path d="M50 12l2.4 5.6L58 20l-5.6 2.4L50 28l-2.4-5.6L42 20l5.600-2.400z"/>',
   rain: '<path d="M32 6C14 6 5 19 5 32c5-5 12-5 16 0 4-5 18-5 22 0 4-5 11-5 16 0C59 19 50 6 32 6z"/><path d="M32 30v20a6 6 0 0 1-12 0" fill="none" stroke="C" stroke-width="5" stroke-linecap="round"/>',

@@ -1,5 +1,6 @@
 // 豆沙的小背包（打开看收集到的东西）和家里那面真的能摆东西的架子。
 import * as THREE from 'three';
+import { FISH } from './fishes';
 import { V, type World } from './main';
 import { el, C, isTouch } from './ui';
 import { outdoor, saveOutdoor } from '../outdoor/state';
@@ -27,6 +28,8 @@ TOYS.forEach(([id, n, c], i) => { DEF['toy:' + id] = { n, c, t: 'toy' + i, mk: (
 (['樱花贝', '扇贝', '海螺', '宝贝螺', '玉黍螺'] as const).forEach((n, i) => { const c = [0xffb8c8, 0xffe0c0, 0xf0c8a0, 0xc89a70, 0x8a9ab8][i]; DEF['shell:' + n] = { n, c: '#' + c.toString(16), mk: () => shell(c, i) }; });
 ['迷你熊猫', '小企鹅钥匙扣', '橘子挂件', '迷你马桶', '猫耳发箍', '小星星徽章', '电视头小豆', '迷你麦克风'].forEach((n, i) => { DEF['cap:' + n] = { n, c: '#9ae0ff', t: 'cap' + i, mk: () => toyPic('cap' + i) }; });
 ([['pudding', '布丁', 0xffd25a], ['milk', '牛奶', 0xffffff], ['ice', '冰淇淋', 0xffc8e0], ['bread', '菠萝包', 0xf0c060], ['chips', '薯片', 0xff7a4a], ['tea', '乌龙茶', 0x8a5a3a]] as const).forEach(([k, n, c]) => { DEF['food:' + k] = { n, c: '#' + c.toString(16).padStart(6, '0'), food: true, mk: () => k === 'bread' ? G(S(.05, c, 0, .02, 0, 1, .7, 1)) : k === 'pudding' ? G(Cy(.034, .044, .044, c), Cy(.034, .034, .008, 0x8a4a1a, 0, .044)) : k === 'ice' ? G(S(.032, c, 0, .09, 0), (() => { const m = new THREE.Mesh(new THREE.ConeGeometry(.028, .08, 16), L(0xe0a860)); m.rotation.x = Math.PI; m.position.y = .04; return m; })()) : G(Bx(.06, .1, .04, c)) }; });
+/** 钓上来的 */
+for (const f of FISH) DEF['fish:' + f.k] = { n: f.n, c: f.c, t: 'sea_' + f.k, mk: () => toyPic('sea_' + f.k) };
 /** 诊所药房、冷冻室的毛绒器官、火葬场的烤红薯和饼干、事务所的感谢礼 */
 const face = (y: number, z: number, k = 1) => [-1, 1].flatMap(s => [S(.0055 * k, 0x2a2030, s * .015 * k, y, z), S(.006 * k, 0xff9ab0, s * .027 * k, y - .008 * k, z - .002, 1, .7, .5)]); const heartM = (c: number, r = .003) => { const s = new THREE.Shape(); for (let i = 0; i <= 40; i++) { const q = i / 40 * 6.283, x = r * 16 * Math.sin(q) ** 3, y = r * (13 * Math.cos(q) - 5 * Math.cos(2 * q) - 2 * Math.cos(3 * q) - Math.cos(4 * q)); if (i) s.lineTo(x, y); else s.moveTo(x, y); } const m = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: .02, bevelSize: .012, bevelThickness: .012, bevelSegments: 4 }), L(c)); m.position.set(0, .062, -.01); return m; };
 const ORG: [string, () => THREE.Object3D][] = [['毛绒心脏', () => G(heartM(0xff4d6d), ...face(.066, .024))], ['毛绒胃', () => G(S(.036, 0xffa07a, 0, .04, 0, 1.25, 1, .8), S(.018, 0xffa07a, -.026, .082, 0, .8, 1.5, .8), ...face(.044, .03))], ['毛绒肝', () => G(S(.044, 0xb84a4a, 0, .036, 0, 1.3, .8, .8), S(.013, 0x5ab06a, .02, .012, .026), ...face(.04, .036))], ['毛绒肾', () => G(S(.026, 0xd8607a, -.03, .04, 0, .9, 1.4, .8), S(.026, 0xd8607a, .03, .04, 0, .9, 1.4, .8), ...face(.046, .021, .8).map(m => { m.position.x -= .03; return m; }))], ['毛绒脑', () => G(S(.034, 0xffb8c8, -.018, .04, 0), S(.034, 0xffb8c8, .018, .04, 0), S(.012, 0xff98b0, -.02, .068, .014, 1.8, .6, .6), S(.012, 0xff98b0, .02, .07, .012, 1.8, .6, .6), ...face(.036, .034))], ['毛绒肺', () => G(S(.026, 0xffa0b0, -.028, .044, 0, 1, 1.55, .8), S(.026, 0xffa0b0, .028, .044, 0, 1, 1.55, .8), Cy(.006, .006, .05, 0xfff0f0, 0, .06), ...face(.048, .021, .8).map(m => { m.position.x += .028; return m; }))]];

@@ -1,13 +1,18 @@
 // 舞台：渲染器 + 当前区域 + 阴影图 + 反射 + 后期。上层（main.ts）只管走路和玩法。
 import * as THREE from 'three';
 import type { SkyMode } from '../outdoor/state';
+import { at, bowK, clock, rainK, type Clock } from '../outdoor/clock';
 import { AreaScene, PL, U, loadArea, lightVersion, setTier, layerK, type Tier } from './env';
-import { Sky, type Look } from './sky';
+import { Sky, LOOKS, lookAt, type Look, type LookKey } from './sky';
 import { Post } from './post';
 import { Fx, TOP } from './fx';
 
 const depthMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
 const OFF_SUN = new THREE.Color(0, 0, 0), OFF_FOG = new THREE.Vector4(0, 0, 0, 1);
+/** 没有窗户的地方：几点进去都是同一套灯光 */
+const SEALED = new Set(['subway', 'arcade', 'backstage', 'base', 'cell', 'lab', 'terminus']);
+/** 有窗户的室内：白天太阳进来了，屋里的灯也还开着，不低于傍晚那么亮 */
+const ROOM = .75;
 export class Stage {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(46, 1, .06, 400); sky = new Sky(); post: Post; fx: Fx; area: AreaScene | null = null; mode: SkyMode = 'dusk'; scale = 1;
   /** 旧式卡通/漫反射材质（牌、饰品）用的普通灯 */ hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); key = new THREE.DirectionalLight(0xffffff, 1);
@@ -26,12 +31,28 @@ export class Stage {
   resize() { const w = this.host.clientWidth || innerWidth, h = this.host.clientHeight || innerHeight; const cap = this.tier === 'high' ? 2 : this.tier === 'medium' ? 1.5 : 1; const pr = Math.min(devicePixelRatio || 1, cap) * this.scale; this.renderer.setSize(w * pr, h * pr, false); this.post.setSize(w * pr, h * pr); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   async load(id: string) { return loadArea(id, this.tier); }
   /** 换区域：布光、画太阳阴影、拍反射 */
-  setArea(a: AreaScene, mode: SkyMode) { if (this.area && this.area !== a) this.scene.remove(this.area.root); this.area = a; this.scene.add(a.root); this.refl = a.json.meta.refl ?? [{ p: [0, 1.6, 0] }]; this.reflI = this.face = -1; if (a.json.outdoor) this.drawTop(); this.light(mode); this.fx.setArea(a, this.renderer); this.fx.light(mode); }
-  light(mode: SkyMode, extra?: Partial<Look>) {
-    this.mode = mode; const a = this.area; if (!a) return; const m = a.json.meta; this.sky.apply(mode, { sun: a.json.sun, interior: !a.json.outdoor, noSun: m.noSun, fog: m.fog, lamp: m.lampK, look: { ...(m.look?.[mode] ?? m.look?.all), ...extra } as any });
-    this.post.setGrade(this.sky.look); if (m.exp) this.post.final.mat.uniforms.uExp.value *= typeof m.exp === 'number' ? m.exp : m.exp[mode] ?? 1; this.sky.land(a.json.id); if (m.noSky) this.sky.mesh.visible = false; else this.sky.mesh.visible = true; this.drawSun(); this.reflI = this.face = -1; U.uEnvMix.value = 0; this.fx.light(mode);
+  setArea(a: AreaScene, mode: SkyMode) { if (this.area && this.area !== a) this.scene.remove(this.area.root); this.area = a; this.veil = a.json.id === 'car' ? 0 : 1; this.scene.add(a.root); this.refl = a.json.meta.refl ?? [{ p: [0, 1.6, 0] }]; this.reflI = this.face = -1; if (a.json.outdoor) this.drawTop(); this.light(mode); this.fx.setArea(a, this.renderer); this.fx.light(mode); }
+  /** 现在几点（World 每次写进来）；测试和小游戏直接调 light() */ now: Clock = clock(); private extra: Partial<Look> | undefined; private lastSun = false; private flowT = 0; private flowN = 0;
+  /** 这个区域在某个时段该是什么样：区域自己的微调和曝光都算进去 */
+  private get(k: LookKey): Look { const m = this.area!.json.meta, near: Partial<Record<LookKey, LookKey[]>> = { dawn: ['dawn', 'morning', 'dusk'], morning: ['morning', 'day', 'dusk'], day: ['day', 'dusk'], wet: ['wet', 'night'] }, L = { ...LOOKS[k], ...(m.look?.[k] ?? m.look?.all) } as Look; const e = m.exp ? typeof m.exp === 'number' ? m.exp : (near[k] ?? [k]).map(x => m.exp[x]).find(x => x !== undefined) ?? 1 : 1, up = this.area!.json.outdoor ? 1 : k === 'day' ? 1.16 : k === 'morning' ? 1.08 : 1; const E = e * up; return E === 1 ? L : { ...L, grade: { ...L.grade, exp: L.grade.exp * E } }; }
+  /** 外面的光透进来多少：车厢在隧道里是 0，钻出地面慢慢到 1 */ private veil = 1;
+  shade(k: number) { if (Math.abs(k - this.veil) < .004) return; this.veil = k; this.put(); }
+  private put() {
+    const a = this.area!, m = a.json.meta, L0 = { ...(SEALED.has(a.json.id) ? this.get('night') : lookAt(this.now, k => this.get(k))) } as Look; if (!a.json.outdoor) { L0.lamp = Math.max(L0.lamp, ROOM); L0.emit = Math.max(L0.emit, .8); }
+    this.sky.apply({ ...L0, ...this.extra }, { sun: a.json.sun, interior: !a.json.outdoor, noSun: m.noSun, fog: m.fog, lamp: m.lampK, bow: bowK(this.now) }); this.post.setGrade(this.sky.look); this.fx.weather(rainK(this.now), this.now.w === 'fest' && this.now.t > at(19, 20) && this.now.t < at(22, 40));
+    if (this.veil < 1) { U.uSunCol.value.multiplyScalar(this.veil); U.uSkyCol.value.multiplyScalar(.25 + .75 * this.veil); layerK.sun.copy(U.uSunCol.value); layerK.sky.copy(U.uSkyCol.value); lightVersion.v++; }
     const L = this.sky.look; this.hemi.color.copy(L.sky).lerp(new THREE.Color(1, .9, .8), .5); this.hemi.groundColor.copy(this.hemi.color).multiplyScalar(.7); this.hemi.intensity = 2.2; this.key.position.copy(U.uSunDir.value); this.key.intensity = 1.6;
   }
+  private get sunny() { const c = this.sky.look.sun; return c.r + c.g + c.b > .01; }
+  light(mode: SkyMode, extra?: Partial<Look>) {
+    this.mode = mode; this.extra = extra; const a = this.area; if (!a) return; this.put(); this.sky.land(a.json.id); this.sky.mesh.visible = !a.json.meta.noSky; this.drawSun(); this.lastSun = this.sunny; this.reflI = this.face = -1; U.uEnvMix.value = 0; this.fx.light(mode); this.flowT = this.flowN = 0;
+  }
+  /** 时间慢慢走的时候：只把颜色往前推一点点，反射隔一会儿在后台重拍一次再淡过去，画面不会跳 */
+  flow(mode: SkyMode, dt: number) {
+    if (!this.area || this.hold) return; if ((this.flowT += dt) < .22) return; this.flowT = 0; const turn = this.mode !== mode; this.mode = mode; this.put(); if (this.sunny !== this.lastSun) { this.lastSun = this.sunny; this.drawSun(); }
+    if (turn) this.fx.light(mode); if (++this.flowN >= 40) { this.flowN = 0; if (!turn) this.fx.regrass(); if (this.face < 0 && this.reflI >= 0) this.again = true; }
+  }
+  private again = false; /** 灯归别人管（Livehouse 演出）：时间照走，灯光不插手 */ hold = false;
   /** 静态阴影图：太阳方向看整个区域 */
   drawSun() {
     const a = this.area!; const on = a.json.meta.noSun !== true && this.sky.look.sun.r + this.sky.look.sun.g + this.sky.look.sun.b > .01; U.uShadowK.value = on ? 1 : 0; if (!on) return;
@@ -63,11 +84,11 @@ export class Stage {
   /** 反射探头：刚进场景一次拍完；走动中换探头时每帧拍一面，拍齐了再慢慢淡过去，画面不会跳 */
   private updateCube(dt: number) {
     if (!this.refl.length) return; const first = this.reflI < 0; if (U.uEnvMix.value > 0) { U.uEnvMix.value = Math.max(0, U.uEnvMix.value - dt * 1.8); return; }
-    if (this.face < 0) { const bi = this.pickProbe(); if (bi === this.reflI) return; this.reflI = bi; this.face = 0; }
+    if (this.face < 0) { const bi = this.pickProbe(); if (bi === this.reflI && !this.again) return; this.again = false; this.reflI = bi; this.face = 0; }
     const r = this.refl[this.reflI], back = this.cubes[1 - this.front], cc = this.cubeCam; cc.position.set(r.p[0], r.p[1], r.p[2]); cc.updateMatrixWorld(true);
-    const hide = this.casters.map(c => [c, c.visible] as const); hide.forEach(([c]) => c.visible = false); const ck = U.uShadowCK.value, fxV = this.fx.root.visible, bl = U.uBlob.value.map((v: THREE.Vector4) => v.w), e1 = U.uEnv.value, e2 = U.uEnv2.value, ek = U.uEnvK.value; U.uShadowCK.value = U.uEnvK.value = 0; this.fx.root.visible = false; U.uBlob.value.forEach((v: THREE.Vector4) => v.w = 0); U.uEnv.value = U.uEnv2.value = this.noCube;
+    const hide = this.casters.map(c => [c, c.visible] as const); hide.forEach(([c]) => c.visible = false); const ck = U.uShadowCK.value, fxV = this.fx.root.visible, bl = U.uBlob.value.map((v: THREE.Vector4) => v.w), e1 = U.uEnv.value, e2 = U.uEnv2.value, ek = U.uEnvK.value; const sec = U.uSecF.value.w; U.uSecF.value.w = 0; U.uShadowCK.value = U.uEnvK.value = 0; this.fx.root.visible = false; U.uBlob.value.forEach((v: THREE.Vector4) => v.w = 0); U.uEnv.value = U.uEnv2.value = this.noCube;
     if (first) { cc.renderTarget = back; cc.update(this.renderer, this.scene); this.face = 6; } else { back.texture.generateMipmaps = this.face === 5; this.renderer.setRenderTarget(back, this.face); this.renderer.render(this.scene, cc.children[this.face] as THREE.Camera); back.texture.generateMipmaps = true; this.face++; }
-    this.fx.root.visible = fxV; U.uEnv.value = e1; U.uEnv2.value = e2; U.uEnvK.value = ek; U.uShadowCK.value = ck; U.uBlob.value.forEach((v: THREE.Vector4, i: number) => v.w = bl[i]); hide.forEach(([c, v]) => c.visible = v); if (this.face < 6) return;
+    U.uSecF.value.w = sec; this.fx.root.visible = fxV; U.uEnv.value = e1; U.uEnv2.value = e2; U.uEnvK.value = ek; U.uShadowCK.value = ck; U.uBlob.value.forEach((v: THREE.Vector4, i: number) => v.w = bl[i]); hide.forEach(([c, v]) => c.visible = v); if (this.face < 6) return;
     this.face = -1; this.front = 1 - this.front; U.uEnv2.value = this.cubes[1 - this.front].texture; U.uBoxA2.value.copy(U.uBoxA.value); U.uBoxB2.value.copy(U.uBoxB.value); U.uBoxP2.value.copy(U.uBoxP.value); U.uBoxK2.value = U.uBoxK.value; U.uEnv.value = back.texture; U.uEnvK.value = 1; U.uEnvMix.value = first ? 0 : 1;
     if (r.a && r.b) { U.uBoxA.value.set(...r.a as [number, number, number]); U.uBoxB.value.set(...r.b as [number, number, number]); U.uBoxP.value.copy(cc.position); U.uBoxK.value = 1; } else U.uBoxK.value = 0;
   }

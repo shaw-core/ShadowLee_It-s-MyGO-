@@ -23,7 +23,8 @@ const CSS = `
 .iw-top{position:absolute;left:0;top:0;display:flex;align-items:flex-start;transform:translate(-6px,-4px)}
 .iw-mode{width:92px;height:74px;background:${C.INK};clip-path:polygon(0 0,100% 0,78% 100%,0 86%);display:grid;place-items:center;padding:0 16px 6px 6px}
 .iw-coin{display:flex;align-items:center;gap:8px;height:38px;margin:10px 0 0 -14px;padding:0 20px 0 20px;background:${C.LEMON};color:${C.INK};font:900 20px system-ui;clip-path:polygon(12px 0,100% 3px,calc(100% - 12px) 100%,0 100%)}
-.iw-plus{position:absolute;left:150px;top:52px;font:900 26px system-ui;color:${C.LEMON};text-shadow:3px 3px 0 ${C.INK};animation:iwPlus 1.3s forwards}
+.iw .iw-time{position:absolute;left:80px;top:51px;height:27px;padding:0 18px 0 22px;background:${C.INK};color:${C.CREAM};font:900 14px system-ui;white-space:nowrap;clip-path:polygon(9px 0,100% 2px,calc(100% - 9px) 100%,0 calc(100% - 2px))}
+.iw-plus{position:absolute;left:210px;top:12px;font:900 26px system-ui;color:${C.LEMON};text-shadow:3px 3px 0 ${C.INK};animation:iwPlus 1.3s forwards}
 .iw-help{position:absolute;right:16px;bottom:14px;display:flex;gap:14px;align-items:center;transition:opacity .8s}
 .iw-help span{display:flex;gap:4px;align-items:center}
 .iw-help em{font-style:normal;font-weight:900;font-size:15px;padding:0 2px 0 3px;text-shadow:2px 2px 0 ${C.INK},-1px -1px 0 ${C.INK},1px -1px 0 ${C.INK},-1px 1px 0 ${C.INK}}
@@ -51,10 +52,10 @@ export interface Place { id: string; g: Glyph; x: number; y: number; c: string; 
 export class Ui {
   root = el('iw'); private prompt = el('iw-prompt'); private promptKey = ''; private card = el('iw-card', '<i></i><div></div>'); private cardT = 0; private mode = el('iw-mode'); private coinEl = el('iw-coin'); private help = el('iw-help'); private sayEl = el('iw-say'); private bub = el('iw-bub', '', 'img') as HTMLImageElement; private sayT = 0; private saying = false; private top = el('iw-top'); private hand = el('', '', 'img', 'position:absolute;left:50%;bottom:16px;width:46px;transform:translateX(-50%);display:none') as HTMLImageElement;
   stick = { x: 0, y: 0 }; touchRun = false; private stickEl = el('iw-stick', '<i></i>'); private actEl = el('iw-act', 'E'); private runEl = el('iw-run', glyph('run', C.CREAM, C.INK, 28)); private helpT = 14; private shown = true;
-  constructor(public host: HTMLElement, private on: { press(): void; exit(): void; menu(): void }) {
+  constructor(public host: HTMLElement, private on: { press(): void; exit(): void; menu(): void; clock(): void }) {
     if (!document.getElementById('iw-css')) { const s = document.createElement('style'); s.id = 'iw-css'; s.textContent = CSS; document.head.appendChild(s); }
-    this.top.append(this.mode, this.coinEl); const x = el('iw-btn iw-x', glyph('menu', C.CREAM, C.INK, 20), 'button'); x.setAttribute('aria-label', '菜单'); x.onclick = () => { x.blur(); on.menu(); };
-    const kk = (k: string, t: string) => `<span>${k.split(' ').map(x => `<b class="key">${x}</b>`).join('')}<em>${t}</em></span>`; this.help.innerHTML = kk('W A S D', '走') + kk('Shift', '跑') + kk('E', '互动') + kk('Tab', '地图') + kk('B', '背包');
+    this.top.append(this.mode, this.coinEl, this.timeEl); this.timeEl.onclick = () => { this.timeEl.blur(); on.clock(); }; const x = el('iw-btn iw-x', glyph('menu', C.CREAM, C.INK, 20), 'button'); x.setAttribute('aria-label', '菜单'); x.onclick = () => { x.blur(); on.menu(); };
+    const kk = (k: string, t: string) => `<span>${k.split(' ').map(x => `<b class="key">${x}</b>`).join('')}<em>${t}</em></span>`; this.help.innerHTML = kk('W A S D', '走') + kk('Shift', '跑') + kk('E', '互动') + kk('Tab', '地图') + kk('B', '背包') + kk('T', '时间') + kk('P', '拍照');
     this.root.append(this.top, this.prompt, this.sayEl, this.bub, this.card, this.help, this.hand, x, this.stickEl, this.actEl, this.runEl); host.appendChild(this.root); this.touch(); this.coin();
   }
   private touch() {
@@ -63,6 +64,7 @@ export class Ui {
     this.stickEl.onpointerdown = e => { e.stopPropagation(); id = e.pointerId; this.stickEl.setPointerCapture(id); mv(e); }; this.stickEl.onpointermove = mv; this.stickEl.onpointerup = this.stickEl.onpointercancel = up;
     this.actEl.onpointerdown = e => { e.stopPropagation(); this.on.press(); }; this.runEl.onpointerdown = e => { e.stopPropagation(); this.touchRun = !this.touchRun; this.runEl.style.background = this.touchRun ? C.CORAL : C.INK; };
   }
+  /** 左上角的钟：点一下能自己拨 */ private timeEl = el('iw-btn iw-time', '', 'button'); time(t: string) { this.timeEl.textContent = t; }
   setMode(g: Glyph) { this.mode.innerHTML = glyph(g, C.LEMON, C.INK, 40); }
   coin(add = 0) { this.coinEl.innerHTML = `${glyph('coin', C.INK, C.LEMON, 24)}${outdoor().wallet}`; if (add) { const p = el('iw-plus', (add > 0 ? '+' : '−') + Math.abs(add)); if (add < 0) p.style.color = C.CORAL; this.root.appendChild(p); setTimeout(() => p.remove(), 1300); } }
   /** 走进一个新地方：左上角报一下名字 */
@@ -94,7 +96,7 @@ export class Ui {
 /** 斜切大菜单：竖排图形条，方向键 / 鼠标 / E 选择（暂停菜单、选歌以外的选择都用它） */
 export interface Row { g?: Glyph; icon?: string; label?: string; c?: string; act(): void }
 export function openMenu(host: HTMLElement, rows: Row[], close: () => void, title: Glyph | null = 'panda') {
-  const m = el('iw-modal'); m.style.background = `linear-gradient(100deg,rgba(28,21,48,.94) 0 ${title ? 46 : 34}%,rgba(28,21,48,${title ? .35 : 0}) ${title ? 46.2 : 34.2}%)`; let i = 0; const box = el('', '', 'div', 'position:absolute;left:7vw;top:50%;transform-origin:left center;transform:translateY(-50%) rotate(-4deg);display:flex;flex-direction:column;gap:12px'); { const k = Math.min(1, (host.clientHeight || innerHeight) * .8 / (rows.length * 66)); if (k < 1) box.style.transform = `translateY(-47%) rotate(-4deg) scale(${k.toFixed(3)})`; } const badge = el('', title === null ? '' : glyph(title, C.LEMON, C.INK, 260), 'div', 'position:absolute;right:9vw;top:50%;transform:translateY(-50%) rotate(9deg);opacity:.9;animation:iwPop .3s'); m.append(badge, box);
+  const m = el('iw-modal'); m.style.background = `linear-gradient(100deg,rgba(28,21,48,.94) 0 ${title ? 46 : 34}%,rgba(28,21,48,${title ? .35 : 0}) ${title ? 46.2 : 34.2}%)`; let i = 0; const box = el('', '', 'div', 'position:absolute;left:7vw;top:calc(50% + 26px);transform-origin:left center;transform:translateY(-50%) rotate(-4deg);display:flex;flex-direction:column;gap:12px'); { const k = Math.min(1, ((host.clientHeight || innerHeight) - 150) / (rows.length * 66)); if (k < 1) box.style.transform = `translateY(-50%) rotate(-4deg) scale(${Math.max(.5, k).toFixed(3)})`; } const badge = el('', title === null ? '' : glyph(title, C.LEMON, C.INK, 260), 'div', 'position:absolute;right:9vw;top:50%;transform:translateY(-50%) rotate(9deg);opacity:.9;animation:iwPop .3s'); m.append(badge, box);
   const bs = rows.map((r, k) => { const b = el('iw-btn', `<span style="display:grid;place-items:center;width:58px;height:46px">${r.g ? glyph(r.g, 'currentColor', 'var(--k)', 32) : r.icon ? `<img src="${r.icon}" style="width:34px">` : ''}</span>${r.label ? `<span style="font:900 21px 'Klee One',system-ui;padding-right:26px">${r.label}</span>` : ''}`, 'button', `display:flex;align-items:center;gap:6px;min-width:150px;padding:4px 16px 4px 12px;transform-origin:left;transition:transform .12s;animation:iwIn .28s ${k * .035}s backwards cubic-bezier(.2,1.3,.4,1)`); b.onmouseenter = () => { i = k; paint(); }; b.onclick = () => go(k); box.appendChild(b); return b; });
   const paint = () => bs.forEach((b, k) => { const on = k === i; b.style.background = on ? rows[k].c ?? C.LEMON : C.CREAM; b.style.color = C.INK; b.style.setProperty('--k', on ? rows[k].c ?? C.LEMON : C.CREAM); b.style.clipPath = on ? 'polygon(0 6%,100% 0,96% 100%,2% 92%)' : 'polygon(2% 0,98% 5%,100% 96%,0 100%)'; b.style.transform = on ? 'translateX(34px) scale(1.16) rotate(-1.5deg)' : `rotate(${k % 2 ? .8 : -.8}deg)`; }); paint();
   const end = () => { removeEventListener('keydown', key, true); m.remove(); }; const go = (k: number) => { end(); rows[k].act(); };

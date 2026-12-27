@@ -316,12 +316,16 @@ class Area(Group):
         super().__init__(); s.id = id; s.lm = lm; s.sun = sun; s.passes = passes; s.spp = spp; s.outdoor = outdoor
         s.dyns = {}; s.lights = []; s.spots = {}; s.probes = []; s.meta = {}; s.trees = []; s.grass = []; s.cols = []
         seed(id)
+    # off：接下来摆的东西整体挪多少（x, z）。扩建房间的时候，一组家具一起挪，组里的相对位置不变
+    off = (0, 0)
+    def _o(s, at): return (at[0] + s.off[0], at[1], at[2] + s.off[1])
+    def add(s, g, mat, tint=0xffffff, at=(0, 0, 0), *a, **k): return super().add(g, mat, tint, s._o(at), *a, **k)
     def place(s, g, x=0, y=0, z=0, ry=0, sc=1.0, **k): return s.add(g, None, at=(x, y, z), ry=ry, sc=sc, **k)
-    def dyn(s, name, g, at=(0, 0, 0), ry=0, visible=True, **extra): s.dyns[name] = dict(g=g, at=at, ry=ry, visible=visible, **extra); return s
+    def dyn(s, name, g, at=(0, 0, 0), ry=0, visible=True, **extra): s.dyns[name] = dict(g=g, at=s._o(at), ry=ry, visible=visible, **extra); return s
     def light(s, x, y, z, color=0xffd8a8, power=30, r=.08, spot=None, to=None, layer='lamp', halo=0.0):
         """power：瓦（Blender 点光源）；spot：锥角（度）；halo：运行时光晕大小（米）"""
-        s.lights.append(dict(p=(x, y, z), c=color, w=power, r=r, spot=spot, to=to, layer=layer, halo=halo))
-    def rectlight(s, x, y, z, w, h, color=0xfff0dc, power=40, rx=-90, ry=0, layer='lamp'): s.lights.append(dict(p=(x, y, z), c=color, w=power, area=(w, h), rx=rx, ry=ry, layer=layer))
+        s.lights.append(dict(p=s._o((x, y, z)), c=color, w=power, r=r, spot=spot, to=to and s._o(to), layer=layer, halo=halo))
+    def rectlight(s, x, y, z, w, h, color=0xfff0dc, power=40, rx=-90, ry=0, layer='lamp'): s.lights.append(dict(p=s._o((x, y, z)), c=color, w=power, area=(w, h), rx=rx, ry=ry, layer=layer))
     def spot(s, name, x, y, z): s.spots[name] = (round(x, 3), round(y, 3), round(z, 3)); return s
     def probe(s, x0, x1, z0, z1, y=0.0, step=1.0): s.probes.append((x0, x1, z0, z1, y, step))
     def shell(s, x0, x1, z0, z1, h):
@@ -329,4 +333,4 @@ class Area(Group):
         cx, cz = (x0 + x1) / 2, (z0 + z1) / 2; k = dict(col=False, dens=.02); s.b(x1 - x0, .2, z1 - z0, 'concrete', 0x808080, cx, h + .5, cz, **k); [s.b(.2, h + 1.6, z1 - z0, 'concrete', 0x808080, x, -1, cz, **k) for x in (x0, x1)]; [s.b(x1 - x0, h + 1.6, .2, 'concrete', 0x808080, cx, -1, z, **k) for z in (z0, z1)]
     def block(s, w, h, d, x, y, z, ry=0):
         """只有碰撞、看不见的空气墙"""
-        p, f = cbox(w, h, d); s.cols.append((p @ rotm(0, ry).T + np.array([x, y + h / 2, z]), f))
+        p, f = cbox(w, h, d); s.cols.append((p @ rotm(0, ry).T + np.array(s._o((x, y + h / 2, z))), f))
