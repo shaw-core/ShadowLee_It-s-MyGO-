@@ -5,6 +5,7 @@
 // 几个人用同一套卡通着色（toonify）；动作按各自的骨架现算（见 motion.ts）。
 // ============================================================
 import type { Who } from './people';
+import { again, grab } from '../../core/net';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -185,7 +186,7 @@ function blinker(actor: Actor, rest: Record<string, number> = {}) {
 }
 const faceMeshes = (body: THREE.Object3D) => { const f: THREE.Mesh[] = []; body.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && m.morphTargetDictionary?.['まばたき'] !== undefined) f.push(m); }); return f; };
 export async function loadDousha(): Promise<Actor> {
-  const g = await gltf.loadAsync(BASE + 'dousha.glb');
+  const g = await again(() => gltf.loadAsync(BASE + 'dousha.glb'));
   const body = g.scene;
   const light = newCharLight(); toonifyTree(body, light);
   // 上臂留一点张开：外套是滑肩款，毛领搭在上臂上
@@ -219,7 +220,7 @@ const ALT_RULES: Rule[] = [
   [/^S_coat|^S_skirt/, { stiffness: 3.4, gravityPower: 0.12, dragForce: 0.75, hitRadius: 0.03 }, true],
 ];
 export async function loadAlt(file: string, style: Style): Promise<Actor> {
-  const buf = await fetch(BASE + file).then(r => r.ok ? r.arrayBuffer() : null); if (!buf || new DataView(buf).getUint32(0, true) !== 0x46546c67) throw new Error('没有 ' + file); // 开发服务器找不到文件时会给首页
+  const buf = await grab(BASE + file).then(r => r.arrayBuffer()); if (new DataView(buf).getUint32(0, true) !== 0x46546c67) throw new Error('没有 ' + file); // 开发服务器找不到文件时会给首页
   const g = await gltf.parseAsync(buf, BASE), body = g.scene, light = newCharLight(); toonifyTree(body, light); const mmd = !!body.getObjectByName('Hips');
   const actor = new Actor(body, mmd ? UE_TO_DOUSHA : UE_TO_VROID, style); actor.light = light; actor.headBone = body.getObjectByName(mmd ? 'Head' : 'J_Bip_C_Head') ?? null; actor.captureHead();
   actor.springs = springs(body, ALT_RULES).mgr; actor.setFaceMeshes(faceMeshes(body)); actor.face = { 口角上げ: .5 }; blinker(actor); actor.play('Idle_Loop', { fade: 0 }); return actor;

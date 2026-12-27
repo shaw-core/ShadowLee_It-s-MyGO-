@@ -2,12 +2,14 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
 import App from './App';
+import { again } from './core/net';
 
-// 网站更新后，还开着的旧页面会找不到老文件（点了没反应）：自动刷新一次拿新版。五分钟内只刷一次，避免断网时反复刷
-addEventListener('vite:preloadError', e => {
+// 用到才下载的代码（vite.config.ts 会把每个 import() 包成 __again(…)）：没下来先原地再试两次。
+// 还是不行，多半是网站刚更新、旧页面找不到老文件：自动刷新一次拿新版。五分钟内只刷一次，避免断网时反复刷
+(globalThis as any).__again = <T,>(f: () => Promise<T>) => again(f, 3).catch(e => {
   const k = 'shadowlee.reload', last = Number(sessionStorage.getItem(k) || 0);
-  if (Date.now() - last < 300000 || !navigator.onLine) return;
-  e.preventDefault(); sessionStorage.setItem(k, String(Date.now())); location.reload();
+  if (Date.now() - last < 300000 || !navigator.onLine) throw e;
+  sessionStorage.setItem(k, String(Date.now())); location.reload(); return new Promise<T>(() => {});
 });
 
 const rootElement = document.getElementById('root');

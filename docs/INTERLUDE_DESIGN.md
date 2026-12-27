@@ -82,6 +82,9 @@ python tools/studio/bake.py cafe --nobake # 只改了碰撞体、互动点、会
 - `cast.ts`、`motion.ts`：角色载入和动作。动作是按每个人的身材实时算出来的，不再用动作文件。
 - `outdoor/state.ts`：存档，键名和结构没有改，老存档可以直接用。
 
+### 下载
+线上的静态站偶尔会对个别文件返回 5xx。`public/` 里的东西一律用 `core/net.ts` 的 `grab()`（代替 `fetch`）或 `again()`（包住别的加载器）来取，会自动重试。`import()` 不用管，构建时会自动包上重试（`vite.config.ts` 的 `retryImports`）。
+
 ### 熊猫币
 价钱和收入全在 `world/eco.ts` 一张表里，想调改那里就行。开局 50 枚。
 

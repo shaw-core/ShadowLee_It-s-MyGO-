@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { MeshBVH } from 'three-mesh-bvh';
 import { COMMON, ENV_FRAG, ENV_VERT } from './glsl';
+import { again, grab } from '../../../core/net';
 
 export const BASE = import.meta.env.BASE_URL + 'interlude/';
 export type Tier = 'high' | 'medium' | 'low';
@@ -35,11 +36,13 @@ async function downscale(tex: THREE.Texture, max: number) {
 function loadTex(file: string, srgb: boolean, clamp = false, mip = true, max = 0) {
   let p = texCache.get(file);
   if (!p) {
-    p = texLoader.loadAsync(BASE + file).then(async t => {
+    p = again(() => texLoader.loadAsync(BASE + file)).then(async t => {
       t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.flipY = false;
       t.generateMipmaps = mip; t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.anisotropy = mip ? aniso : 1; if (max) await downscale(t, max); t.needsUpdate = true; return t;
+    }).catch(e => {   // 试了几次还是没下来：材质贴图用纯色顶上（树叶和贴纸就先不画），烘焙光照不能缺，往外报
+      if (!file.startsWith('mat/')) throw e; texCache.delete(file); return /leaf|decals/.test(file) ? flat(0, 0, 0, 0) : srgb ? flat(210, 205, 198) : FLATN;
     });
-    texCache.set(file, p);
+    texCache.set(file, p); p.catch(() => texCache.delete(file));   // 没下来的不记着，下次重新下
   }
   return p;
 }
@@ -122,7 +125,7 @@ function blockers(ms: THREE.Mesh[]) {
 }
 
 export async function loadArea(id: string, tier: Tier): Promise<AreaScene> {
-  const [json, g] = await Promise.all([fetch(`${BASE}areas/${id}.json`).then(r => r.json()) as Promise<AreaJson>, gltf.loadAsync(`${BASE}areas/${id}.glb`)]);
+  const [json, g] = await Promise.all([grab(`${BASE}areas/${id}.json`).then(r => r.json()) as Promise<AreaJson>, again(() => gltf.loadAsync(`${BASE}areas/${id}.glb`))]);
   const A = new AreaScene(json); const ps = json.passes; const max = tier === 'high' ? 0 : tier === 'medium' ? 2048 : 1024;
   const lt = async (p: string) => { if (!(p in ps)) return null; const t = await loadTex(`areas/${id}_${p}.webp`, false, true, false, max); texCache.delete(`areas/${id}_${p}.webp`); A.disposables.push(t); return t; };
   const [sky, sun, lamp, fest] = await Promise.all(PASSES.map(lt));

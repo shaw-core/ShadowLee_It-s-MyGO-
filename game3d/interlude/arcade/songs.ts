@@ -2,13 +2,14 @@
 import { publicUrl } from '../../../music';
 import { visibleTracks, walkman } from '../../../core/audio';
 import { getSave } from '../../../core/save';
+import { grab } from '../../../core/net';
 
 export interface Chart { id: string; bpm: number; off: number; dur: number; dr: number[]; on: string; lo: string; mi: string; hi: string; pi: string; su: string }
 export interface Song { id: string; name: string; url: string; col: string; sub: string }
 const LOOK: Record<string, [string, string]> = { haruhikage: ['#8ab8ff', '#ffb8d0'], rolling_girl: ['#ff4f6d', '#2a2440'], hananotou: ['#ff9ac8', '#ffd21f'], seiza: ['#5a6aff', '#ffe066'], magnet: ['#c03aff', '#ff4f8a'], goose: ['#7a4ad0', '#e8d8ff'], tsugihagi: ['#ff7a3a', '#3ae0c8'], shinkai: ['#1f8ae0', '#8af0ff'], roshin: ['#ffb02e', '#ff4f3a'], kumoito: ['#3a2a5a', '#ff4f6d'], uaua_kanashibari: ['#4a3a8a', '#9affd8'] };
 export const songs = (): Song[] => visibleTracks().filter(t => LOOK[t.id]).map(t => ({ id: t.id, name: t.name.replace(/ ?\(8bit\)/, ''), url: t.url, col: LOOK[t.id][0], sub: LOOK[t.id][1] }));
 const charts = new Map<string, Promise<Chart>>();
-export const chartOf = (id: string) => { let p = charts.get(id); if (!p) { p = fetch(publicUrl(`interlude/songs/${id}.json`)).then(r => { if (!r.ok) throw new Error('chart ' + id); return r.json(); }); p.catch(() => charts.delete(id)); charts.set(id, p); } return p; };
+export const chartOf = (id: string) => { let p = charts.get(id); if (!p) { p = grab(publicUrl(`interlude/songs/${id}.json`)).then(r => r.json()); p.catch(() => charts.delete(id)); charts.set(id, p); } return p; };
 const drift = (c: Chart, t: number) => { const d = c.dr; if (!d.length) return 0; const k = Math.max(0, Math.min(d.length - 1, (t - 10) / 20)), i = Math.min(d.length - 1, Math.floor(k)); return d[i] + ((d[i + 1] ?? d[i]) - d[i]) * (k - i); };
 /** 第 i 个十六分在歌里的秒数 */
 export const stepTime = (c: Chart, i: number) => { const t = c.off + i * 15 / c.bpm; return t + drift(c, t); };
@@ -18,7 +19,7 @@ export const lv = (s: string, i: number) => { const n = s.charCodeAt(i) - 48; re
 const B62 = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'; export const pitch = (c: Chart, i: number) => Math.max(0, B62.indexOf(c.pi[i] ?? '0')); export const sustain = (c: Chart, i: number) => Math.max(1, parseInt(c.su[i] ?? '1', 36) || 1);
 
 let ctx: AudioContext | null = null; export const audioCtx = () => { if (!ctx) ctx = new (window.AudioContext || (window as any).webkitAudioContext)(); if (ctx.state === 'suspended') void ctx.resume().catch(() => {}); return ctx; };
-const bufs = new Map<string, Promise<AudioBuffer>>(); const load = (s: Song) => { let p = bufs.get(s.id); if (!p) { p = fetch(s.url).then(r => r.arrayBuffer()).then(b => audioCtx().decodeAudioData(b)); p.catch(() => bufs.delete(s.id)); bufs.set(s.id, p); while (bufs.size > 2) bufs.delete(bufs.keys().next().value!); } return p; };
+const bufs = new Map<string, Promise<AudioBuffer>>(); const load = (s: Song) => { let p = bufs.get(s.id); if (!p) { p = grab(s.url).then(r => r.arrayBuffer()).then(b => audioCtx().decodeAudioData(b)); p.catch(() => bufs.delete(s.id)); bufs.set(s.id, p); while (bufs.size > 2) bufs.delete(bufs.keys().next().value!); } return p; };
 export const volume = () => { const s = getSave().settings; return Math.min(1, s.master * Math.max(.0, s.bgm)); };
 /** 一首歌从加载到放完 */
 export class SongPlayer {
