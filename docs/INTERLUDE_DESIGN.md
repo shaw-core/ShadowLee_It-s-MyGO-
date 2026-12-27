@@ -44,30 +44,36 @@
 ### 地方
 | 区域 | 内容 | 对应文件（`tools/studio/areas/`） |
 | --- | --- | --- |
-| 家 | 一楼客厅 / 厨房 / 厕所直播间，二楼卧室，三楼阁楼，屋顶晾衣台，地下影院和影院里的暗门 | `house` `up` `roof` `base` `cell` |
+| 家 | 一楼客厅 / 厨房 / 厕所直播间，客房走廊，二楼双人卧室，三楼阁楼，屋顶晾衣台，地下影院和影院里的暗门 | `house` `guest` `up` `roof` `base` `cell` |
 | 镇上 | 家门口、小巷、便利店、公园、神社、公交站，连成一整张；旁边是河堤 | `town` `river` |
-| 咕咕街 | 咕咕诊所（一楼与地下）、咕咕侦探事务所、咕咕火葬场 | `gugu` `clinic` `lab` `agency` `crema` |
+| 咕咕街 | 咕咕诊所（一楼、地下、顶层院长办公室）、咕咕侦探事务所、咕咕火葬场 | `gugu` `clinic` `lab` `office` `agency` `crema` |
 | 坐地铁去 | 地铁站、车厢、商店街（咖啡店、唱片店）、海边、电玩城、Livehouse、终点站 | `subway` `car` `shotengai` `cafe` `record` `beach` `arcade` `backstage` `terminus` |
 
 ### 美术管线（离线，`tools/studio/`）
 1. `textures.py`、`decals.py` 生成贴图和招牌；`kit.py`、`props.py`、`street.py`、`mascot.py` 是建模工具库；`areas/<区域>.py` 摆放。
 2. `bake.py` 合并网格、展开、用 Blender Cycles 烘焙全局光照并降噪。天光、阳光反弹、灯光、夏日祭灯光**各烘一张**，运行时按天色相加，所以傍晚、夜晚、雨天、夏日祭都有正确的光。
-3. `pack.mjs` 压缩成 `public/interlude/areas/<区域>.glb` 加几张 webp。`<区域>.json` 记录互动点、灯、光照探针、材质。
-4. 角色替身由 `people.py`、`people2.py` 生成，`packchar.mjs` 压缩。
+3. `pack.mjs` 压缩成 `public/interlude/areas/<区域>.glb` 加几张 webp。静态网格按材质拆开再量化，不然大场景里的薄地毯会和地板打架。`<区域>.json` 记录互动点、灯、光照探针、材质。
+4. 角色替身由 `people.py`、`people2.py`、`people3.py` 生成，`packchar.mjs` 压缩。
+5. 玩偶都在 `toys.py` 一个文件里，导出成 `areas/toys.glb`；娃娃机、背包、架子、周边店用的是同一份（`world/toys.ts`），名字也只写在一处。
 
 ```bash
 python tools/studio/bake.py cafe --fast   # 快速预览
 python tools/studio/bake.py cafe --mid    # 正式画质
+python tools/studio/bake.py cafe --nobake # 只改了碰撞体、互动点、会动的东西：不重新烘焙，几秒钟
 ```
 
 需要 Python 3.13 和 `bpy numpy scipy pillow pyoidn`，以及系统字体 Noto Sans CJK。
 
 ### 运行时（`game3d/interlude/`）
 - `gfx/`：场景载入、按天色混合光照贴图、直射阳光的实时阴影、角色的卡通着色（不描黑边）、天空、后期。画质分流畅 / 均衡 / 精致，掉帧时会自动降低渲染分辨率，流畅了再升回来。
+  - 远处的地面和天际线是天空着色器里画的，每个区域的颜色和高度在 `gfx/sky.ts` 的表里。
+  - `gfx/env.ts` 的 `blockers()` 从场景里挑出天花板、墙、柜子这些硬的大面，镜头碰到就停。
+  - `gfx/toon.ts` 里 `CLOTH` 那一段：坐下时裙摆和衣摆贴着坐垫铺开，坐垫高度由 `world/main.ts` 的 `sitAt()` 量出来。
 - `world/main.ts`：总控。区域切换、镜头、互动、天色、存档。`player.ts` 是走跑和碰撞，`npc.ts` 是路人，`ui.ts`、`glyph.ts`、`wipe.ts` 是界面和转场。
 - `world/home.ts`、`town.ts`、`far.ts`、`gugu.ts`：各个地方的互动。`minis.ts` 是街上的小游戏，`gugugames.ts` 是咕咕街的。
-- `world/pick.ts`、`guests.ts`：选人和来家里做客的角色。
-- `world/instruments.ts`、`synth.ts`：五样乐器和合成器。`live.ts` 是 Livehouse 的随机演出。`bili.ts` 是电视。
+- `world/pick.ts`、`guests.ts`、`stay.ts`：选人、来家里做客、留宿和派对。
+- `world/dark.ts`：咕咕街那份没人肯接的委托（剧透：八步，两种结局）；台词在 `texts.ts` 的 `DARK`。
+- `world/instruments.ts`、`synth.ts`：五样乐器和合成器。`live.ts` 是 Livehouse 的随机演出。`bili.ts` 是大屏幕：网页贴在屏幕的位置上，只会打开由编号拼出来的哔哩哔哩地址。
 - `world/bag.ts`：背包和展示架。
 - `arcade/`：音乐游戏（谱面在 `public/interlude/songs/`，由 `charts.ts` 按难度取用）、赛车、娃娃机。
 - `cards.ts`、`carve.ts`、`hanami.ts`、`tenhalf.ts`：四种桌游的规则和牌面，规则与之前一致；`tablecast.ts` 和 `cardTable.ts` 是围着桌子坐的 3D 场面。
