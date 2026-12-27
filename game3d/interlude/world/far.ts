@@ -71,9 +71,12 @@ export function setupFar(w: World): FarCtl {
   w.inter('car', 'map', .8, 'paper', () => { if (ride.st === 'arrived' || ride.t > ride.T - 5) return; line(ride.from, id => { ride.to = id; }); }, () => ride.st === 'run' && ride.t < ride.T - 5 && !ride.sleep);
   for (let i = 0; i < 3; i++) w.inter('car', 'door' + i, 1.05, 'play', () => off(), () => ride.st === 'arrived');
   function off() { const to = ride.sleep ? 'terminus' : ride.to; if (to === 'subway') { train.st = 'open'; train.t = 8; ticket = false; void w.go('subway', 'arrive', { ry: 0, door: false }); } else void w.go(to, to === 'terminus' ? 'arrive' : to === 'shotengai' ? 'metroOut' : 'spawn', { ry: to === 'terminus' ? 0 : 180, door: false }); }
+  if (import.meta.env.DEV) (window as any).__board = board;
+  /** 透进车厢的阳光 */ let sunK = 0; w.onEnter(id => { if (id === 'car') sunK = 0; });
   let lids: HTMLElement | null = null;
   w.tick('car', dt => {
     const R = ride; if (R.st === 'run') { R.t += dt; const L = R.T - R.t; const want = L < 5 ? Math.max(.4, L * 3.4) : Math.min(17, R.t * 5); R.v += (want - R.v) * Math.min(1, dt * 1.6); outU.uKind.value = R.sleep || R.to === 'backstage' || R.t < 3.6 ? 0 : 1; outU.uStop.value = Math.max(0, Math.min(1, (3.2 - L) / 1.2)); outU.uTint.value.set(G(R.sleep ? 'terminus' : R.to).c); if (Math.floor(R.x / 9) !== Math.floor((R.x + R.v * dt) / 9)) { synthNoise(.05, .02 + R.v * .0012, 170, 1); synthNoise(.05, .016 + R.v * .001, 150, 1, .11); } if (L <= 0) { R.st = 'stop'; R.t = 0; } if (R.sleep && R.t > 4 && !lids) nap(); } else if (R.st === 'stop') { R.v = Math.max(0, R.v - dt * 3); outU.uStop.value = 1; if (R.v <= 0) { R.st = 'arrived'; R.t = 0; [784, 988, 1175].forEach((f, i) => synthTone(f, .16, 'sine', .05, undefined, i * .15)); } } else { R.t += dt; if (R.t > 40 && !w.modal) off(); }
+    sunK += Math.max(-dt * .8, Math.min(dt * .8, (outU.uKind.value > .5 ? 1 - outU.uStop.value : 0) - sunK)); w.stage.shade(sunK);
     R.x += R.v * dt; outU.uX.value = R.x; const open = R.st === 'arrived' ? Math.min(1, R.t * 1.5) : 0; for (let i = 6; i < 12; i++) { const d = w.dyn('cd' + i); if (d) d.position.x = d.userData.at[0] + d.userData.sd * .62 * open; }
     for (let i = 0; i < 42; i++) { const s = w.dyn('st' + i); if (s) { s.rotation.z = Math.sin(w.t * 1.9 + i * .21) * .05 * (R.v / 17) + Math.sin(w.t * .8) * .04 * (R.v / 17); s.rotation.x = Math.sin(w.t * 2.3 + i * .4) * .03 * (R.v / 17); } }
     const q = Math.floor(w.t * 6); if (q !== ledK) { ledK = q; led(R.st === 'run' ? R.t / R.T : 1); }

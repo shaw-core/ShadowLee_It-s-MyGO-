@@ -9,6 +9,10 @@ import { Fx, TOP } from './fx';
 
 const depthMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
 const OFF_SUN = new THREE.Color(0, 0, 0), OFF_FOG = new THREE.Vector4(0, 0, 0, 1);
+/** 没有窗户的地方：几点进去都是同一套灯光 */
+const SEALED = new Set(['subway', 'arcade', 'backstage', 'base', 'cell', 'lab', 'terminus']);
+/** 有窗户的室内：白天太阳进来了，屋里的灯也还开着，不低于傍晚那么亮 */
+const ROOM = .75;
 export class Stage {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(46, 1, .06, 400); sky = new Sky(); post: Post; fx: Fx; area: AreaScene | null = null; mode: SkyMode = 'dusk'; scale = 1;
   /** 旧式卡通/漫反射材质（牌、饰品）用的普通灯 */ hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); key = new THREE.DirectionalLight(0xffffff, 1);
@@ -27,12 +31,16 @@ export class Stage {
   resize() { const w = this.host.clientWidth || innerWidth, h = this.host.clientHeight || innerHeight; const cap = this.tier === 'high' ? 2 : this.tier === 'medium' ? 1.5 : 1; const pr = Math.min(devicePixelRatio || 1, cap) * this.scale; this.renderer.setSize(w * pr, h * pr, false); this.post.setSize(w * pr, h * pr); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   async load(id: string) { return loadArea(id, this.tier); }
   /** 换区域：布光、画太阳阴影、拍反射 */
-  setArea(a: AreaScene, mode: SkyMode) { if (this.area && this.area !== a) this.scene.remove(this.area.root); this.area = a; this.scene.add(a.root); this.refl = a.json.meta.refl ?? [{ p: [0, 1.6, 0] }]; this.reflI = this.face = -1; if (a.json.outdoor) this.drawTop(); this.light(mode); this.fx.setArea(a, this.renderer); this.fx.light(mode); }
+  setArea(a: AreaScene, mode: SkyMode) { if (this.area && this.area !== a) this.scene.remove(this.area.root); this.area = a; this.veil = a.json.id === 'car' ? 0 : 1; this.scene.add(a.root); this.refl = a.json.meta.refl ?? [{ p: [0, 1.6, 0] }]; this.reflI = this.face = -1; if (a.json.outdoor) this.drawTop(); this.light(mode); this.fx.setArea(a, this.renderer); this.fx.light(mode); }
   /** 现在几点（World 每次写进来）；测试和小游戏直接调 light() */ now: Clock = clock(); private extra: Partial<Look> | undefined; private lastSun = false; private flowT = 0; private flowN = 0;
   /** 这个区域在某个时段该是什么样：区域自己的微调和曝光都算进去 */
   private get(k: LookKey): Look { const m = this.area!.json.meta, near: Partial<Record<LookKey, LookKey[]>> = { dawn: ['dawn', 'morning', 'dusk'], morning: ['morning', 'day', 'dusk'], day: ['day', 'dusk'], wet: ['wet', 'night'] }, L = { ...LOOKS[k], ...(m.look?.[k] ?? m.look?.all) } as Look; const e = m.exp ? typeof m.exp === 'number' ? m.exp : (near[k] ?? [k]).map(x => m.exp[x]).find(x => x !== undefined) ?? 1 : 1, up = this.area!.json.outdoor ? 1 : k === 'day' ? 1.16 : k === 'morning' ? 1.08 : 1; const E = e * up; return E === 1 ? L : { ...L, grade: { ...L.grade, exp: L.grade.exp * E } }; }
+  /** 外面的光透进来多少：车厢在隧道里是 0，钻出地面慢慢到 1 */ private veil = 1;
+  shade(k: number) { if (Math.abs(k - this.veil) < .004) return; this.veil = k; this.put(); }
   private put() {
-    const a = this.area!, m = a.json.meta; this.sky.apply({ ...lookAt(this.now, k => this.get(k)), ...this.extra }, { sun: a.json.sun, interior: !a.json.outdoor, noSun: m.noSun, fog: m.fog, lamp: m.lampK, bow: bowK(this.now) }); this.post.setGrade(this.sky.look); this.fx.weather(rainK(this.now), this.now.w === 'fest' && this.now.t > at(19, 20) && this.now.t < at(22, 40));
+    const a = this.area!, m = a.json.meta, L0 = { ...(SEALED.has(a.json.id) ? this.get('night') : lookAt(this.now, k => this.get(k))) } as Look; if (!a.json.outdoor) { L0.lamp = Math.max(L0.lamp, ROOM); L0.emit = Math.max(L0.emit, .8); }
+    this.sky.apply({ ...L0, ...this.extra }, { sun: a.json.sun, interior: !a.json.outdoor, noSun: m.noSun, fog: m.fog, lamp: m.lampK, bow: bowK(this.now) }); this.post.setGrade(this.sky.look); this.fx.weather(rainK(this.now), this.now.w === 'fest' && this.now.t > at(19, 20) && this.now.t < at(22, 40));
+    if (this.veil < 1) { U.uSunCol.value.multiplyScalar(this.veil); U.uSkyCol.value.multiplyScalar(.25 + .75 * this.veil); layerK.sun.copy(U.uSunCol.value); layerK.sky.copy(U.uSkyCol.value); lightVersion.v++; }
     const L = this.sky.look; this.hemi.color.copy(L.sky).lerp(new THREE.Color(1, .9, .8), .5); this.hemi.groundColor.copy(this.hemi.color).multiplyScalar(.7); this.hemi.intensity = 2.2; this.key.position.copy(U.uSunDir.value); this.key.intensity = 1.6;
   }
   private get sunny() { const c = this.sky.look.sun; return c.r + c.g + c.b > .01; }

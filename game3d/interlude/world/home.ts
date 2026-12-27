@@ -76,7 +76,7 @@ export function setupHome(w: World): HomeCtl {
   // 时段一换：盖着画面就全部重新安排；没盖着就等她们走出画面再挪
   w.time.on(t => { if (st.party.on && !t.day) return; if (t.hidden) { hours(); if (phase !== 'after') for (const k of living()) pos[k] = null; } else roamT = Math.min(roamT, 2); });
   w.onEnter(id => {
-    const L = living(); if (!HOME.includes(id)) { if (id !== 'cell') for (const k of L) put(k, pos[k]); return; }
+    const L = living(); if (!HOME.includes(id)) { for (const k of L) put(k, pos[k]); return; }
     if (first) { first = false; for (const k of L) put(k, k === 'shitsu' ? SH[1] : k === 'kaoru' ? KA[1] : null); for (const k of L.slice(1)) if (!pos[k]) roam(k); return; }
     // 换楼层回来的时候，她们可能已经挪地方了；下播等合照时小室一直在沙发上
     for (const k of L) if (k === 'shitsu' && phase === 'after') put(k, SH[0]); else if (st.party.on) put(k, pos[k]); else if (!pos[k] || !!pos[k] && /Lie/.test(pos[k]!.clip) !== bedtime() && Math.random() < .9 || !HOME.includes(pos[k]!.a) || Math.random() < .55) roam(k, id); else put(k, pos[k]);
