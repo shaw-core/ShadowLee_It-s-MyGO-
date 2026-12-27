@@ -65,7 +65,7 @@ void main(){
   // 亮度归一：人物永远看得清，但保留场景的色温
   float l = lum(light); float want = min(max(l, .55), 1. + (1. - exp(-max(l - 1., 0.))) * .12); light *= mix(1., want / max(l, .02), .88) * uBoost; light = mix(vec3(lum(light)), light, CHROMA);
   // 明暗交界处的一圈透光
-  float band = exp(-pow((nl - .06) / .12, 2.)) * sv * min(sunL, 1.);
+  float bx = (nl - .06) / .12, band = exp(-bx * bx) * sv * min(sunL, 1.); // 别写成 pow(bx, 2.)：底数是负的，真显卡会算出 NaN，整片发黑
 #ifdef SKIN
   light += vec3(.32, .07, .03) * band * .6;
 #endif
@@ -101,6 +101,7 @@ void main(){
     pc = a * mix(vec3(lum(uPoolC)), uPoolC, .4) * mix(.14, .95, near);
 #endif
     c = mix(c, pc, uPoolK); }
+  if (bad(c)) c = a * .6; // 万一哪张显卡还是算坏了，人物退回原本的颜色，不变黑
   c = mix(c, vec3(1.6), uFlash * .6);
   #ifdef SHEER
   gl_FragColor = vec4(safe(fogged(c, vW), 1.).rgb, t.a);
