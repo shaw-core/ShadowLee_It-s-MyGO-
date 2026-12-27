@@ -31,6 +31,45 @@ def goldfish(c, c2, L=.05, veil=1.0):
     """金鱼：头朝 +x；圆肚子、三片尾巴、背鳍"""
     g = G(); g.add(sphere(L * .34, 20, 13, .92), 'plain', c, sc=(1.45, 1, .78), a=.3, col=False); g.add(sphere(L * .22, 14, 9, .7), 'plain', c2, (L * .02, -L * .13, 0), sc=(1.6, 1, .8), a=.4, col=False); [g.add(sphere(L * .058, 11, 8), 'plain', 0xffffff, (L * .33, L * .07, s * L * .2), col=False) for s in (-1, 1)]; [g.add(sphere(L * .036, 9, 7), 'plain', INK, (L * .35, L * .07, s * L * .235), a=.15, col=False) for s in (-1, 1)]
     F = lambda P, th=.0012: prism([(x * L, y * L) for x, y in P], th, True, col=False); [g.add(F([(0, .04), (-.34 * veil, .3), (-.52 * veil, .22), (-.4 * veil, .02), (-.1, -.03)]), 'plain', c, (-L * .4, 0, 0), ry=s * 22, rx=s * 16, a=.4, col=False) for s in (-1, 1)]; g.add(F([(0, .03), (-.4 * veil, .02), (-.5 * veil, -.2), (-.3 * veil, -.24), (-.02, -.04)]), 'plain', c2, (-L * .4, 0, 0), a=.4, col=False); g.add(F([(.12, 0), (-.02, .2), (-.24, .14), (-.3, 0)]), 'plain', c, (0, L * .27, 0), a=.4, col=False); [g.add(F([(0, 0), (-.14, -.16), (-.26, -.1), (-.08, .02)]), 'plain', c2, (L * .12, -L * .16, s * L * .2), rx=s * -34, a=.4, col=False) for s in (-1, 1)]; return g
+# ---------------- 周边店里值得攒钱买的
+def crown():
+    """小皇冠：原点在帽圈中心，帽圈半径 .062"""
+    g = G(); g.add(lathe([(.058, 0), (.062, 0), (.066, .026), (.062, .026), (.058, 0)], 40, col=False), 'metal', 0xf4c030, col=False); [g.add(torus(.0635, .0032, 40, 6), 'metal', 0xffdc70, (0, y, 0), col=False) for y in (.002, .026)]
+    for i in range(6): q = i / 6 * 6.2832; x, z = math.sin(q) * .065, math.cos(q) * .065; g.add(prism([(-.024, 0), (.024, 0), (0, .042)], .005, True, col=False), 'metal', 0xf4c030, (x, .024, z), ry=math.degrees(q), col=False); g.add(sphere(.0066, 12, 8), 'plain', 0xfff6ea, (x, .07, z), a=.2, col=False); g.add(sphere(.0062, 12, 8), 'plain', [0xff4a6a, 0x4a9aff, 0x5ad08a][i % 3], (x * 1.03, .014, z * 1.03), sc=(1, 1, .7), ry=math.degrees(q), a=.1, col=False)
+    g.add(sphere(.055, 26, 12, .55), 'plush', 0xe83a5a, (0, .012, 0), col=False); return g
+def neon():
+    """熊猫霓虹灯：深色亚克力底板上一圈白、一圈粉的灯管。背面贴墙，正面 +z"""
+    g = G(); W, P, B = 0xfff4e8, 0xff6ab4, 0x6ad0ff; g.add(box(1.16, .74, .02, .04, 3, col=False), 'plain', 0x1c1830, (0, 0, .012), a=.2, col=False); [g.add(cyl(.012, .03, 10), 'metal', STEEL, (sx * .52, sy * .31, .02), rx=90, col=False) for sx in (-1, 1) for sy in (-1, 1)]; Z = .052
+    T = lambda P_, c, em=2.6, r=.0105: g.add(tube(np.asarray(P_, float), r, 8), 'emit', c, em=em, col=False); C_ = lambda x, y, rx, ry_, a0=0, a1=6.2832, n=40: [(x + math.cos(t) * rx, y + math.sin(t) * ry_, Z) for t in np.linspace(a0, a1, n)]
+    T(C_(0, -.02, .27, .225), W); [T(C_(s * .205, .185, .075, .075, *((-.35, 3.6) if s > 0 else (-.46, 3.5))), W) for s in (-1, 1)]; [T([(s * (.12 + math.cos(t) * .05 * 1), -.005 + math.sin(t) * .062, Z) for t in np.linspace(0, 6.2832, 24)], P, 2.4, .009) for s in (-1, 1)]; [T([(s * .021 + math.cos(t) * .021, -.105 + math.sin(t) * .02, Z) for t in np.linspace(3.1416, 6.2832, 10)], W, 2.6, .008) for s in (-1, 1)]
+    T([(.4 + math.sin(i * math.pi / 5) * (.075 if i % 2 == 0 else .034), .14 + math.cos(i * math.pi / 5) * (.075 if i % 2 == 0 else .034), Z) for i in range(11)], B, 2.8, .009); T([(-.42 + 16 * math.sin(t) ** 3 * .0048, -.14 + (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)) * .0048, Z) for t in np.linspace(0, 6.2832, 34)], P, 2.6, .009); return g
+def discoball():
+    """彩球灯：原点在球心，正上方一根吊杆"""
+    g = G(); R = .2; n = 13
+    for i in range(1, n):
+        q = math.pi * i / n; m = max(5, int(26 * math.sin(q))); r_, y = R * math.sin(q), R * math.cos(q)
+        for k in range(m): f = (k + .5 * (i % 2)) / m * 6.2832; g.add(box(2 * math.pi * r_ / m * .9, math.pi * R / n * .88, .008, 0, 0, col=False), 'metal', [0xf4f8ff, 0xd8e4ff, 0xfff0f8][(i * 7 + k * 3) % 3], (math.sin(f) * r_, y, math.cos(f) * r_), ry=math.degrees(f), rx=-(90 - math.degrees(q)), col=False)
+    g.add(sphere(R * .97, 26, 18), 'plain', 0x8a94b8, a=.3, col=False); g.add(cyl(.03, .05, 18, bev=.006), 'metal', 0xc8ccd8, (0, R - .012, 0), col=False); g.add(cyl(.007, 1.5, 8), 'metal', 0xc8ccd8, (0, R + .03, 0), col=False); return g
+def starlamp():
+    """星空投影灯：小底座上一颗挖满星星孔的深蓝圆球"""
+    g = G(); g.add(lathe([(0, 0), (.07, 0), (.074, .012), (.05, .04), (.03, .052), (0, .052)], 30, col=False), 'plain', 0xf4f0e8, a=.3, col=False); g.add(sphere(.082, 30, 20), 'plain', 0x2a3a7a, (0, .122, 0), a=.2, col=False); R_ = np.random.RandomState(5)
+    for i in range(64): y = R_.uniform(-.75, 1); f = R_.uniform(0, 6.2832); r_ = math.sqrt(1 - y * y); g.add(sphere(R_.choice([.0028, .0038, .0052]), 7, 5), 'emit', [0xfff4c8, 0xd8e8ff, 0xffe0f0][i % 3], (math.sin(f) * r_ * .0825, .122 + y * .0825, math.cos(f) * r_ * .0825), em=4, col=False)
+    g.add(cyl(.011, .012, 14, bev=.003), 'plain', 0xffc83a, (0, .026, .062), rx=70, col=False); return g
+def loco():
+    """小火车头：红色蒸汽小车，车头朝 +z，轮底 y=0"""
+    g = G(); R_ = 0xe8483a; K = 0x2a2634; g.b(.09, .018, .2, 'plain', K, 0, .024, 0, r=.004, col=False); g.add(cyl(.036, .115, 26, bev=.006), 'plain', R_, (0, .078, -.02), rx=90, a=.3, col=False); g.add(cyl(.0375, .012, 26), 'metal', GOLD, (0, .078, .02), rx=90, col=False); g.add(cyl(.03, .008, 24), 'plain', K, (0, .078, .092), rx=90, col=False); g.add(cyl(.013, .034, 16, .018), 'plain', K, (0, .108, .066), col=False); g.add(sphere(.014, 14, 9), 'metal', GOLD, (0, .114, .02), col=False); g.b(.086, .078, .07, 'plain', 0xf4f0e6, 0, .042, -.064, r=.006, col=False); g.b(.1, .012, .086, 'plain', R_, 0, .12, -.064, r=.005, col=False); g.b(.05, .03, .072, 'plain', 0x5ab0e8, 0, .078, -.064, col=False); g.add(sphere(.009, 12, 8), 'emit', 0xfff0b0, (0, .096, .1), em=6, col=False); [g.add(cyl(.022 if z < .05 else .016, .01, 20, bev=.002), 'plain', 0xffc83a, (s * .046, .022 if z < .05 else .016, z), rz=90, col=False) for s in (-1, 1) for z in (-.066, 0, .07)]; g.add(plush_panda(.055), None, at=(0, .133, -.064), col=False); return g
+def wagon(c, load):
+    g = G(); g.b(.084, .016, .15, 'plain', 0x2a2634, 0, .024, 0, r=.004, col=False); [g.b(.09, .042, .008, 'plain', c, 0, .04, s * .07, r=.002, col=False) for s in (-1, 1)]; [g.b(.008, .042, .148, 'plain', c, s * .041, .04, 0, r=.002, col=False) for s in (-1, 1)]; g.b(.08, .006, .14, 'wood', OAK, 0, .04, 0, col=False); [g.add(cyl(.016, .01, 18, bev=.002), 'plain', 0xffc83a, (s * .044, .016, z), rz=90, col=False) for s in (-1, 1) for z in (-.045, .045)]
+    if load == 0: [g.add(sphere(.02, 14, 10, .9), 'plain', 0xf79a2e, ((i % 2 - .5) * .036, .064 + (i > 5) * .022, (i // 2 % 3 - 1) * .042), col=False) for i in range(8)]
+    else: [g.add(mascot(k, .115), None, at=(0, .046, z), ry=90 if z > 0 else -80, col=False) for k, z in ((22, .036), (20, -.036))]
+    return g
+def track(R=1.5):
+    g = G(); [g.add(torus(R + s * .034, .0045, 96, 5), 'metal', 0xc8ccd8, (0, .012, 0), col=False) for s in (-1, 1)]; [g.b(.11, .008, .018, 'wood', WALNUT, math.sin(q) * R, 0, math.cos(q) * R, ry=math.degrees(q), col=False) for q in np.linspace(0, 6.2832, 97)[:-1]]; return g
+def castle():
+    """鱼缸里的小城堡：两座塔、一道拱门，鱼能从门里钻过去"""
+    g = G(); W = 0xf0e4f4; P = 0xff8ab0; t = lambda x, z, r, h: (g.add(cyl(r, h, 22, r * .94, bev=.003), 'plain', W, (x, 0, z), col=False), [g.b(r * .5, .012, .012, 'plain', W, x + math.sin(q) * r * .94, h, z + math.cos(q) * r * .94, ry=math.degrees(q), col=False) for q in np.arange(0, 6.2, .785)], g.add(cyl(r * .98, h * .5, 22, .002), 'plain', P, (x, h + .006, z), col=False), g.add(sphere(.006, 10, 7), 'metal', GOLD, (x, h * 1.5 + .008, z), col=False), g.b(.014, .026, .006, 'plain', 0x5a4a8a, x, h * .6, z + r * .97, r=.003, col=False))
+    t(-.085, 0, .036, .16); t(.085, 0, .036, .2); g.add(prism([(-.056, 0), (-.034, 0), (-.034, .05), (-.024, .072), (0, .082), (.024, .072), (.034, .05), (.034, 0), (.056, 0), (.056, .115), (-.056, .115)], .05, True, col=False), 'plain', shade(W, .94), col=False); [g.b(.016, .016, .05, 'plain', W, x, .115, 0, col=False) for x in (-.045, -.015, .015, .045)]; return g
+def bubbler(): g = G(); g.add(sphere(.03, 16, 10, .55), 'rock', 0x9ab0c8, (0, .012, 0), col=False); g.add(sphere(.02, 12, 8, .6), 'rock', 0xb8c8d8, (.022, .01, .014), col=False); return g
 FISH = [(0xff5a2a, 0xffa04a, 1.0), (0xffffff, 0xff6a4a, 1.15), (0x2a2634, 0x4a4458, 1.35), (0xffb52e, 0xffe08a, 1.0), (0xff7a4a, 0xffffff, 1.2)]
 def build():
     a = Area('toys', lm=256, spp=(1, 1, 1), outdoor=False); a.b(.01, .01, .01, 'plain'); P = lambda n, g: a.dyn(n, g, (0, 0, 0))
@@ -38,4 +77,5 @@ def build():
     caps = [keyring(plush_panda(.2)), keyring(penguin()), keyring(G().add(orange_toy(), None, sc=.6)), mini_toilet(), G().add(catband(.62), None, at=(0, .004, 0), col=False), starpin(), mini_tv(), mini_mic()]
     for i, t in enumerate(caps): P(f'cap{i}', t)
     P('fig', plush_panda(.26)); [P(f'mask{k}', G().add(mask(k), None, col=False)) for k in range(3)]; P('band', catband(1.0)); [P(f'fish{i}', goldfish(c, c2, .06, v)) for i, (c, c2, v) in enumerate(FISH)]
+    P('crown', crown()); P('neon', neon()); P('disco', discoball()); P('starlamp', starlamp()); P('loco', loco()); P('wagon0', wagon(0x3f8cf0, 0)); P('wagon1', wagon(0x5ab06a, 1)); P('track', track()); P('castle', castle()); P('bubbler', bubbler()); P('bigkimo', plush_panda(1.55))
     a.spot('spawn', 0, 0, 0); return a

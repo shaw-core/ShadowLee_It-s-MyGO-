@@ -1,4 +1,5 @@
 // 咕咕街：诊所（和它的地下一层）、侦探事务所、火葬场，还有神社里的秋凛子。
+import { EARN, PRICE, firstWin } from './eco';
 import * as THREE from 'three';
 import { V, D2R, type World } from './main';
 import { GUGU as T, WORK, LUDIS_OUT, CLUES } from './texts';
@@ -60,7 +61,7 @@ export function setupGugu(w: World) {
   w.examine('office', 'trophy', 1.4, T.trophy); w.examine('office', 'folder', 1.0, T.folder); w.examine('office', 'curve', 1.0, T.curve); w.examine('office', 'model', 1.0, T.model); w.examine('office', 'globe', .9, T.globe); cyc('office', 'view', 1.4, T.view);
   w.inter('office', 'seatIn', .8, 'seat', () => w.sit(w.S.seat.clone(), -Math.PI / 2, w.S.seatIn, {}));
   let bill = 0; w.inter('clinic', 'pay', 1.1, 'paper', () => { w.face(w.S.pay.clone().add(V(1, 0, 0))); if (!w.pay(1)) return; w.reach(); w.card(T.pay[bill % 3]); synthNoise(.5, .04, 4200, 1, .1); if (bill++ % 3 === 0) w.later(1.6, () => w.coin(1)); });
-  const MED = [['happy', 2], ['sleep', 2], ['back', 3]] as const; 
+  const MED = Object.entries(PRICE.med); 
   const shopMenu = async (list: readonly (readonly [string, number])[], g: 'clinic' | 'flame' | 'lab', done?: (id: string) => void) => { const bag = await import('./bag'); await bag.bagReady; const pics = await Promise.all(list.map(([id]) => bag.itemPic(id))); w.cover(close => openMenu(w.host, [...list.map(([id, n], i) => ({ icon: pics[i], label: `${bag.itemDef(id).n}　${n} 枚`, c: [C.LEMON, C.MINT, '#ff9ac8', '#8ad8ff', '#ffb04a', '#c8a0ff'][i % 6], act: () => { close(); if (!w.pay(n)) return; const first = w.gain(id); chime([880, 1175, first ? 1568 : 1319], .045); void import('./bag').then(m => w.ui.pill(`${m.itemDef(id).n} ×1`, 120, 2000)); done?.(id); } })), { g: 'close' as const, label: '算了', c: C.CORAL, act: close }], close, g)); };
   w.inter('clinic', 'drug', 1.15, 'hand', () => { w.face(w.S.drug.clone().add(V(1, 0, 0))); void shopMenu(MED.map(([k, n]) => ['med:' + k, n] as const), 'clinic'); });
   w.inter('clinic', 'seatIn', .8, 'seat', () => { const p = w.S.seat; w.sit(p.clone(), (w.A!.json.meta.seatRy ?? -90) * D2R, w.S.seatIn, {}); });
@@ -69,7 +70,7 @@ export function setupGugu(w: World) {
   // ======================================================== 地下一层
   const open = [0, 0, 0, 0]; for (let i = 0; i < 4; i++) w.inter('lab', 'dr' + i, .62, 'hand', () => { const d = w.dyn('dr' + i)!, z = d.userData.at[2]; const to = open[i] ? 0 : 1; open[i] = to; w.face(w.S['dr' + i].clone().add(V(0, 0, -1))); w.reach(); synthNoise(.5, .06, 320, .8); synthTone(130, .4, 'sawtooth', .02, 90); w.tween(.6, k => { d.position.z = z + 1.15 * (to ? 1 - (1 - k) ** 3 : (1 - k) ** 2); }); if (to) { w.card(T.drawer[i]); w.me.z = Math.max(w.me.z, z + 2.05); const dx = w.S['dr' + i].x, side = i < 2 ? 1 : -1; w.camTo(V(dx + side * 1.05, 1.75, z + 1.9), V(dx, .42, z + .75), 44, 5); w.later(3, () => { if (!w.modal) w.camFree(); }); if (i === 0) w.later(.8, () => chime([196, 175], .03, .5, 'sine')); if (i === 1 && !(o.eggs ??= []).includes('ice')) { o.eggs.push('ice'); w.later(1.2, () => { w.gain('food:ice'); w.ui.pill('冰淇淋 ×1', 120, 1800); }); } } });
   w.onEnter(id => { if (id !== 'lab') return; open.fill(0); for (let i = 0; i < 6; i++) lampMat(i); });
-  w.examine('lab', 'heart', 1.1, T.heart); w.inter('lab', 'jars', 1.3, 'hand', () => void shopMenu(ORGANS.map((_, i) => ['org:' + i, 3] as const), 'lab')); w.examine('lab', 'tanks', 1.3, T.tanks); w.examine('lab', 'bench', 1.1, T.bench); w.examine('lab', 'rack', 1, T.rack, () => synthNoise(.12, .1, 260, 2)); w.examine('lab', 'vault', 1.1, T.vault); w.examine('lab', 'icebox', .9, T.icebox);
+  w.examine('lab', 'heart', 1.1, T.heart); w.inter('lab', 'jars', 1.3, 'hand', () => void shopMenu(ORGANS.map((_, i) => ['org:' + i, PRICE.organ] as const), 'lab')); w.examine('lab', 'tanks', 1.3, T.tanks); w.examine('lab', 'bench', 1.1, T.bench); w.examine('lab', 'rack', 1, T.rack, () => synthNoise(.12, .1, 260, 2)); w.examine('lab', 'vault', 1.1, T.vault); w.examine('lab', 'icebox', .9, T.icebox);
   w.examine('lab', 'scp0', 1.1, T.scp[0]); w.examine('lab', 'scp1', 1.1, T.scp[1]); let squash = 0; w.examine('lab', 'scp2', 1.1, T.scp[2], () => { squash = 1; synthTone(620, .16, 'square', .06, 980); synthTone(980, .22, 'square', .05, 520, .18); });
   const boxAt = V(0, 0, 0); let quiet = 0;
   w.tick('lab', dt => {
@@ -91,7 +92,7 @@ export function setupGugu(w: World) {
   w.inter('agency', 'parlor', .8, 'seat', () => w.sit(w.S.parlorIn.clone(), -Math.PI / 2, w.S.parlor, { lines: T.parlor })); w.examine('agency', 'dark', 1.1, T.dark, () => synthNoise(.12, .03, 900, 1)); w.examine('agency', 'fire', .9, T.fire, () => synthNoise(.5, .03, 500, .6));
   const today = () => new Date().toDateString() + outdoor().mode;
   function quest(say: (l: readonly string[], s?: number) => void) {
-    const c = o.cas; if (c?.got) { say(T.caseDone, 3); w.later(.6, () => w.coin(8)); if (((o.solved = (o.solved ?? 0) + 1)) === 1) { w.gain('badge'); w.later(2, () => w.ui.pill('侦探徽章 ×1', 120, 2200)); } c.got = false; c.i = -1; saveOutdoor(); chime([523, 659, 784, 1047]); return; }
+    const c = o.cas; if (c?.got) { say(T.caseDone, 3); const extra = firstWin('case'); w.later(.6, () => w.coin(EARN.case + extra)); if (((o.solved = (o.solved ?? 0) + 1)) === 1) { w.gain('badge'); w.later(2, () => w.ui.pill('侦探徽章 ×1', 120, 2200)); } c.got = false; c.i = -1; saveOutdoor(); chime([523, 659, 784, 1047]); return; }
     if (c && c.i >= 0) { w.card(T.caseNew(LOST[c.i][0], CLUES[c.c][4])); return; } if (c && c.day === today()) { say(T.caseWait); return; }
     let k = Math.floor(Math.random() * CLUES.length); if (c && k === c.c) k = (k + 1) % CLUES.length; o.cas = { i: Math.floor(Math.random() * LOST.length), c: k, got: false, day: today() }; saveOutdoor(); w.reach(); w.card(T.caseNew(LOST[o.cas.i][0], CLUES[k][4])); synthNoise(.2, .04, 3600, 1);
   }
@@ -104,7 +105,7 @@ export function setupGugu(w: World) {
 
   // ======================================================== 火葬场
   cyc('crema', 'keeper', 1.2, T.keeper); w.examine('crema', 'oven', 1.1, T.oven, () => synthNoise(.7, .05, 380, .7)); w.examine('crema', 'jars', 1, T.jars, () => { if ((o.eggs ??= []).includes('cookie')) return; o.eggs.push('cookie'); w.gain('food:cookie', 3); w.later(1.4, () => w.ui.pill('骨头饼干 ×3', 120, 1800)); });
-  w.inter('crema', 'yam', 1, 'hand', () => void shopMenu([['food:yam', 2], ['food:cookie', 1]], 'flame', id => { if (id === 'food:yam') { const y = w.dyn('yam'); if (y) { y.visible = true; const at = y.position.clone(); w.tween(.9, k => { y.position.set(at.x + (w.me.x - at.x) * k, at.y + Math.sin(k * Math.PI) * .4, at.z + (w.me.z - at.z) * k); }, () => { y.visible = false; y.position.copy(at); w.dousha.current = ''; w.oneShot('Consume', 1.4); }); } } }));
+  w.inter('crema', 'yam', 1, 'hand', () => void shopMenu([['food:yam', PRICE.yam], ['food:cookie', PRICE.cookie]], 'flame', id => { if (id === 'food:yam') { const y = w.dyn('yam'); if (y) { y.visible = true; const at = y.position.clone(); w.tween(.9, k => { y.position.set(at.x + (w.me.x - at.x) * k, at.y + Math.sin(k * Math.PI) * .4, at.z + (w.me.z - at.z) * k); }, () => { y.visible = false; y.position.copy(at); w.dousha.current = ''; w.oneShot('Consume', 1.4); }); } } }));
   let pink = 0; w.inter('crema', 'bad', 1, 'paper', () => { w.face(w.S.bad.clone().add(V(-1, 0, 0))); w.reach(); if (!pink) w.card(T.bad); const g = new THREE.Mesh(new THREE.PlaneGeometry(.34, .19), new THREE.MeshBasicMaterial({ color: 0xfff6e6, side: THREE.DoubleSide })), a = V(-1.95, .6, -1.55), b = w.dyn('fire')!.position.clone().add(V(0, .3, 0)); w.stage.scene.add(g); w.tween(.8, k => { g.position.lerpVectors(a, b, k); g.position.y += Math.sin(k * Math.PI) * .7; g.rotation.set(k * 7, k * 5, k * 3); }, () => { g.removeFromParent(); g.geometry.dispose(); (g.material as THREE.Material).dispose(); flare = 1; synthNoise(.6, .08, 500, .7); chime([784, 988], .03); if (pink++ === 0) w.later(.8, () => w.card(T.burn)); }); }); let flare = 0;
   w.tick('crema', dt => { const f = w.dyn('fire'); if (!f) return; flare = Math.max(0, flare - dt * .8); const n = Math.sin(w.t * 13) * .05 + Math.sin(w.t * 21 + 1) * .04; f.scale.set(1 + n * .6 + flare * .3, 1 + Math.sin(w.t * 9) * .07 + n + flare * .55, 1); f.rotation.z = Math.sin(w.t * 5) * .04; });
 }

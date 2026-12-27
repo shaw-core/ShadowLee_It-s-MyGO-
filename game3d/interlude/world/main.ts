@@ -11,6 +11,7 @@ import { updateCharLight } from '../gfx/toon';
 import { loadDousha, loadShitsu, type Actor, type Clip } from '../cast';
 import { makeCrown, makeHeadphones } from '../props';
 import { Satchel } from './satchel';
+import { Wear } from './wear';
 import type { IconKind } from '../icons';
 import { outdoor, saveOutdoor, type SkyMode } from '../outdoor/state';
 import { synthNoise, synthTone, sfx } from '../../../core/audio';
@@ -85,7 +86,7 @@ export class World {
   async load() {
     const P = this.hooks.progress; P(.04); let n = 0; const wait = <T,>(p: Promise<T>) => p.then(x => { P(.06 + .9 * ++n / 3); return x; }); const start = this.getArea('house');
     const [d, s] = await Promise.all([wait(loadDousha()), wait(loadShitsu()), wait(start)]); if (this.dead) return; this.dousha = d; this.shitsu = s; this.stage.scene.add(d.object, s.object);
-    this.crown = makeCrown(); this.crown.visible = false; this.crown.position.set(.03, .27, 0); this.crown.rotation.z = .18; this.crown.scale.setScalar(1.15); this.phones = makeHeadphones(); this.phones.visible = false; this.phones.position.set(0, .095, -.01); this.phones.scale.set(1.5, 1.35, 1.35); d.headBone?.add(this.crown, this.phones); this.satchel = new Satchel(d, [.2, .8, .02], 1.15);
+    this.crown = makeCrown(); this.crown.visible = false; this.crown.position.set(.03, .27, 0); this.crown.rotation.z = .18; this.crown.scale.setScalar(1.15); this.phones = makeHeadphones(); this.phones.visible = false; this.phones.position.set(0, .095, -.01); this.phones.scale.set(1.5, 1.35, 1.35); d.headBone?.add(this.crown, this.phones); this.satchel = new Satchel(d, [.2, .8, .02], 1.15); this.wear = new Wear(this);
     this.bind(); this.home = setupHome(this); this.town = setupTown(this); this.far = setupFar(this); setupGugu(this); await this.home.ready; this.enter(await start, 'spawn', AREAS.house.ry * D2R); this.stage.renderer.compile(this.stage.scene, this.stage.camera); this.step(1 / 60); P(1);
   }
   getArea(id: string) { let p = this.cache.get(id); if (!p) { p = this.stage.load(id); p.catch(() => this.cache.delete(id)); this.cache.set(id, p); } this.order = [...this.order.filter(x => x !== id), id]; return p; }
@@ -129,7 +130,7 @@ export class World {
   reach() { this.oneShot('Interact', .7); }
   coin(n: number) { if (!n) return; const o = outdoor(); o.wallet = Math.max(0, o.wallet + n); saveOutdoor(); this.ui.coin(n); if (n > 0) for (let i = 0; i < Math.min(6, n); i++) synthTone(1500 + i * 130, .05, 'square', .03, undefined, i * .06); }
   pay(n: number) { const o = outdoor(); if (o.wallet < n) { this.card(`熊猫币不够了（还剩 ${o.wallet} 枚）。和小室打几局十点半赢点回来吧。`); return false; } o.wallet -= n; saveOutdoor(); this.ui.coin(-n); synthTone(1320, .06, 'square', .05); return true; }
-  satchel: Satchel | null = null;
+  satchel: Satchel | null = null; wear: Wear | null = null;
   /** 收进背包，返回是不是第一次拿到 */
   gain(id: string, n = 1) { this.satchel?.bump(); const o = outdoor(), b = (o.bag ??= {}); const first = !b[id]; b[id] = (b[id] ?? 0) + n; saveOutdoor(); return first; }
   pickUp(kind: Carry, obj: THREE.Object3D) { this.dropCarry(true); this.carry = { kind, obj }; this.dousha.object.add(obj); obj.position.set(0, .93, .3); this.ui.holding(kind === 'parcel' ? 'paw' : kind); }

@@ -1,5 +1,6 @@
 // 抓娃娃机和推币机：都是真的在算物理。
 // 娃娃 = 四个小球连成的软骨架（身子、头、两只手），互相挤、被爪子夹、掉下来会滚；爪子是三根带关节的弯钩，夹不夹得住看位置。
+import { EARN, PRICE } from '../world/eco';
 import * as THREE from 'three';
 import { V, D2R, type World } from '../world/main';
 import { el, C } from '../world/ui';
@@ -27,7 +28,7 @@ export function idleClaws(w: World, fresh = -1) {
   (w.A!.json.meta.claws as { p: number[]; ry: number }[] | undefined)?.forEach((m, i) => { const S = new THREE.Group(); S.position.set(m.p[0], m.p[1], m.p[2]); S.rotation.y = m.ry * D2R; S.userData.claw = i; for (const l of layout(w, i, i === fresh)) { const g = toy('toy' + l.k, () => w.A); g.position.set(l.x, FL, l.z); g.rotation.y = l.ry; S.add(g); } root.add(S); });
 }
 export function openClaw(w: World, i: number) {
-  const meta = w.A?.json.meta.claws?.[i] as { p: number[]; ry: number } | undefined, arm = w.dyn('arm' + i), tpl = w.dyn('prong'); if (!meta || !arm || !tpl || w.modal) return; if (!w.pay(2)) return;
+  const meta = w.A?.json.meta.claws?.[i] as { p: number[]; ry: number } | undefined, arm = w.dyn('arm' + i), tpl = w.dyn('prong'); if (!meta || !arm || !tpl || w.modal) return; if (!w.pay(PRICE.claw)) return;
   const S = new THREE.Group(); S.position.set(meta.p[0], meta.p[1], meta.p[2]); S.rotation.y = meta.ry * D2R; w.A!.root.add(S); S.updateMatrixWorld(true); const back = w.me.clone(), yaw0 = w.player.yaw, head0 = w.player.heading, ap = arm.position.clone(), ar = arm.quaternion.clone(); S.attach(arm); arm.position.set(0, TOP, 0); arm.rotation.set(0, 0, 0);
   const own = (g: THREE.Object3D) => g.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) probeLit(m, () => w.A); }); const copy = (t: THREE.Object3D) => { const g = t.clone(true); g.visible = true; g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); own(g); return g; };
   // 滑轨、吊绳
@@ -87,7 +88,7 @@ export function openClaw(w: World, i: number) {
     end: () => { hud.remove(); w.A!.root.attach(arm); arm.position.copy(ap); arm.quaternion.copy(ar); prongs.forEach(p => p.parent!.removeFromParent()); S.removeFromParent(); for (const m of [bar, car, rope, ...rail]) m.geometry.dispose(); w.player.place(back, head0, yaw0); if (w.A?.json.meta.claws) idleClaws(w, i); } });
   w.modalCam = (c, dt) => { camK = Math.min(1, camK + dt * 1.7); sideK += (side - sideK) * Math.min(1, dt * 6); const e = camK * camK * (3 - 2 * camK), th = sideK * 78 * D2R, asp = c.aspect, D = asp < 1 ? 2.1 : 1.5, low = ph === 'end' && won >= 0; cp.set(Math.sin(th) * D * .82, 1.6 - (low ? .14 : 0), Math.cos(th) * D).applyMatrix4(inv()); cl.set(0, low ? 1.16 : 1.27, 0).applyMatrix4(inv()); mm.lookAt(cp, cl, V(0, 1, 0)); tq.setFromRotationMatrix(mm); c.position.lerpVectors(from, cp, e); c.quaternion.slerpQuaternions(fq, tq, e); c.fov = ff + (50 - ff) * e; c.near = .05; c.updateProjectionMatrix(); c.updateMatrixWorld(); }; void tm;
   if (import.meta.env.DEV) (window as any).__claw = { toys, get ph() { return ph; }, get c() { return [cx, cy, cz]; }, set: (x: number, z: number) => { cx = x; cz = z; }, drop };
-  function fin() { const k = won; w.endModal(); if (k >= 0) { const first = w.gain('toy:' + TOYS[k][0]); w.coin(first ? 6 : 3); w.card(`抓到了${TOYS[k][1]}！`); } else w.card('爪子松了一下……就差一点。'); }
+  function fin() { const k = won; w.endModal(); if (k >= 0) { const first = w.gain('toy:' + TOYS[k][0]); w.coin(EARN.toy(first)); w.card(`抓到了${TOYS[k][1]}！`); } else w.card('爪子松了一下……就差一点。'); }
 }
 
 // ======================================================== 推币机

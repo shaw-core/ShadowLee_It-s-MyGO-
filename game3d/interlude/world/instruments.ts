@@ -1,4 +1,5 @@
 // 五样乐器：钢琴、合成器、吉他、贝斯、架子鼓。键盘、鼠标、手指都能弹；豆沙的手会跟着放到琴键、琴弦、鼓面上。
+import { EARN, chore } from './eco';
 import * as THREE from 'three';
 import { V, D2R, type World } from './main';
 import { el, C, isTouch } from './ui';
@@ -41,7 +42,7 @@ export function openInstrument(w: World, kind: Kind, spot: string, done?: () => 
   if (kind === 'piano' || kind === 'synth') keyboard(); else if (kind === 'drums') drums(); else strings(kind === 'bass');
   const off = () => post(); me.extraUpdate.push(off);
   w.setModal({ hud: false, music: kind === 'synth' || kind === 'piano' || !beat ? null : undefined, update: dt => { tick(dt); for (const [k, v] of hot) { if (v - dt <= 0) hot.delete(k); else hot.set(k, v - dt); } }, key: (c, d, e) => { if (c === 'Escape') { if (d) w.endModal(); return true; } if (e?.repeat) return true; return key(c, d, e); }, press: () => {}, esc: () => w.endModal(),
-    end: () => { me.extraUpdate.splice(me.extraUpdate.indexOf(off), 1); bye(); rig.dispose(); own.removeFromParent(); pan.remove(); w.camFree(); w.player.place(at, w.player.heading, yaw0); me.play('Idle_Loop', { fade: .2 }); if (beat && groove > 7) w.coin(Math.min(8, Math.floor(groove / 8))); done?.(); void hits; } });
+    end: () => { me.extraUpdate.splice(me.extraUpdate.indexOf(off), 1); bye(); rig.dispose(); own.removeFromParent(); pan.remove(); w.camFree(); w.player.place(at, w.player.heading, yaw0); me.play('Idle_Loop', { fade: .2 }); if (beat && groove > 7) w.coin(chore('jam', EARN.jam(groove))); done?.(); void hits; } });
   if (beat) w.modal!.music = undefined;
 
   // ============================================================ 键盘类

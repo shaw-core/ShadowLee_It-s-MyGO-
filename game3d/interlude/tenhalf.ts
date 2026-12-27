@@ -11,6 +11,7 @@
 //   · 画面上一直显示「下一张爆牌的概率」（按还没见过的牌算）
 //   · 一场 8 手（3 人以上 6 手），各自 20 个筹码，最后筹码最多的人赢（自己或庄家输光就提前结束）
 // ============================================================
+import { EARN } from './world/eco';
 import { outdoor, saveOutdoor } from './outdoor/state';
 import * as THREE from 'three';
 import { synthTone, synthNoise } from '../../core/audio';
@@ -163,7 +164,7 @@ export class TenHalfGame {
   private finish(quit = false) {
     if (this.ended) return; this.ended = true; this.ui.buttons([]); const me = this.p[0].chips, others = Math.max(...this.p.slice(1).map(q => q.chips));
     // 赢来的筹码进熊猫币钱包（室外坐地铁、抓娃娃用）
-    if (me > 20) { const o = outdoor(); o.wallet += me - 20; saveOutdoor(); }
+    if (me > 20) { const o = outdoor(); o.wallet += EARN.chips(me); saveOutdoor(); }
     const r = this.p.map((_, i) => i).sort((a, b) => this.p[b].chips - this.p[a].chips || a - b), won = me > others; this.ps.forEach((_, k) => this.mood(k, this.p[k].chips >= Math.max(me, others) ? 'happy' : 'sad'));
     this.ui.result(won ? '你赢了！' : me === others ? '平手' : `${this.ps[r[0]].name}赢了`, k => `${CHIP(22)}<b style="font-size:20px">${this.p[k].chips}</b>`, r); setTimeout(() => { if (this.gone) return; this.dispose(); this.onEnd(won, me, others); }, quit ? 1200 : 2800);
   }
