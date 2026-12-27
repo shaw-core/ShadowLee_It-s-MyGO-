@@ -21,6 +21,12 @@ export const LOOKS: Record<SkyMode, Look> = {
     grade: { exp: 1.12, con: 1.05, sat: 1.15, lift: [.008, .002, .02], gain: [1.03, 1.0, 1.0], bloom: .9, vig: .26 } },
 };
 
+/** 每个场景往外看：地面在多高、什么颜色、楼多不多（n 0–1）多高（h 倍）、哪边是海 */
+const LAND: Record<string, { y: number; n?: number; h?: number; k?: 'town' | 'sea' | 'field'; a?: number; b?: number; sea?: [number, number, number] }> = {
+  town: { y: -.56 }, gugu: { y: -.3 }, shotengai: { y: -.2, h: 1.25 }, river: { y: -.4, n: .5, k: 'field' }, beach: { y: -.6, n: .35, k: 'field', sea: [0, -1, .3] },
+  house: { y: -.4 }, up: { y: -3.4 }, roof: { y: -3.4 }, guest: { y: -3.2 }, office: { y: -9, h: 1.1 }, clinic: { y: -.2 }, agency: { y: -3.6 }, cafe: { y: -.2 }, record: { y: -.2 }, crema: { y: -.2, n: .5, k: 'field' }, arcade: { y: -.2 },
+};
+
 const CLOUD_FRAG = /* glsl */`
 varying vec2 vU; 
 float h2(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -36,6 +42,29 @@ void main(){ vec2 u = vU; float w = (vn(u * vec2(24., 14.), 24.) - .5) * .02 + (
   gl_FragColor = vec4(a, lit, ci, 1.); }`;
 const SKY_FRAG = COMMON + /* glsl */`
 varying vec3 vD; uniform sampler2D uCloud; uniform vec3 uCLit, uCDark; uniform vec4 uSkyP; uniform float uScroll; uniform vec3 uMoon; // uSkyP: 云量 星 月 日
+uniform vec4 uLand; uniform vec3 uLandA, uLandB, uLandS; // 远处：x 地面高度 y 楼的多少 z 房子高低 w 0 街区 1 海 2 田野；S：朝哪边是海（xz）、海岸线的宽窄
+/** 场景外面的地：按真实高度算出视线落在哪儿，越远越融进天边的雾里 */
+vec3 farLand(vec3 d, vec3 c, vec3 haze){
+  float t = (cameraPosition.y - uLand.x) / max(-d.y, 1e-4); vec2 p = cameraPosition.xz + d.xz * t; vec3 L = uSkyCol * .62 + uSunCol * max(uSunDir.y, .0) * .3; float sea = smoothstep(-uLandS.z, uLandS.z, dot(normalize(d.xz + 1e-5), uLandS.xy)) * step(.01, uLandS.z);
+  float n = vnoise(p * .045) * .6 + vnoise(p * .17) * .4, far = 1. - exp(-t * .012); vec3 g = mix(uLandA, uLandB, smoothstep(.38, .62, n));
+  if (uLand.w < .5) { vec2 q = p / 17.; vec2 f = abs(fract(q) - .5); float road = smoothstep(.40, .43, max(f.x, f.y)); g = mix(g, vec3(.17, .17, .2), road * (1. - far)); }
+  vec3 k = g * L; vec2 w = p * vec2(.22, .5); vec3 s = mix(uHor, uZen, .5) * .62 + uFogSun * .12 + (vnoise(w + uTime * .3) - .5) * .10 * uHor * (1. - far); k = mix(k, s, sea);
+  return mix(k, haze, sat(far * .96 + smoothstep(-.035, 0., d.y)));
+}
+/** 天边的楼：三排，近的矮、远的高，夜里亮着零星的窗 */
+vec3 skyline(vec3 d, vec3 c, vec3 haze){
+  float sea = smoothstep(-uLandS.z - .1, uLandS.z - .1, dot(normalize(d.xz + 1e-5), uLandS.xy)) * step(.01, uLandS.z); if (sea > .98) return c; vec2 o = cameraPosition.xz; float A = dot(d.xz, d.xz) + 1e-6, B = dot(o, d.xz);
+  for (int i = 2; i >= 0; i--) { float fi = float(i), R = i == 0 ? 74. : i == 1 ? 128. : 230., t = (-B + sqrt(max(B * B - A * (dot(o, o) - R * R), 0.))) / A; vec2 p = o + d.xz * t; float y = cameraPosition.y + d.y * t - uLand.x; if (y > 74.) continue;
+    float u = (atan(p.y, p.x) / 6.28318 + .5) * floor(6.28318 * R / (7. + fi * 5.)), id = floor(u), f = fract(u) - .5, h1 = hash12(vec2(id, 7. + fi)), h2 = hash12(vec2(id, 31. + fi)), wide = (7. + fi * 5.);
+    float tall = uLand.z * (i == 0 ? 5.2 + h1 * 4.5 : i == 1 ? 9. + h1 * h1 * 17. : 15. + h1 * h1 * h1 * 46.); if (uLand.w > 1.5) tall *= .42; if (h2 > uLand.y) tall = 0.; tall *= 1. - sea;
+    float hw = .40 + h2 * .09, gable = i == 0 && h1 > .35 ? (hw - abs(f)) * wide * .62 : 0.; float top = tall + (tall > 0. ? min(gable, 2.6) : 0.); float in_ = step(abs(f), hw) * step(y, top);
+    float tree = (uLand.w > 1.5 ? 6.5 : 3.4) * (1. - sea) * (.55 + .75 * vnoise(vec2(u * 2.6, fi * 9.)) + .3 * vnoise(vec2(u * 9., fi * 5.))) * (i == 2 ? 1.9 : 1.);
+    float hz = i == 0 ? .42 : i == 1 ? .64 : .82; vec3 L = uSkyCol * .55 + uSunCol * .10 * (.4 + sat(dot(normalize(-p), uSunDir.xz)) * 1.2);
+    if (in_ > .5) { vec3 w = i == 0 ? mix(vec3(.80, .66, .56), vec3(.62, .66, .74), h2) : mix(vec3(.58, .62, .74), vec3(.74, .66, .66), h1); if (y > tall) w = mix(vec3(.42, .26, .24), vec3(.26, .32, .42), h2); vec3 b = w * L; vec2 q = vec2(f * wide / 2.1 + 40., y / 2.9); vec2 qi = floor(q), qf = fract(q); float win = step(.28, qf.x) * step(qf.x, .72) * step(.30, qf.y) * step(qf.y, .72) * step(y, tall - .9) * step(abs(f), hw - .04);
+      float on = step(.62, hash12(qi + id * 13.)) * uLampK; b = mix(b, b * .55, win * .8); c = mix(b, haze, hz) + vec3(1.5, .95, .5) * win * on * (i == 0 ? .42 : i == 1 ? .34 : .22); }
+    else if (y < tree && y > -.5) c = mix(mix(vec3(.16, .30, .20), vec3(.24, .36, .20), h1) * L, haze, hz); }
+  return c;
+}
 void main(){ vec3 d = normalize(vD); vec3 c = skyGrad(d); float h = d.y; vec2 uv = vec2(atan(d.z, d.x) / 6.28318 + .5, 0.);
   if (uSkyP.y > 0. && h > 0.) { vec3 q = d * 90.; vec3 i = floor(q), f = fract(q) - .5; float r = hash12(i.xy + i.z * 37.); float s = step(.985, r) * smoothstep(.35, .05, length(f)) * (.5 + .5 * sin(uTime * (1. + r * 3.) + r * 90.)); c += s * uSkyP.y * vec3(.9, .95, 1.2) * smoothstep(.02, .25, h) * 1.4; }
   float s = dot(d, uSunDir); if (uSkyP.w > 0.) c += vec3(1.6, 1.1, .7) * uSkyP.w * (smoothstep(.9988, .9994, s) * 5. + pow(sat(s), 300.) * .9);
@@ -43,12 +72,13 @@ void main(){ vec3 d = normalize(vD); vec3 c = skyGrad(d); float h = d.y; vec2 uv
   if (h > .0) { float v = 1. - pow(h, .62) * 1.04; vec4 k = texture2D(uCloud, vec2(uv.x * 2. + uScroll, v)); vec4 k2 = texture2D(uCloud, vec2(uv.x * 3. - uScroll * .6 + .37, v * .9 + .05)); float fade = smoothstep(.03, .14, h) * smoothstep(1., .62, h);
     float a = sat(k.r * uSkyP.x) * fade; vec3 cc = mix(uCDark, uCLit, k.g * (.75 + .25 * sat(s))); cc += uFogSun * pow(sat(s), 4.) * (1. - k.r * .5) * .9; c = mix(c, cc, k2.b * .4 * fade * min(uSkyP.x, 1.)); c = mix(c, mix(cc, c, .12 + .35 * smoothstep(.3, .05, h)), a);
     if (uSkyP.x > 1.2) c = mix(c, mix(uCDark, uCLit, k2.g * .6 + .2), .55 * smoothstep(.0, .3, h)); }
+  if (uLand.y >= 0.) { vec3 hz = mix(uHor, uFogCol, .45) + uFogSun * pow(sat(dot(normalize(vec3(d.x, .001, d.z)), uSunDir)), 5.) * .4; if (h < 0.) c = farLand(d, c, hz); if (h < .55) c = skyline(d, c, hz); }
   gl_FragColor = vec4(c * mix(1., .1, uPoolK), 1.); }`;
 
 export class Sky {
   mesh: THREE.Mesh; look = LOOKS.dusk; private rt: THREE.WebGLRenderTarget | null = null; u: Record<string, THREE.IUniform>;
   constructor() {
-    this.u = { ...U, uCloud: { value: null }, uCLit: { value: new THREE.Color() }, uCDark: { value: new THREE.Color() }, uSkyP: { value: new THREE.Vector4() }, uScroll: { value: 0 }, uMoon: { value: new THREE.Vector3(.35, .45, -.82).normalize() } };
+    this.u = { ...U, uCloud: { value: null }, uCLit: { value: new THREE.Color() }, uCDark: { value: new THREE.Color() }, uSkyP: { value: new THREE.Vector4() }, uScroll: { value: 0 }, uMoon: { value: new THREE.Vector3(.35, .45, -.82).normalize() }, uLand: { value: new THREE.Vector4(0, -1, 1, 0) }, uLandA: { value: new THREE.Color() }, uLandB: { value: new THREE.Color() }, uLandS: { value: new THREE.Vector3() } };
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, depthWrite: false, depthTest: true, vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.); gl_Position = p.xyww; }', fragmentShader: SKY_FRAG }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;     // 最后画天空，前面挡住的像素就省了
   }
@@ -57,6 +87,8 @@ export class Sky {
     const s = new THREE.Scene(), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = vec4(position, 1.); }', fragmentShader: 'float sat(float x){ return clamp(x, 0., 1.); }\n' + CLOUD_FRAG })); s.add(q);
     const old = r.getRenderTarget(); r.setRenderTarget(this.rt); r.render(s, new THREE.Camera()); r.setRenderTarget(old); q.geometry.dispose(); (q.material as THREE.Material).dispose(); this.u.uCloud.value = this.rt.texture;
   }
+  /** 场景外面远处的样子（见 LAND） */
+  land(id: string) { const l = LAND[id]; if (!l) { this.u.uLand.value.y = -1; return; } this.u.uLand.value.set(l.y, l.n ?? .8, l.h ?? 1, l.k === 'sea' ? 1 : l.k === 'field' ? 2 : 0); this.u.uLandA.value.setHex(l.a ?? 0x5f7f4c); this.u.uLandB.value.setHex(l.b ?? 0x8c8a86); if (l.sea) this.u.uLandS.value.set(l.sea[0], l.sea[1], l.sea[2]); else this.u.uLandS.value.set(0, 0, 0); }
   /** 切换时段：更新全局光照。interior：室内用，雾关掉 */
   apply(mode: SkyMode, o: { sun?: number[]; interior?: boolean; noSun?: boolean; look?: Partial<Look>; fog?: Partial<Record<'d' | 'h' | 's' | 'm', number>>; lamp?: number } = {}) {
     const L: Look = { ...LOOKS[mode], ...o.look }; this.look = L; const f = L.fogP;

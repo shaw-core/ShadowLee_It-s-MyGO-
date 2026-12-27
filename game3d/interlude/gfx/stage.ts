@@ -29,7 +29,7 @@ export class Stage {
   setArea(a: AreaScene, mode: SkyMode) { if (this.area && this.area !== a) this.scene.remove(this.area.root); this.area = a; this.scene.add(a.root); this.refl = a.json.meta.refl ?? [{ p: [0, 1.6, 0] }]; this.reflI = this.face = -1; if (a.json.outdoor) this.drawTop(); this.light(mode); this.fx.setArea(a, this.renderer); this.fx.light(mode); }
   light(mode: SkyMode, extra?: Partial<Look>) {
     this.mode = mode; const a = this.area; if (!a) return; const m = a.json.meta; this.sky.apply(mode, { sun: a.json.sun, interior: !a.json.outdoor, noSun: m.noSun, fog: m.fog, lamp: m.lampK, look: { ...(m.look?.[mode] ?? m.look?.all), ...extra } as any });
-    this.post.setGrade(this.sky.look); if (m.exp) this.post.final.mat.uniforms.uExp.value *= typeof m.exp === 'number' ? m.exp : m.exp[mode] ?? 1; if (m.noSky) this.sky.mesh.visible = false; else this.sky.mesh.visible = true; this.drawSun(); this.reflI = this.face = -1; U.uEnvMix.value = 0; this.fx.light(mode);
+    this.post.setGrade(this.sky.look); if (m.exp) this.post.final.mat.uniforms.uExp.value *= typeof m.exp === 'number' ? m.exp : m.exp[mode] ?? 1; this.sky.land(a.json.id); if (m.noSky) this.sky.mesh.visible = false; else this.sky.mesh.visible = true; this.drawSun(); this.reflI = this.face = -1; U.uEnvMix.value = 0; this.fx.light(mode);
     const L = this.sky.look; this.hemi.color.copy(L.sky).lerp(new THREE.Color(1, .9, .8), .5); this.hemi.groundColor.copy(this.hemi.color).multiplyScalar(.7); this.hemi.intensity = 2.2; this.key.position.copy(U.uSunDir.value); this.key.intensity = 1.6;
   }
   /** 静态阴影图：太阳方向看整个区域 */
