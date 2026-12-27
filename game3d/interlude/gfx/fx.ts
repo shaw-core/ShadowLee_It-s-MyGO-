@@ -46,7 +46,7 @@ const FW_F = 'varying vec3 vC; varying vec2 vU; void main(){ float d = length(vU
 
 export class Fx {
   root = new THREE.Group(); private area: AreaScene | null = null; private own: THREE.Mesh[] = []; private rain: THREE.Mesh; private splash: THREE.Mesh; private petals: THREE.Mesh; private flies: THREE.Mesh; private dust: THREE.Mesh; private fw: THREE.Mesh; private fwT = 1.2; private fwP = Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 9)); private fwQ = Array.from({ length: 6 }, () => new THREE.Vector4(1, 1, 1, 0)); private fwI = 0;
-  feet = { value: new THREE.Vector3(0, -99, 0) }; stageOn = { value: .25 }; /** 荧光棒的节拍相位（没在演出时自己慢慢晃） */ beatPh = { value: 0 }; beatOwn = true; private grass: { m: THREE.Mesh; at: Float32Array; irr: THREE.InstancedBufferAttribute }[] = []; onBoom: ((far: number) => void) | null = null;
+  feet = { value: new THREE.Vector3(0, -99, 0) }; stageOn = { value: .25 }; /** 荧光棒的节拍相位（没在演出时自己慢慢晃） */ beatPh = { value: 0 }; beatOwn = true; private seats: { g: THREE.InstancedBufferGeometry; n: number }[] = []; private grass: { m: THREE.Mesh; at: Float32Array; irr: THREE.InstancedBufferAttribute }[] = []; onBoom: ((far: number) => void) | null = null;
   constructor(private tier: Tier) {
     const q = tier === 'high' ? 1 : tier === 'medium' ? .6 : .35; const P = (n: number, vs: string, fs: string, u = {}, o = {}) => { const g = quad(); g.setAttribute('seed', seeds(n)); g.instanceCount = n; const m = new THREE.Mesh(g, mat(vs, fs, u, o)); m.frustumCulled = false; m.renderOrder = 12; m.visible = false; this.root.add(m); return m; };
     this.rain = P(Math.round(2600 * q), RAIN_V, RAIN_F, { uBox: { value: 24 } }); this.splash = P(Math.round(700 * q), SPLASH_V, SPLASH_F, { uBox: { value: 15 } }); this.petals = P(Math.round(260 * q), PETAL_V, PETAL_F, { uBox: { value: 19 } }, { side: THREE.DoubleSide });
@@ -55,7 +55,7 @@ export class Fx {
   }
   /** 进新区域：灯晕、草、舞台 */
   setArea(a: AreaScene, r?: THREE.WebGLRenderer) {
-    this.own.forEach(m => { m.removeFromParent(); m.geometry.dispose(); (m.material as THREE.Material).dispose(); }); this.own = []; this.grass = []; this.area = a; const j = a.json; const keep = (m: THREE.Mesh, o = 12) => { m.frustumCulled = false; m.renderOrder = o; this.root.add(m); this.own.push(m); return m; };
+    this.own.forEach(m => { m.removeFromParent(); m.geometry.dispose(); (m.material as THREE.Material).dispose(); }); this.own = []; this.grass = []; this.seats = []; this.area = a; const j = a.json; const keep = (m: THREE.Mesh, o = 12) => { m.frustumCulled = false; m.renderOrder = o; this.root.add(m); this.own.push(m); return m; };
     const L = j.lights.filter(l => l.halo > 0); if (L.length) { const g = quad(); const at = new Float32Array(L.length * 4), col = new Float32Array(L.length * 4), c = new THREE.Color(); L.forEach((l, i) => { at.set([l.p[0], l.p[1], l.p[2], l.halo], i * 4); c.setHex(l.c); col.set([c.r, c.g, c.b, l.layer === 'fest' ? 1 : 0], i * 4); }); g.setAttribute('at', new THREE.InstancedBufferAttribute(at, 4)); g.setAttribute('col', new THREE.InstancedBufferAttribute(col, 4)); g.instanceCount = L.length; keep(new THREE.Mesh(g, mat(HALO_V, HALO_F, {}, add))); }
     const dens = this.tier === 'high' ? 210 : this.tier === 'medium' ? 110 : 45;
     for (const [x0, x1, z0, z1, y] of j.grass as number[][]) {
@@ -72,10 +72,12 @@ export class Fx {
   }
   private crowd(a: AreaScene, keep: (m: THREE.Mesh, o?: number) => THREE.Mesh, r: THREE.WebGLRenderer) {
     const pic = this.shoot(a, r);
-    const at: number[] = []; for (let q = 0; q < 11; q++) for (let i = 0; i < 25; i++) at.push(-13 + i * 1.02 + (q % 2) * .5 + (Math.random() - .5) * .3, -1.2, -11.45 - q * 1.12 + (Math.random() - .5) * .3); const n = at.length / 3; const A = new THREE.InstancedBufferAttribute(new Float32Array(at), 3), S = seeds(n); const mk = (v: string, f: string, o: any) => { const g = quad(); g.setAttribute('at', A); g.setAttribute('seed', S); g.instanceCount = n; return new THREE.Mesh(g, mat(v, f, { uOn: this.stageOn, uPh: this.beatPh, uCrowd: { value: pic.t }, uRows: { value: pic.N } }, o)); };
+    /* 先来的往前站：按「第几排 + 一点随机」排好队，人少的时候只画前面这些 */ const spot: [number, number[]][] = []; for (let q = 0; q < 11; q++) for (let i = 0; i < 25; i++) spot.push([q + Math.abs(i - 12) * .16 + Math.random() * 3.4, [-13 + i * 1.02 + (q % 2) * .5 + (Math.random() - .5) * .3, -1.2, -11.45 - q * 1.12 + (Math.random() - .5) * .3]]); const at = spot.sort((x, y) => x[0] - y[0]).flatMap(x => x[1]); const n = at.length / 3; const A = new THREE.InstancedBufferAttribute(new Float32Array(at), 3), S = seeds(n); const mk = (v: string, f: string, o: any) => { const g = quad(); g.setAttribute('at', A); g.setAttribute('seed', S); g.instanceCount = n; this.seats.push({ g, n }); return new THREE.Mesh(g, mat(v, f, { uOn: this.stageOn, uPh: this.beatPh, uCrowd: { value: pic.t }, uRows: { value: pic.N } }, o)); };
     keep(mk(HEAD_V, HEAD_F, { transparent: false, depthWrite: true }), 1); keep(mk(STICK_V, STICK_F, add));
     for (let i = 0; i < 6; i++) a.dyn['beam' + i]?.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox!; m.material = mat(BEAM_V, BEAM_F, { uOn: this.stageOn, uLen: { value: Math.max(.1, -b.min.y * m.scale.y) } }, { ...add, side: THREE.DoubleSide }); m.onBeforeRender = () => {}; m.renderOrder = 11; });
   }
+  /** 台下来了几成人（0–1） */
+  audience(k: number) { for (const s of this.seats) s.g.instanceCount = Math.max(4, Math.round(s.n * k)); }
   light(mode: SkyMode) {
     const a = this.area; if (!a) return; const out = a.json.outdoor, id = a.json.id, night = mode === 'night' || mode === 'festival'; this.petals.visible = out && mode !== 'rain' && id !== 'beach' && id !== 'shotengai'; this.dust.visible = !out && /morning|day|dusk/.test(mode) && a.json.meta.noSun !== true && (id === 'house' || id === 'up');
     this.flies.visible = night && id === 'river'; if (id === 'river') this.flies.material && (this.flies.material as THREE.ShaderMaterial).uniforms.uAt.value.set(0, -1.9, -7.4, 11); this.regrass();

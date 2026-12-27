@@ -34,6 +34,7 @@ import { setupBeach } from './beach';
 import { setupPlay } from './play';
 import { setupFlames } from './flame';
 import { setupQuilts } from './quilt';
+import { setupShutters } from './shutters';
 import { openSettings } from './settings';
 import { setupTime, type TimeCtl } from './time';
 import { at, clock, dark, setWeather, type Weather } from '../outdoor/clock';
@@ -99,7 +100,7 @@ export class World {
     const P = this.hooks.progress; P(.04); let n = 0; const wait = <T,>(p: Promise<T>) => p.then(x => { P(.06 + .9 * ++n / 3); return x; }); const start = this.getArea('house');
     const [d, s] = await Promise.all([wait(loadDousha()), wait(loadShitsu()), wait(start)]); if (this.dead) return; this.dousha = d; this.shitsu = s; this.stage.scene.add(d.object, s.object);
     this.crown = makeCrown(); this.crown.visible = false; this.crown.position.set(.03, .27, 0); this.crown.rotation.z = .18; this.crown.scale.setScalar(1.15); this.phones = makeHeadphones(); this.phones.visible = false; this.phones.position.set(0, .095, -.01); this.phones.scale.set(1.5, 1.35, 1.35); d.headBone?.add(this.crown, this.phones); this.satchel = new Satchel(d, [.2, .8, .02], 1.15); this.wear = new Wear(this);
-    this.time = setupTime(this); this.bind(); this.home = setupHome(this); this.town = setupTown(this); this.far = setupFar(this); setupGugu(this); initDay(this); setupBeach(this); setupPlay(this); setupFlames(this); setupQuilts(this); await this.home.ready; this.enter(await start, 'spawn', AREAS.house.ry * D2R); this.stage.renderer.compile(this.stage.scene, this.stage.camera); this.step(1 / 60); P(1);
+    this.time = setupTime(this); this.bind(); this.home = setupHome(this); this.town = setupTown(this); this.far = setupFar(this); setupGugu(this); initDay(this); setupBeach(this); setupPlay(this); setupFlames(this); setupQuilts(this); setupShutters(this); await this.home.ready; this.enter(await start, 'spawn', AREAS.house.ry * D2R); this.stage.renderer.compile(this.stage.scene, this.stage.camera); this.step(1 / 60); P(1);
   }
   getArea(id: string) { let p = this.cache.get(id); if (!p) { p = this.stage.load(id); p.catch(() => this.cache.delete(id)); this.cache.set(id, p); } this.order = [...this.order.filter(x => x !== id), id]; return p; }
   private evict() { const max = this.tier === 'high' ? 3 : 2; while (this.order.length > max) { const id = this.order.find(x => x !== this.area); if (!id) return; this.order = this.order.filter(x => x !== id); const p = this.cache.get(id); this.cache.delete(id); p?.then(a => a !== this.A && a.dispose()); } }

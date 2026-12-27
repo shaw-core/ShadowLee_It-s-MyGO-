@@ -132,8 +132,8 @@ export const GOOD_PURI = { alone: '一个人拍', shoot: '拍！', undo: '撤销
 export const BILI = { wall: '频道', home: 'B站首页', roam: '逛逛', prev: '上一页', next: '下一页', find: '搜索', paste: '粘贴链接', fav: '收藏', unfav: '取消收藏', full: '只看画面', page: '看网页', near: '凑近看', sit: '坐回来', far: '退回来', off: '关掉', room: '直播间', type: '搜索，或者贴上视频、直播间的链接', typeTip: '回车搜索。贴链接会直接放出来。', dousha: '李豆沙的投稿', drag: '看中哪个，右键复制它的链接，再点下面的「粘贴链接」，就在这里放', hint: '看电视', movie: '看电影' };
 /** 跟着时间来的小事：晨练、打烊、夜宵车、流星、雨伞、彩虹 */
 export const DAY = {
-  open: { taiyaki: [10, 22], goods: [10, 21.5], cafe: [8, 22.5], record: [10, 22] } as Record<string, [number, number]>, shop: { taiyaki: '鲷鱼烧', goods: '熊猫周边店', cafe: '咖啡店', record: '唱片店' } as Record<string, string>,
-  shut: (n: string, a: number, b: number) => { const f = (h: number) => `${Math.floor(h)}:${h % 1 ? '30' : '00'}`; return `${n}还没开门。卷帘门上写着：${f(a)} – ${f(b)}。`; },
+  open: { taiyaki: [10, 22], goods: [10, 21.5], cafe: [8, 22.5], record: [10, 22] } as Record<string, [number, number]>, shop: { taiyaki: '鲷鱼烧', goods: '玩具店', cafe: '咖啡店', record: '唱片店' } as Record<string, string>,
+  shut: (n: string, a: number, b: number) => { const f = (h: number) => `${Math.floor(h)}:${h % 1 ? '30' : '00'}`; return `${n}关着门。卷帘门上写着：${f(a)} – ${f(b)}。`; },
   stall: '摊主还在支架子。招牌上写着：傍晚五点开张。',
   bowSnap: '咔嚓——雨停了，彩虹正好架在电线上面。手账多了一页。', bow: '雨停了。……天上有彩虹！',
   taisoAsk: '一起做操', taisoEnd: ['出了一身汗，肚子也饿了。', '新的一天，从伸懒腰开始。'], taisoStamp: (n: number, b: number) => `出勤卡盖上第 ${n} 个章！${b ? `集满五个，领队多给了 ${b} 枚熊猫币。` : ''}`, taisoDone: '今天已经盖过章了，再做一遍也没关系。', taisoMiss: '动作全反了……不过领队还是给盖了章。', taisoHint: '跟着领队的箭头做动作（WASD 或方向键）',
