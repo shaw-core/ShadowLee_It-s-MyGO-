@@ -4,13 +4,13 @@ import { U, lightVersion, type AreaScene } from './env';
 import { COMMON, PROBE } from './glsl';
 
 /** 每个角色一份的光照（探针、主光方向、头的朝向） */
-export interface CharLight { uCube: { value: THREE.Color[] }; uKeyDir: { value: THREE.Vector3 }; uKeyCol: { value: THREE.Color }; uSunVis: { value: number }; uHead: { value: THREE.Vector3 }; uFwd: { value: THREE.Vector3 }; uUp: { value: THREE.Vector3 }; uBoost: { value: number }; uFlash: { value: number }; }
-export const newCharLight = (): CharLight => ({ uCube: { value: Array.from({ length: 6 }, () => new THREE.Color(.5, .5, .5)) }, uKeyDir: { value: new THREE.Vector3(.3, .8, .5).normalize() }, uKeyCol: { value: new THREE.Color(.4, .4, .4) }, uSunVis: { value: 1 }, uHead: { value: new THREE.Vector3(0, 1.4, 0) }, uFwd: { value: new THREE.Vector3(0, 0, 1) }, uUp: { value: new THREE.Vector3(0, 1, 0) }, uBoost: { value: 1 }, uFlash: { value: 0 } });
+export interface CharLight { uCube: { value: THREE.Color[] }; uKeyDir: { value: THREE.Vector3 }; uKeyCol: { value: THREE.Color }; uSunVis: { value: number }; uHead: { value: THREE.Vector3 }; uFwd: { value: THREE.Vector3 }; uUp: { value: THREE.Vector3 }; uBoost: { value: number }; uFlash: { value: number }; /** 坐下时坐垫面：xyz=坐的点（y 是面的高度），w=开关；F=脸朝哪 */ uSeat: { value: THREE.Vector4 }; uSeatF: { value: THREE.Vector2 }; }
+export const newCharLight = (): CharLight => ({ uCube: { value: Array.from({ length: 6 }, () => new THREE.Color(.5, .5, .5)) }, uKeyDir: { value: new THREE.Vector3(.3, .8, .5).normalize() }, uKeyCol: { value: new THREE.Color(.4, .4, .4) }, uSunVis: { value: 1 }, uHead: { value: new THREE.Vector3(0, 1.4, 0) }, uFwd: { value: new THREE.Vector3(0, 0, 1) }, uUp: { value: new THREE.Vector3(0, 1, 0) }, uBoost: { value: 1 }, uFlash: { value: 0 }, uSeat: { value: new THREE.Vector4() }, uSeatF: { value: new THREE.Vector2(0, 1) } });
 const VERT = /* glsl */`
 #include <common>
 #include <morphtarget_pars_vertex>
 #include <skinning_pars_vertex>
-varying vec3 vW, vN; varying vec2 vUv;
+varying vec3 vW, vN; varying vec2 vUv; uniform vec4 uSeat; uniform vec2 uSeatF;
 void main(){
   vUv = uv;
   #include <beginnormal_vertex>
@@ -22,7 +22,12 @@ void main(){
   #include <begin_vertex>
   #include <morphtarget_vertex>
   #include <skinning_vertex>
-  vec4 p = modelMatrix * vec4(transformed, 1.); vW = p.xyz; gl_Position = projectionMatrix * viewMatrix * p;
+  vec4 p = modelMatrix * vec4(transformed, 1.);
+#ifdef CLOTH
+  // 坐下：裙摆、衣摆碰到坐垫就贴着面铺开，不往垫子里钻；伸出座位前沿的部分照常垂下去
+  if (uSeat.w > 0.) { vec2 r = p.xz - uSeat.xz; float f = dot(r, uSeatF), e = abs(r.x * uSeatF.y - r.y * uSeatF.x), d = p.y - uSeat.y; float k = uSeat.w * smoothstep(.46, .38, e) * smoothstep(-.36, -.28, f) * smoothstep(.36, .28, f) * smoothstep(-.32, -.2, d); if (d < .08) p.y = mix(p.y, uSeat.y + .012 * log(1. + exp(d / .012)), k); }
+#endif
+  vW = p.xyz; gl_Position = projectionMatrix * viewMatrix * p;
 }`;
 const FRAG = COMMON + PROBE + /* glsl */`
 #ifdef HAIR
@@ -103,9 +108,9 @@ void main(){
   gl_FragColor = safe(fogged(c, vW), 1.);
 #endif
 }`;
-const HAIR = /髪|刘海|HAIR|hair|尾巴|耳朵|Ear|ear/; const EYE = /瞳|眼|睫|眉|Eye|EYE|eye|Brow|Lash|Highlight/; const SKIN = /身体|脸|口腔|FACE|Face|face|SKIN|Skin|Body|body|Mouth|腿|legs/; const GLOSS = /墨镜|鞋|腿环|Shoes|shoes|Metal/;
+const HAIR = /髪|刘海|HAIR|hair|尾巴|耳朵|Ear|ear/; const EYE = /瞳|眼|睫|眉|Eye|EYE|eye|Brow|Lash|Highlight/; const SKIN = /身体|脸|口腔|FACE|Face|face|SKIN|Skin|Body|body|Mouth|腿|legs/; const CLOTH = /Bottoms|Tops|衣|裙|袍|外套|薄纱/; const GLOSS = /墨镜|鞋|腿环|Shoes|shoes|Metal/;
 export function charMaterial(src: THREE.Material, light: CharLight, o: { face?: boolean; tint?: THREE.Color } = {}) {
-  const s = src as any, n = src.name; const d: Record<string, any> = { SOFT: '1.4' }; if (EYE.test(n) && !/Face_00_SKIN/.test(n)) d.EYE = 1; else if (HAIR.test(n)) d.HAIR = 1; else if (SKIN.test(n)) d.SKIN = 1; if (GLOSS.test(n)) d.GLOSS = 1; if (/透/.test(n)) d.SHEER = 1; if (o.face && (d.SKIN || d.EYE || !d.HAIR)) d.FACE = 1;
+  const s = src as any, n = src.name; const d: Record<string, any> = { SOFT: '1.4' }; if (EYE.test(n) && !/Face_00_SKIN/.test(n)) d.EYE = 1; else if (HAIR.test(n)) d.HAIR = 1; else if (SKIN.test(n)) d.SKIN = 1; if (GLOSS.test(n)) d.GLOSS = 1; if (CLOTH.test(n)) d.CLOTH = 1; if (/透/.test(n)) d.SHEER = 1; if (o.face && (d.SKIN || d.EYE || !d.HAIR)) d.FACE = 1;
   if (s.map) { s.map.colorSpace = THREE.SRGBColorSpace; s.map.anisotropy = 4; }
   const m = new THREE.ShaderMaterial({ name: n, defines: d, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, transparent: /透/.test(n), uniforms: { ...U, ...(light as any), uMap: { value: s.map ?? null }, uTint: { value: o.tint ?? (s.color ? s.color.clone() : new THREE.Color(1, 1, 1)) }, uCut: { value: /透/.test(n) ? .02 : .45 } } });
   (m as any).map = undefined; return m;

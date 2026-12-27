@@ -30,7 +30,7 @@ const SH: Spot[] = [
 /** 海月薰和来做客的人会待的地方（和别人错开） */
 const KA: Spot[] = [
   { a: 'house', p: [10.4, 5.8, -3.0], ry: 200, clip: 'Idle_Loop' }, { a: 'house', p: [11.35, 0, -4.5], ry: 15, clip: 'Idle_Talking_Loop' }, { a: 'house', p: [11.2, 2.9, -3.3], ry: 60, clip: 'Idle_Loop' }, { a: 'house', p: [6.45, .44, -2.2], ry: -90, clip: 'Sitting_Idle_Loop', seat: true },
-  { a: 'base', p: [2.6, 1.2, -5.6], ry: 150, clip: 'Idle_Loop' }, { a: 'roof', p: [-2.6, 0, -.2], ry: 60, clip: 'Idle_Loop' }, { a: 'up', p: [1.4, 0, -.95], ry: 20, clip: 'Idle_Loop' }, { a: 'house', p: [5.4, 0, -4.4], ry: 140, clip: 'Idle_Loop' }, { a: 'house', p: [13.6, 0, -4.2], ry: -60, clip: 'Idle_Loop' }, { a: 'base', p: [4.2, 1.2, -7.4], ry: 30, clip: 'Idle_Loop' },
+  { a: 'base', p: [2.6, 1.2, -5.6], ry: 150, clip: 'Idle_Loop' }, { a: 'roof', p: [-2.6, 0, -.2], ry: 60, clip: 'Idle_Loop' }, { a: 'up', p: [1.4, 0, -.95], ry: 20, clip: 'Idle_Loop' }, { a: 'house', p: [5.4, 0, -4.4], ry: 140, clip: 'Idle_Loop' }, { a: 'house', p: [13.6, 0, -4.2], ry: -60, clip: 'Idle_Loop' }, { a: 'base', p: [1.5, 1.2, -6.2], ry: 130, clip: 'Idle_Loop' },
 ];
 /** 每个桌游一首（core/bgmfiles.ts） */ const CARD_BGM: Record<string, string> = { letter: 'pt_letter', carve: 'pt_carve', hanami: 'pt_hanami', tenhalf: 'pt_cards' };
 export interface HomeCtl { ready: Promise<void>; hidden: boolean; kaoruFree: boolean; bubbleAt(): { x: number; y: number } | null; pushers(): { x: number; y: number; z: number; r: number }[]; dispose(): void; sayBy(who: Who, l: readonly string[], sec?: number): void; cards(): void; throne(): void; run: StreamRun | null; ship: any; phase: string; cardGame: any; releaseKaoru(): Promise<void>; /** 请客人来家里玩（换一天就回去） */ invite(who: Guest): Promise<void>; guest(who: Who): Promise<Actor | null>; put(who: Who, s: Spot | null): void }
@@ -82,7 +82,7 @@ export function setupHome(w: World): HomeCtl {
   w.examine('house', 'pool', .9, NEW.pool); w.inter('house', 'scope', .9, 'eye', () => { w.face(w.S.scope.clone().add(V(0, 0, -1))); void import('./scope').then(m => m.openScope(w)); }); w.examine('house', 'easel', .9, NEW.easel); w.examine('roof', 'laundry', 1, '晾着的宝蓝外套和奶油毛衣，被风吹得一晃一晃。');
   // 床：坐下弹两下
   const bounce = (seat: THREE.Vector3, ry: number, back: THREE.Vector3, ask?: () => void) => { let n = 0; w.sit(seat, ry, back, { ask, hint: BILI.hint, update: dt => { n += dt; const y = Math.abs(Math.sin(n * 5.2)) * Math.max(0, .22 - n * .07); w.dousha.object.position.y = base + y; }, end: () => {} }); const base = w.dousha.object.position.y; for (let i = 0; i < 4; i++) synthTone(120, .12, 'sine', .07, 60, .15 + i * .6); };
-  w.inter('up', 'bed', 1, 'bed', () => { w.card(EX.upBed); bounce(V(1.98, .54, -2.4), Math.PI / 2, w.S.bed); }); w.inter('house', 'sofaIn', .7, 'bed', () => { bounce(V(6.45, .44, pos.shitsu && same(pos.shitsu, SH[0]) ? -2.2 : -1.35), -Math.PI / 2, w.S.sofaIn, () => void watch('tv')); if (pos.shitsu?.a === 'house') sayBy('shitsu', SB.sofaBounce); }, () => phase !== 'after' && !w.carry);
+  w.inter('up', 'bed', 1, 'bed', () => { w.card(EX.upBed); bounce(V(1.98, .54, -2.4), Math.PI / 2, w.S.bed); }); w.inter('house', 'sofaIn', .7, 'bed', () => { bounce(coseat('tv'), -Math.PI / 2, w.S.sofaIn, () => void watch('tv')); if (pos.shitsu?.a === 'house') sayBy('shitsu', SB.sofaBounce); }, () => phase !== 'after' && !w.carry);
   w.inter('house', 'mattress', .9, 'seat', () => w.sit(V(4.72, 6.14, -1.95), Math.PI / 2, w.S.mattress, { clip: 'Seiza_Loop' })); w.examine('up', 'vanity', .85, NEW.vanity); w.examine('up', 'bed2', .85, NEW.bed2);
   initTank(w); initGoods(w); /** 每天第一次赢 */ const dayWin = (k: Parameters<typeof firstWin>[0]) => { const n = firstWin(k); if (n) w.later(1.6, () => { w.coin(n); w.ui.pill(`今天第一次赢　+${n}`, 120, 2400); }); };
   w.inter('house', 'gswing', .9, 'seat', () => w.sit(V(5.6, .3, 5.2), 24 * D2R, w.S.gswing));
@@ -176,7 +176,11 @@ export function setupHome(w: World): HomeCtl {
 
   // ======================================================== 电视、影院大屏、架子、琴、街机
   /** 坐哪儿：小室已经坐着的话坐到她旁边 */
-  const coseat = (k: 'tv' | 'cinema') => k === 'tv' ? V(6.45, .44, pos.shitsu && same(pos.shitsu, SH[0]) ? -2.2 : -1.35) : V(6.85, 1.24, pos.shitsu && same(pos.shitsu, SH[5]) ? -2.35 : -3.45);
+  /** 豆沙坐哪边：没人坐的那边；两边都有人就请客人让一让 */
+  const coseat = (k: 'tv' | 'cinema') => {
+    const at = k === 'tv' ? [V(6.45, .44, -1.35), V(6.45, .44, -2.2)] : [V(6.85, 1.24, -3.45), V(6.85, 1.24, -2.35)], a = k === 'tv' ? 'house' : 'base', on = (p: THREE.Vector3) => EVERYONE.filter(x => x !== 'dousha' && pos[x]?.a === a && Math.hypot(pos[x]!.p[0] - p.x, pos[x]!.p[2] - p.z) < .6);
+    const free = at.find(p => !on(p).length); if (free) return free; const p = at.find(q => !on(q).includes('shitsu')) ?? at[1]; for (const x of on(p)) if (x !== 'shitsu') put(x, KA[1]); return p;
+  };
   /** 去沙发上坐好看大屏幕。小室在家又没在忙的话，趁画面切过去的时候一起坐下 */
   async function watch(k: 'tv' | 'cinema') {
     const m = await import('./bili'); if (w.modal || w.going2) return;

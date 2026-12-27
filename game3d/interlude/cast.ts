@@ -88,7 +88,7 @@ export class Actor {
   constructor(public body: THREE.Object3D, map: Record<string, string>, style: Style) { this.object.add(body); this.motion = new Motion(this.object, body, map, style); }
 
   /** 播动作。loop=false 时播完回调 done */
-  play(name: Clip, o: { fade?: number; loop?: boolean; speed?: number; done?: () => void } = {}) { if (this.current === name && (o.loop ?? true)) return; this.current = name; this.motion.play(name, o); }
+  play(name: Clip, o: { fade?: number; loop?: boolean; speed?: number; done?: () => void } = {}) { if (!/^Sit|^Seiza/.test(name)) this.light.uSeat.value.w = 0; if (this.current === name && (o.loop ?? true)) return; this.current = name; this.motion.play(name, o); }
 
   setFaceMeshes(meshes: THREE.Mesh[]) { this.faceMeshes = meshes; }
   applyFace(extra: Record<string, number> = {}) {

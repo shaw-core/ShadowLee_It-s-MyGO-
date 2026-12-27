@@ -360,6 +360,7 @@ function reweightSkirtFront(m: THREE.SkinnedMesh) {
 const HAIR = (n: string) => n.includes('_HAIR');
 const THIGH_R = 0.082;
 /** 每帧要更新的膝盖胶囊（buildShitsu 注册，character().update 里调用） */
+const LONG = 0.6; // 坐下时前片往膝盖方向拉长多少，盖住大腿
 const LAP = 0.14; // 坐下时前片根部往腿上收多少（再多腿面会穿出来）
 const lapUpdaters = new Map<VRM, () => void>();
 export const updateLap = (vrm: VRM) => lapUpdaters.get(vrm)?.();
@@ -461,7 +462,7 @@ export async function buildShitsu(base: string, files: ShitsuFiles = SAMPLE_FILE
       // 只在坐着（膝盖抬到快和胯一样高）时起作用，走路时不顶裙子
       hip.getWorldPosition(hp); lk.getWorldPosition(kp);
       const sit = THREE.MathUtils.smoothstep(kp.y - hp.y, -0.26, -0.12); lap.radius = sit > 0.4 ? 0.085 : 0.0001; lapK += (sit - lapK) * 0.15;
-      for (const { o, p } of front) o.position.set(p.x, p.y, p.z * (1 - LAP * lapK));
+      for (const { o, p } of front) { o.position.set(p.x, p.y, p.z * (1 - LAP * lapK)); o.scale.y = 1 + LONG * lapK; }
     });
   }
   const thighGroup = { colliders: thigh, name: 'ssThigh' };
