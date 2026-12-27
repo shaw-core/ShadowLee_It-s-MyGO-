@@ -62,7 +62,7 @@ def build():
     a.add(wire((-62, 5.1, -41), (62, 5.1, -41), .1, .03), None)
     for i in range(22): w = rnd(6, 10); r = rnd() < .5; a.place(backdrop(w, 7, rnd(5.5, 8) if r else rnd(8, 20), pick([0xf0d8b8, 0xc8d8d8, 0xe8c0a8, 0xd8d0e0, 0xe8dcc0, 0xb8c8d8]), .55, pick([0x4a5a78, 0x8a4a3a, 0x3a6a5a]) if r else None), -66 + i * 6.3, .8, -52 - rnd(0, 7), dens=.6)
     for i in range(9): a.place(tree(6, 2.4, pick([0x6aa84a, 0x86c050, 0xffc8d8]), n=80, size=1.1), -56 + i * 14, .6, -36.8)
-    for i in range(10): a.place(backdrop(rnd(6, 9), 7, rnd(5, 9), pick([0xf0d8b8, 0xc8d8d8, 0xe8c0a8]), .55, 0x4a5a78), -40 + i * 9, -2, 14, dens=.5)
+    for i in range(10): a.place(backdrop(rnd(6, 9), 7, rnd(5, 9), pick([0xf0d8b8, 0xc8d8d8, 0xe8c0a8]), .55, 0x4a5a78), -40 + i * 9, 0, 14, dens=.5)
     # 会开的电车
     tr = G()
     for c in range(4): q = G(); q.b(9.4, 2.5, 2.4, 'plain', 0xf4f0e6, 0, .5, 0, r=.14, a=.5, col=False); q.b(9.42, .4, 2.42, 'plain', 0xf08a3a, 0, 1.0, 0, r=.02, a=.5, col=False); [q.add(decal('win1', 1.0, .9, 3), None, at=(-3.9 + k * 1.3, 2.15, 1.215)) for k in range(7)]; tr.add(q, None, at=(c * 9.7, 0, 0))

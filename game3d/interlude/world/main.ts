@@ -165,7 +165,7 @@ export class World {
   setModal(m: Modal) { this.endModal(true); this.modal = m; this.ui.showPrompt(null); this.ui.hud(m.hud ?? false); this.ui.hints(!!m.free || m.keys !== false); this.keys.clear(); }
   endModal(silent = false) { const m = this.modal; if (!m) return; this.modal = null; this.modalCam = null; m.end?.(); this.ui.hud(true); this.ui.hints(true); this.keys.clear(); void silent; this.ui.coin(); }
   /** 盖一层界面（菜单、地图、背包）：打开时不能走 */
-  cover(open: (close: () => void) => void) { this.overlay++; this.keys.clear(); this.ui.showPrompt(null); let on = true; open(() => { if (on) { on = false; this.overlay--; this.keys.clear(); } }); }
+  cover(open: (close: () => void) => void) { this.overlay++; this.keys.clear(); this.ui.showPrompt(null); this.ui.title(''); let on = true; open(() => { if (on) { on = false; this.overlay--; this.keys.clear(); } }); }
   menu() {
     if (this.going || this.overlay) return; if (this.modal) { this.modal.esc?.(); return; } const near = LOCAL.includes(this.area); sfx('click');
     this.cover(close => { const rows: Row[] = []; if (near) rows.push({ g: 'map', label: '地图', c: C.MINT, act: () => { close(); this.map(); } }); rows.push({ g: 'album', label: '背包', c: C.LEMON, act: () => { close(); this.bag(); } }, { g: 'phones', label: '随身听', c: '#ff9ac8', act: () => { close(); openWalkman(); } }, { g: 'gear', label: '画质', c: '#8ab0ff', act: () => { close(); this.quality(); } }, { g: 'door', label: '离开', c: C.CORAL, act: () => { close(); this.hooks.exit(); } }); openMenu(this.host, rows, close, 'panda'); });

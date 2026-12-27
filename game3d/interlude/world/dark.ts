@@ -65,7 +65,10 @@ export function initDark(w: World) {
   // ---------------- 气氛：查得越深，街上的客人越爱盯着你看
   w.tick('*', dt => { if (!on() || o.dark!.s < 5 || !STREET.includes(w.area)) return; for (const n of w.npcs.list) { if (n.walk) continue; const x = w.me.x - n.x, z = w.me.z - n.z; if (Math.hypot(x, z) < 8) { const a = Math.atan2(x, z); n.ry += Math.atan2(Math.sin(a - n.ry), Math.cos(a - n.ry)) * Math.min(1, dt * .9); } } if (w.modal || (beat -= dt) > 0) return; beat = 1.5; synthTone(54, .14, 'sine', .045, 40); synthTone(49, .12, 'sine', .03, 38, .25); });
   w.onEnter(id => {
-    if (id === 'house' && o.kaoru && o.dark && !told && (o.dark.s === LAST || (o.dark.known && !o.dark.k))) { told = true; const k = !!o.dark.known; if (k) { o.dark.k = true; saveOutdoor(); } w.later(3.2, () => { if (w.area === 'house' && !w.modal && actorOf(w, 'kaoru')?.object.visible) w.home.sayBy('kaoru', [k ? D.kaoruKnow : D.kaoruHome], 4.5); }); } else if (id !== 'house') told = false;
+    if (id === 'house' && o.kaoru && o.dark && !told && (o.dark.s === LAST || (o.dark.known && !o.dark.k))) { told = true; const k = !!o.dark.known; let n = 0;
+      // 等她真的在客厅里、手边没别的事，再开口；这趟没碰上就下次回家再说
+      const tell = () => { if (w.area !== 'house') return; if (w.modal || !actorOf(w, 'kaoru')?.object.visible) { if (n++ < 40) w.later(2, tell); return; } if (k) { o.dark!.k = true; saveOutdoor(); } w.home.sayBy('kaoru', [k ? D.kaoruKnow : D.kaoruHome], 4.5); }; w.later(3.2, tell);
+    } else if (id !== 'house') told = false;
   });
   const extra = new Set<string>();
   return { begin, waiting, confront, /** 结案以后，他们会多说一句 */ line: (who: string) => { if (!o.dark?.known || extra.has(who)) return null; extra.add(who); return ({ nanting: D.nantingKnow, ling: D.lingKnow, ludis: D.ludisKnow } as Record<string, string>)[who] ?? null; } };

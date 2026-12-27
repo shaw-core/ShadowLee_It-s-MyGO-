@@ -37,7 +37,7 @@ def build():
     a.add(window(1.24, 1.25, 0xffffff, 2, 1), None, at=(W, 1.475, 0), ry=-90); a.add(door(.88, 2.03, OAK), None, at=(-.03, 0, 0), ry=90); a.add(casing(.9, 2.05, OAK, .2), None, at=(-.03, 0, 0), ry=90); a.block(.1, 2.4, 1.2, -.08, 0, 0)
     # ---- 走廊
     a.add(rug(7.6, .95, 0x4a7ab8, 0xffd27a), None, at=(4.6, 0, 0)); a.place(cabinet(1.2, .4, .36, OAK, 0, 2), W - .22, 0, 0, -90); [a.add(cushion(c, .5, .34), None, at=(W - .22, .44, z), ry=90) for z, c in ((-.3, 0xffb84a), (.3, 0x5ac0d8))]; a.place(plant_pot(.11, .17, 12, .34, .05), .28, 0, -.56); a.place(umbrella_stand(), .25, 0, .58)
-    for x in (1.6, 4.7, 7.8): a.place(pendant(0xfff2dc, .15, .3, 8), x, H, 0); a.light(x, 2.06, 0, 0xffd8a8, 34, .12, halo=.35)
+    for x in (1.6, 4.7, 7.8): a.place(pendant(0xfff2dc, .15, .3, 8), x, H, 0); a.light(x, 2.06, 0, 0xffd8a8, 18, .12, halo=.35)
     for i, (n, k, s, w_) in enumerate((('pl_kaoru', 0, -1, .62), ('pl_0', 1, -1, .3), ('pl_1', 1, 1, .3), ('pl_2', 0, 1, .3))): h0, h1 = HOLES[k]; x = h0 - .42 if k else h1 + .42; g = G(); r = rect(n); h_ = w_ * r[5] / r[4]; g.b(w_ + .05, h_ + .05, .022, 'wood', OAK, 0, -h_ / 2 - .025, 0, r=.008, col=False); g.add(decal(n, w_), None, at=(0, 0, .0125)); a.add(g, None, at=(x + (.12 if n == 'pl_kaoru' else 0), 1.62, s * (C - .012)), ry=0 if s < 0 else 180)
     a.add(frame('art_dusk', .5, OAK), None, at=(1.5, 1.6, -C + .02)); a.add(frame('art_orange', .44, OAK), None, at=(1.5, 1.6, C - .02), ry=180)
     # ---- 西北：海月薰的房间
