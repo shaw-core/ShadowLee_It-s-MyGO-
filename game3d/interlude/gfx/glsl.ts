@@ -1,13 +1,4 @@
 // 间章渲染器共用的 GLSL：光照贴图、太阳阴影、人物接触阴影、天空/雾、反射。
-export const SEC = /* glsl */`
-/** 室内剖面：镜头退到墙外的时候，把挡在镜头那一侧的墙整面切掉（像打开一面墙的娃娃屋），地板留着。
- *  uSecA/uSecB = 留下来的范围（最小、最大角），uSecF = 地板高度、挡在人前面的家具开洞的半径、人到镜头的距离、开关；uSecP/uSecD = 人的位置和朝镜头的方向 */
-uniform vec3 uSecA, uSecB, uSecP, uSecD, uSecL; uniform vec4 uSecF;
-bool secCut(vec3 p, float m){
-  if (uSecF.w < .5 || p.y < uSecF.x + .06) return false; if (any(lessThan(p, uSecA + m)) || any(greaterThan(p, uSecB - m))) return true;
-  if (uSecF.y < .02) return false; vec3 a = p - uSecP; float t = dot(a, uSecD); return t > .34 && t < uSecF.z && length(a - uSecD * t) < uSecF.y * (.72 + .28 * smoothstep(.34, 1.4, t));
-}
-`;
 export const COMMON = /* glsl */`
 #define PI 3.14159265
 uniform vec3 uSunDir, uSunCol, uSkyCol, uGroundCol, uFogCol, uFogSun, uHor, uZen; uniform vec4 uFog; // uFog: 密度, 高度衰减, 起点, 上限
@@ -18,7 +9,7 @@ uniform vec4 uBlob[4];
 uniform samplerCube uEnv, uEnv2; uniform vec3 uBoxA, uBoxB, uBoxP, uBoxA2, uBoxB2, uBoxP2; uniform float uBoxK, uBoxK2, uEnvMix;
 float sat(float x){ return clamp(x, 0., 1.); }
 /** 牌桌时刻：屋里的灯压下去，只留桌子上面一盏吊灯。uPool = 灯的位置，uPoolK = 0…1 */
-${SEC}uniform vec4 uPool; uniform vec3 uPoolC; uniform float uPoolK;
+uniform vec4 uPool; uniform vec3 uPoolC; uniform float uPoolK;
 vec3 poolDark(vec3 wp){ return mix(vec3(1.), mix(vec3(.17, .16, .22), vec3(.036, .046, .092), smoothstep(.5, 3.4, length(wp.xz - uPool.xz))), uPoolK); }
 float poolAtt(vec3 wp){ vec3 L = uPool.xyz - wp; float l2 = dot(L, L); return (smoothstep(.34, .78, L.y * inversesqrt(l2)) * .95 + .05) * 1.75 / (.55 + l2); }
 vec3 poolLamp(vec3 wp, vec3 n){ if (uPoolK <= 0.) return vec3(0.); return uPoolC * uPoolK * poolAtt(wp) * sat(dot(n, normalize(uPool.xyz - wp)) * .85 + .15); }
@@ -113,13 +104,8 @@ ${PROBE}
 uniform float uSpecAA;
 vec3 bump(vec3 n, vec2 uv, vec2 m){ vec3 q0 = dFdx(vW), q1 = dFdy(vW); vec2 s0 = dFdx(uv), s1 = dFdy(uv); vec3 a = cross(q1, n), b = cross(n, q0); vec3 T = a * s0.x + b * s1.x, B = a * s0.y + b * s1.y; float d = max(dot(T, T), dot(B, B)); float k = d == 0. ? 0. : inversesqrt(d); return normalize(T * (m.x * k) + B * (m.y * k) + n * sqrt(max(0., 1. - dot(m, m)))); }
 void main(){
-#ifdef SECTION
-#if defined(FUZZ) || defined(CLOTH)
-  if (secCut(vW, abs(vN.y) < .5 ? .3 : .08)) discard; // 窗帘离墙有一截，跟着墙一起切掉
-#else
-  if (secCut(vW, .08)) discard;
-#endif
-  if (uSecF.y > .02 && !gl_FrontFacing) { vec3 a = vW - uSecP; float t = dot(a, uSecD); if (t > -.2 && t < uSecF.z && length(a - uSecD * t) < uSecF.y * 2.6) discard; } // 开了洞的家具不露里面的黑底
+#ifdef NEAR
+  { float q = distance(vW, cameraPosition); if (q < .46 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) >= smoothstep(.24, .46, q)) discard; }
 #endif
   vec3 ng = vN * inversesqrt(max(dot(vN, vN), 1e-6)); vec3 V = normalize(cameraPosition - vW);
 #ifdef WATER
@@ -157,10 +143,6 @@ void main(){
   vec3 sk = dec(uLmSky, uLmR.x); skyVis = lum(sk); irr = sk * uSkyCol + dec(uLmSun, uLmR.y) * uSunCol + dec(uLmLamp, uLmR.z) * uLampK;
   #ifdef FEST
   irr += dec(uLmFest, uLmR.w) * uFestK;
-  #endif
-  #ifdef SECTION
-  // 切口露出来的那一截本来藏在墙里，光照贴图是黑的：借屋里的平均亮度
-  if (uSecF.w > .5) { vec3 q = min(vW - uSecA, uSecB - vW); irr = max(irr, uSecL * (gl_FrontFacing ? smoothstep(.34, .12, min(q.x, min(q.y, q.z))) : 1.)); }
   #endif
   irr *= 1. + clamp(dot(n - ng, normalize(vec3(0., .8, 0.) + uSunDir * .5 + V * .5)), -.5, .6) * .9;
   #ifdef OUTDOOR
