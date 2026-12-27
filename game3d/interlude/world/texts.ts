@@ -121,3 +121,5 @@ export const PARTY = {
 };
 /** 大头贴机 */
 export const GOOD_PURI = { alone: '一个人拍', shoot: '拍！', undo: '撤销', print: '打印', tip: '点一下盖贴纸，拖一下变大；选了笔可以随便画。', mark: 'DOUSHA ★ 大头贴', done: '四格照吐出来了，还热乎着。手账里多了一页。', left: '……下次再拍吧。' };
+/** 大屏幕上的遥控器 */
+export const BILI = { wall: '频道', home: 'B站首页', hot: '热门', live: '直播', find: '搜索', paste: '粘贴链接', fav: '收藏', unfav: '取消收藏', full: '只看画面', page: '看网页', near: '凑近看', sit: '坐回来', far: '退回来', out: '新窗口', off: '关掉', room: '直播间', type: '搜索，或者贴上视频、直播间的链接', typeTip: '回车搜索。贴链接会直接放出来。', tab: '网页要是开了新标签页，复制那边的链接，回来点「粘贴链接」就能接着在这里看', back: '复制了链接的话，点「粘贴链接」就能放到这块屏幕上', hint: '看电视', movie: '看电影' };

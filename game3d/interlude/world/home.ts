@@ -6,7 +6,7 @@ import { initGoods } from './goods';
 import { initStay, HOME, type Spot } from './stay';
 import { EARN, PRICE, firstWin } from './eco';
 import { V, D2R, isNight, pick, type World } from './main';
-import { NEW, KAORU, GUEST } from './texts';
+import { NEW, KAORU, GUEST, BILI } from './texts';
 import { actorOf, cast, headPos, mood, player, portrait, type Mood, type Who } from './actors';
 import { EVERYONE, type Guest } from '../people';
 import { SEAT_ANGS } from '../cardTable';
@@ -81,8 +81,8 @@ export function setupHome(w: World): HomeCtl {
   w.examine('up', 'desk', .9, EX.upDesk); w.examine('up', 'books', .85, EX.upBooks); w.examine('up', 'wardrobe', .85, EX.upWardrobe); w.examine('up', 'window', .8, EX.upWindow);
   w.examine('house', 'pool', .9, NEW.pool); w.inter('house', 'scope', .9, 'eye', () => { w.face(w.S.scope.clone().add(V(0, 0, -1))); void import('./scope').then(m => m.openScope(w)); }); w.examine('house', 'easel', .9, NEW.easel); w.examine('roof', 'laundry', 1, '晾着的宝蓝外套和奶油毛衣，被风吹得一晃一晃。');
   // 床：坐下弹两下
-  const bounce = (seat: THREE.Vector3, ry: number, back: THREE.Vector3) => { let n = 0; w.sit(seat, ry, back, { update: dt => { n += dt; const y = Math.abs(Math.sin(n * 5.2)) * Math.max(0, .22 - n * .07); w.dousha.object.position.y = base + y; }, end: () => {} }); const base = w.dousha.object.position.y; for (let i = 0; i < 4; i++) synthTone(120, .12, 'sine', .07, 60, .15 + i * .6); };
-  w.inter('up', 'bed', 1, 'bed', () => { w.card(EX.upBed); bounce(V(1.98, .54, -2.4), Math.PI / 2, w.S.bed); }); w.inter('house', 'sofaIn', .7, 'bed', () => { bounce(V(6.45, .44, pos.shitsu && same(pos.shitsu, SH[0]) ? -2.2 : -1.35), -Math.PI / 2, w.S.sofaIn); if (pos.shitsu?.a === 'house') sayBy('shitsu', SB.sofaBounce); }, () => phase !== 'after' && !w.carry);
+  const bounce = (seat: THREE.Vector3, ry: number, back: THREE.Vector3, ask?: () => void) => { let n = 0; w.sit(seat, ry, back, { ask, hint: BILI.hint, update: dt => { n += dt; const y = Math.abs(Math.sin(n * 5.2)) * Math.max(0, .22 - n * .07); w.dousha.object.position.y = base + y; }, end: () => {} }); const base = w.dousha.object.position.y; for (let i = 0; i < 4; i++) synthTone(120, .12, 'sine', .07, 60, .15 + i * .6); };
+  w.inter('up', 'bed', 1, 'bed', () => { w.card(EX.upBed); bounce(V(1.98, .54, -2.4), Math.PI / 2, w.S.bed); }); w.inter('house', 'sofaIn', .7, 'bed', () => { bounce(V(6.45, .44, pos.shitsu && same(pos.shitsu, SH[0]) ? -2.2 : -1.35), -Math.PI / 2, w.S.sofaIn, () => void watch('tv')); if (pos.shitsu?.a === 'house') sayBy('shitsu', SB.sofaBounce); }, () => phase !== 'after' && !w.carry);
   w.inter('house', 'mattress', .9, 'seat', () => w.sit(V(4.72, 6.14, -1.95), Math.PI / 2, w.S.mattress, { clip: 'Seiza_Loop' })); w.examine('up', 'vanity', .85, NEW.vanity); w.examine('up', 'bed2', .85, NEW.bed2);
   initTank(w); initGoods(w); /** 每天第一次赢 */ const dayWin = (k: Parameters<typeof firstWin>[0]) => { const n = firstWin(k); if (n) w.later(1.6, () => { w.coin(n); w.ui.pill(`今天第一次赢　+${n}`, 120, 2400); }); };
   w.inter('house', 'gswing', .9, 'seat', () => w.sit(V(5.6, .3, 5.2), 24 * D2R, w.S.gswing));
@@ -140,7 +140,7 @@ export function setupHome(w: World): HomeCtl {
     put('shitsu', SH[0]); w.sitAt(w.dousha, V(6.45, .44, -2.02), -Math.PI / 2); let ready = 0; const fin = document.createElement('div'); fin.className = 'iw-own'; fin.style.cssText = 'position:absolute;inset:0;z-index:24;pointer-events:none;opacity:0;transition:opacity .5s'; const c = (s: string) => `<i style="position:absolute;width:54px;height:54px;border:0 solid #fffaf0;${s}"></i>`; fin.innerHTML = c('left:12%;top:12%;border-width:5px 0 0 5px') + c('right:12%;top:12%;border-width:5px 5px 0 0') + c('left:12%;bottom:12%;border-width:0 0 5px 5px') + c('right:12%;bottom:12%;border-width:0 5px 5px 0'); w.host.appendChild(fin);
     w.camTo(V(4.35, 1.12, -1.7), V(6.4, .92, -1.7), 40, 2.6); mood(w, 'dousha', 'happy'); mood(w, 'shitsu', 'happy');
     const shot = () => { if (ready < 1.6) return; fin.remove(); synthNoise(.12, .08, 5000, 1); w.flash(); const url = w.photo(1280, 720); phase = 'done'; dots.splice(0).forEach(d => d.removeFromParent()); w.modal!.esc = w.modal!.press = undefined; w.later(1, () => { w.hooks.photo(url); w.endModal(); }); };
-    w.setModal({ hud: false, update: dt => { ready += dt; if (ready > 1.6) { fin.style.opacity = '1'; w.ui.hud(true); w.ui.showPrompt('camera', .5, .84); } }, press: shot, esc: shot, end: () => { fin.remove(); w.camFree(); w.player.place(w.S.sofaIn, -Math.PI / 2); mood(w, 'dousha', 'idle'); mood(w, 'shitsu', 'idle'); w.dousha.play('Idle_Loop', { fade: .2 }); } });
+    w.setModal({ hud: false, update: dt => { ready += dt; if (ready > 1.6) { fin.style.opacity = '1'; w.ui.hud(true); w.ui.showPrompt('camera', .5, .84, '拍照'); } }, press: shot, esc: shot, end: () => { fin.remove(); w.camFree(); w.player.place(w.S.sofaIn, -Math.PI / 2); mood(w, 'dousha', 'idle'); mood(w, 'shitsu', 'idle'); w.dousha.play('Idle_Loop', { fade: .2 }); } });
   }
 
   // ======================================================== 桌游：先选玩什么，再请人（情书 2–4 人、十点半 2–5 人、另外两个 2 人），谁操作谁随便选
@@ -175,8 +175,15 @@ export function setupHome(w: World): HomeCtl {
   }
 
   // ======================================================== 电视、影院大屏、架子、琴、街机
-  let tvSeen = false; const tvAct = () => { w.face(V(2.9, 1, -1.75)); if (!tvSeen) { tvSeen = true; w.card(EX.tv); w.reach(); return; } void import('./bili').then(m => m.openScreen(w, 'tv')); };
-  w.inter('house', 'tv', 1, 'play', tvAct); w.inter('base', 'screen', 1.6, 'play', () => void import('./bili').then(m => m.openScreen(w, 'cinema'))); w.inter('base', 'sofaIn', 1, 'seat', () => { const s = pos.shitsu && same(pos.shitsu, SH[5]) ? V(6.85, 1.24, -2.35) : V(6.85, 1.24, -3.45); w.sit(s, Math.PI / 2, w.S.sofaIn, { cam: { pos: V(6.1, 2.6, -4.5), look: V(13.9, 2.9, -4.5), fov: 52 }, ask: () => void import('./bili').then(m => m.openScreen(w, 'cinema')) }); });
+  /** 坐哪儿：小室已经坐着的话坐到她旁边 */
+  const coseat = (k: 'tv' | 'cinema') => k === 'tv' ? V(6.45, .44, pos.shitsu && same(pos.shitsu, SH[0]) ? -2.2 : -1.35) : V(6.85, 1.24, pos.shitsu && same(pos.shitsu, SH[5]) ? -2.35 : -3.45);
+  /** 去沙发上坐好看大屏幕。小室在家又没在忙的话，趁画面切过去的时候一起坐下 */
+  async function watch(k: 'tv' | 'cinema') {
+    const m = await import('./bili'); if (w.modal || w.going2) return;
+    await w.fade('play', () => { const S = SH[k === 'tv' ? 0 : 5]; if (pos.shitsu && HOME.includes(pos.shitsu.a) && phase !== 'after' && !st.asleep('shitsu') && !st.party.on) put('shitsu', S); for (const x of ['kaoru', 'ludis', 'rinco', 'nanting', 'ling'] as const) { const q = pos[x]; if (q && q.a === S.a && q.seat && Math.hypot(q.p[0] - S.p[0], q.p[2] - S.p[2]) < 1.4) put(x, KA[1]); } m.openScreen(w, k, { seat: { at: coseat(k), ry: k === 'tv' ? -90 : 90, back: w.S.sofaIn } }); });
+  }
+  let tvSeen = false; const tvAct = () => { w.face(V(2.9, 1, -1.75)); if (!tvSeen) { tvSeen = true; w.card(EX.tv); w.reach(); return; } void watch('tv'); };
+  w.inter('house', 'tv', 1, 'play', tvAct); w.inter('base', 'screen', 1.6, 'play', () => void watch('cinema')); w.inter('base', 'sofaIn', 1, 'seat', () => { w.sit(coseat('cinema'), Math.PI / 2, w.S.sofaIn, { cam: { pos: V(6.1, 2.6, -4.5), look: V(13.9, 2.9, -4.5), fov: 52 }, hint: BILI.movie, ask: () => void watch('cinema') }); });
   w.examine('base', 'bar', 1, NEW.bar); w.inter('base', 'pop', .9, 'hand', () => { if (!w.pay(PRICE.popcorn)) return; w.face(w.S.pop.clone().add(V(0, 0, -.6))); w.oneShot('Consume', 1.4); for (let i = 0; i < 7; i++) synthNoise(.03, .04, 2400, 1, i * .09); w.gain('popcorn'); }); w.inter('base', 'vending', .9, 'hand', () => w.town.gacha(false));
   w.inter('house', 'display', 1, 'star', () => { w.cover(close => void import('./bag').then(async m => { await m.bagReady; m.openShelf(w, close); }).catch(() => close())); }); w.onEnter(id => { if (id === 'house') void import('./bag').then(async m => { await m.bagReady; if (w.area === 'house') m.drawShelf(w); }); });
   const play = (k: string, s: string) => () => { w.face(w.S[s]); void import('./instruments').then(m => m.openInstrument(w, k as any, s)); }; w.inter('house', 'piano', .9, 'note', play('piano', 'piano')); w.inter('house', 'keys', .9, 'note', play('synth', 'keys')); w.inter('house', 'guitar', .9, 'note', play('guitar', 'guitar'));
