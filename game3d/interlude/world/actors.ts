@@ -24,9 +24,9 @@ const shots = new Map<Who, string>(); /** 还没加载模型的人先用拍好�
 const FACE = (who: Who) => (import.meta as any).env.BASE_URL + 'interlude/face_' + who + '.webp';
 /** 头像：真的给角色拍一张半身照（同一套模型和着色），每人只拍一次 */
 export function portrait(w: World, who: Who): string {
-  const had = shots.get(who); if (had) return had; const a = actorOf(w, who); if (!a) return FACE(who); const o = a.object, par = o.parent, pos = o.position.clone(), rot = o.rotation.clone(), cur = a.current, vis = o.visible;
+  const had = shots.get(who); if (had) return had; const a = actorOf(w, who); if (!a) return FACE(who); const o = a.object, par = o.parent, pos = o.position.clone(), rot = o.rotation.clone(), cur = a.current, vis = o.visible, seated = a.light.uSeat.value.w;
   const pk = U.uPoolK.value; U.uPoolK.value = 0; const sc = new THREE.Scene(); sc.background = new THREE.Color(WHO_COL[who]); sc.add(o); o.position.set(0, 0, 0); o.rotation.set(0, .22, 0); o.visible = true; a.current = ''; a.play('Idle_Loop', { fade: 0 }); mood(w, who, 'happy'); a.settle(); for (let i = 0; i < 8; i++) a.update(1 / 30); studioLight(a.light, 0xb8b4cc);
   const h = headPos(a), cam = new THREE.PerspectiveCamera(24, w.stage.camera.aspect, .05, 20); const asp = w.stage.camera.aspect; cam.fov = asp > .8 ? 24 : 34; cam.updateProjectionMatrix(); cam.position.set(h.x, h.y + .03, h.z + 1.75); cam.lookAt(h.x, h.y - .06, h.z); cam.updateMatrixWorld();
   w.stage.grade({ exp: 1.05, vig: 0, bloom: .15 }); w.stage.render(0, o.position, 3, sc, cam); w.stage.render(0, o.position, 3, sc, cam); const url = w.stage.snap(420, 520); w.stage.light(w.stage.mode); U.uPoolK.value = pk;
-  par?.add(o); o.position.copy(pos); o.rotation.copy(rot); o.visible = vis; mood(w, who, 'idle'); a.current = ''; a.play(cur as any, { fade: 0 }); a.settle(); shots.set(who, url); return url;
+  par?.add(o); o.position.copy(pos); o.rotation.copy(rot); o.visible = vis; mood(w, who, 'idle'); a.current = ''; a.play(cur as any, { fade: 0 }); a.light.uSeat.value.w = seated; a.settle(); shots.set(who, url); return url;
 }

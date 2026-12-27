@@ -110,7 +110,7 @@ export class Actor {
     this.motion.update(dt); this.lay();
     this.body.updateMatrixWorld(true);
     for (const f of this.extraUpdate) f(dt);
-    this.springs?.update(dt); this.aimHead();
+    if (this.springs) { const n = Math.max(1, Math.ceil(dt * 45)); for (let i = 0; i < n; i++) this.springs.update(dt / n); } this.aimHead();
   }
   /** 头的位置和朝向（脸部着色用） */
   private aimHead() { const h = this.headBone; if (!h) return; h.getWorldPosition(this.light.uHead.value); this.light.uHead.value.y += .07; const f = this.light.uFwd.value.set(0, 0, 1).applyQuaternion(this.object.quaternion); if (this.restQ) { h.getWorldQuaternion(_q).multiply(this.restQ); f.set(0, 0, 1).applyQuaternion(_q); this.light.uUp.value.set(0, 1, 0).applyQuaternion(_q); } }
@@ -118,7 +118,8 @@ export class Actor {
   /** 在 rest 姿势下记录：头骨局部坐标 → 角色坐标 */
   captureHead() { const h = this.headBone; if (!h) return; this.object.updateMatrixWorld(true); this.restQ = h.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(this.object.getWorldQuaternion(new THREE.Quaternion())); }
   /** 瞬移之后调用：摆动骨骼回到初始状态 */
-  settle() { this.object.updateMatrixWorld(true); this.springs?.reset(); }
+  settle() { this.motion.update(0); this.object.updateMatrixWorld(true); this.springs?.reset(); this.onSettle?.(); }
+  onSettle: (() => void) | null = null;
 }
 
 // ---------- 豆沙 ----------
@@ -238,10 +239,11 @@ export async function loadShitsu(): Promise<Actor> {
   actor.extraUpdate.push(dt => {
     blink(dt);
     vrm.expressionManager?.update();
-    vrm.springBoneManager?.update(dt);
-    updateLap(vrm);
-    for (const e of c.extra) e.springBoneManager?.update(dt);
+    swing(dt);
   });
+  // 掉帧时拆成小步算，头发和裙子不会被甩起来
+  const swing = (dt: number) => { const n = Math.max(1, Math.ceil(dt * 45)); for (let i = 0; i < n; i++) { vrm.springBoneManager?.update(dt / n); if (!i) updateLap(vrm); for (const e of c.extra) e.springBoneManager?.update(dt / n); } };
+  actor.onSettle = () => { vrm.springBoneManager?.reset(); for (const e of c.extra) e.springBoneManager?.reset(); for (let i = 0; i < 24; i++) swing(1 / 60); };
   actor.play('Idle_Loop', { fade: 0 });
   return actor;
 }

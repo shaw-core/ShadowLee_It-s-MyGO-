@@ -62,8 +62,8 @@ export function cardFace(v: V, w = 110) {
 interface P { hand: V[]; discards: V[]; prot: boolean; out: boolean; tokens: number; }
 const ALL = [1, 2, 3, 4, 5, 6, 7, 8] as V[];
 const SHIELD = `<span style="width:26px;height:26px;display:inline-block">${ICON[4]}</span>`;
-const badge = (v: V, w = 26) => `<span style="display:inline-grid;place-items:center;width:${w}px;height:${w}px;transform:skewX(-8deg);background:${COLOR[v]};color:#1c1530;font:900 ${Math.round(w * .62)}px system-ui;flex-shrink:0">${v}</span>`;
-const line = (v: V) => `<span style="display:flex;align-items:center;gap:9px">${badge(v)}<span>${CARD_TEXT[v]}</span></span>`;
+const badge = (v: V, w = 26) => `<span style="display:inline-grid;place-items:center;width:${w}px;height:${w}px;transform:skewX(-8deg);background:${COLOR[v]};color:#1c1530;text-shadow:none;font:900 ${Math.round(w * .62)}px system-ui;flex-shrink:0">${v}</span>`;
+const line = (v: V) => `<span style="display:flex;align-items:center;gap:9px;margin-top:5px">${badge(v)}<span>${CARD_TEXT[v]}</span></span>`;
 const MARK = (ok: boolean) => ok ? '<svg viewBox="0 0 24 24" width="26"><path d="M4 12l6 6L21 5" stroke="#2fb880" stroke-width="5" fill="none"/></svg>' : '<svg viewBox="0 0 24 24" width="26"><path d="M4 4l16 16M20 4L4 20" stroke="#ff4f6d" stroke-width="5"/></svg>';
 
 /** 对手的牌手逻辑可以单独拿出来测：给出全桌的情况，返回打哪张、对谁、猜几 */
@@ -125,7 +125,7 @@ export class CardGame {
   private begin(k: number) {
     if (this.ended) return; this.turn = k; this.p[k].prot = false; this.draw(k); this.render();
     if (k) { this.mood(k, 'think'); void this.aiTurn(k); return; }
-    const h = this.p[0].hand; this.coach(`${mustCountess(h) ? '手里有 5 或 6，这回合只能打出 7。' : h.includes(8) ? '8 一定要留在手里：打出去就输了。' : '点一张打出去，留下的那张就是你的手牌。牌堆摸完时手里大的赢，所以大的牌值得留着。'}${line(h[0])}${line(h[1])}<span style="opacity:.6;font-size:13px">左上角或 R 随时看规则；W 抬头，S 低头看桌面。</span>`);
+    const h = this.p[0].hand; this.coach(`${mustCountess(h) ? '手里有 5 或 6，这回合只能打出 7。' : h.includes(8) ? '8 一定要留在手里：打出去就输了。' : '点一张打出去，留下的那张就是你的手牌。牌堆摸完时手里大的赢，所以大的牌值得留着。'}${line(h[0])}${h[1] === h[0] ? '' : line(h[1])}<span style="opacity:.6;font-size:13px">左上角或 R 随时看规则；W 抬头，S 低头看桌面。</span>`);
   }
   private async clickCard(i: number) {
     const h = this.p[0].hand; if (this.turn !== 0 || this.busy || h.length !== 2 || this.ended) return; const v = h[i];
