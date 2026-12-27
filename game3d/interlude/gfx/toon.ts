@@ -63,7 +63,7 @@ void main(){
 #endif
   vec3 light = amb * mix(sh, vec3(1.), k2) + uKeyCol * k2 * .55 + uSunCol * lit * .42;
   // 亮度归一：人物永远看得清，但保留场景的色温
-  float l = lum(light); float want = min(max(l, .55), 1. + (1. - exp(-max(l - 1., 0.))) * .12); light *= mix(1., want / max(l, .02), .88) * uBoost; light = mix(vec3(lum(light)), light, CHROMA);
+  float l = lum(light); float want = min(max(l, mix(.34, .55, smoothstep(.03, .2, l))), 1. + (1. - exp(-max(l - 1., 0.))) * .12); light *= mix(1., want / max(l, .02), .88) * uBoost; light = mix(vec3(lum(light)), light, CHROMA);
   // 明暗交界处的一圈透光
   float bx = (nl - .06) / .12, band = exp(-bx * bx) * sv * min(sunL, 1.); // 别写成 pow(bx, 2.)：底数是负的，真显卡会算出 NaN，整片发黑
 #ifdef SKIN

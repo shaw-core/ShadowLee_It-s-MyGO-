@@ -9,6 +9,7 @@ import type { Actor, Clip } from '../cast';
 import type { Who } from '../people';
 import { outdoor, saveOutdoor } from '../outdoor/state';
 import { synthNoise, synthTone } from '../../../core/audio';
+import { keep } from './camera';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), AR = 1.25, SW = 320, SH = SW / AR;
 /** 姿势：名字、豆沙的动作、旁边那位的动作、表情 */
@@ -114,4 +115,4 @@ export async function openPuri(w: World, friend: Who | null, done: (url: string 
   if (import.meta.env.DEV) (window as any).__puri = { fire, grab, decorate, print: () => print_(), ops, shots, setPose, setBack, redraw: () => redraw() };
 }
 /** 收进手账相册 */
-export function keepPhoto(url: string) { const o = outdoor(); o.photos.push(url); if (o.photos.length > 6) o.photos.shift(); saveOutdoor(); }
+export function keepPhoto(url: string) { keep(url); }

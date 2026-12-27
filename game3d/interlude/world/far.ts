@@ -1,6 +1,6 @@
 // 坐车去的地方：地铁站、车厢、商店街（咖啡店、唱片店）、海边、电玩城、Livehouse、终点站。旧句子原样保留。
 import { PRICE } from './eco';
-import { GOOD } from './texts';
+import { GOOD, DAY } from './texts';
 import * as THREE from 'three';
 import { V, D2R, pick, type World } from './main';
 import { GOOD_PURI, NEW } from './texts';
@@ -8,10 +8,12 @@ import { cast, portrait } from './actors';
 import { NAME, WHO_COL, type Who } from '../people';
 import { STOP_NAME } from './labels';
 import { Sign, board as boardSign, lineMap, meshOf, planeUv, station, way } from './signs';
+import { between, clock } from '../outdoor/clock';
 import { outdoor, saveOutdoor } from '../outdoor/state';
 import { openLine, openMenu, C, el } from './ui';
 import { glyphImg, type Glyph } from './glyph';
 import { setupLive, type LiveCtl } from './live';
+import { setupSongCat } from './songcat';
 import { openInstrument, type Kind } from './instruments';
 import { bone } from './ik';
 import { COMMON } from '../gfx/glsl';
@@ -19,6 +21,8 @@ import { U } from '../gfx/env';
 import { updateCharLight } from '../gfx/toon';
 import type { Actor } from '../cast';
 import { synthNoise, synthTone } from '../../../core/audio';
+import { SHOOT } from './texts';
+import { review } from './camera';
 
 export const CAPSULES = ['迷你熊猫', '小企鹅钥匙扣', '橘子挂件', '迷你马桶', '猫耳发箍', '小星星徽章', '电视头小豆', '迷你麦克风'];
 export const SHELLS = ['樱花贝', '扇贝', '海螺', '宝贝螺', '玉黍螺'];
@@ -87,16 +91,17 @@ export function setupFar(w: World): FarCtl {
   // 坐公交来的，回去也坐公交：在站牌按一下，车开过来，上车就到家门口那一站
   const bus = { st: 'off' as 'off' | 'come' | 'wait' | 'go', t: 0 }, BX = -5; function busStep(dt: number) { const b = w.dyn('bus'); if (!b) return; if (bus.st === 'off') { b.visible = false; return; } bus.t += dt; let x = BX; if (bus.st === 'come') { const k = Math.min(1, bus.t / 3.2); x = BX - 46 * (1 - k) ** 2; if (k >= 1) { bus.st = 'wait'; bus.t = 0; synthNoise(.4, .05, 900, 1); w.later(.7, () => { if (w.area !== 'shotengai') return; synthTone(880, .08, 'square', .05); void w.go('town', 'busStop', { ry: -90, g: 'bus', door: false, before: () => w.town.busDrop() }).then(() => { bus.st = 'off'; }); }); } } else if (bus.st === 'go') { const k = Math.max(0, bus.t - 1.2) / 4.5; x = BX + 60 * k * k; if (k >= 1) bus.st = 'off'; } b.visible = true; b.position.x = x; }
   w.inter('shotengai', 'busStop', 1.7, 'play', () => { w.face(w.S.busStop.clone().add(V(0, 0, 1))); w.reach(); w.busy = 4.2; bus.st = 'come'; bus.t = 0; w.card(NEW.busBack); for (let i = 0; i < 6; i++) synthNoise(.5, .012 + i * .004, 190, 1, i * .45); }, () => bus.st === 'off'); w.inter('shotengai', 'claw1', 1, 'hand', () => claw(0)); w.inter('shotengai', 'claw2', 1, 'hand', () => claw(1)); const claw = (i: number) => void Promise.all([import('../arcade/claw'), import('./toys').then(t => t.loadToys())]).then(([m]) => m.openClaw(w, i));
-  w.inter('shotengai', 'taiyaki', 1.2, 'hand', () => { if (!w.pay(PRICE.taiyaki)) return; w.gain('taiyaki'); w.face(w.S.taiyaki.clone().add(V(-1, 0, 0))); w.oneShot('Consume', 1.6); w.card(pick(['刚出炉的鲷鱼烧，红豆馅烫得要命。', '这次买的是奶油馅的。……下次给小室也带一个。'])); });
+  /** 打烊了：深夜和清早，商店街的店都拉下卷帘门（扭蛋机和抓娃娃机不关） */ const shut = (k: keyof typeof DAY.open) => { const [a, b] = DAY.open[k]; if (between(a, b)) return false; w.reach(); synthNoise(.08, .06, 700, 1); w.card(DAY.shut(DAY.shop[k], a, b)); return true; };
+  w.inter('shotengai', 'taiyaki', 1.2, 'hand', () => { if (shut('taiyaki')) return; if (!w.pay(PRICE.taiyaki)) return; w.gain('taiyaki'); w.face(w.S.taiyaki.clone().add(V(-1, 0, 0))); w.oneShot('Consume', 1.6); w.card(pick(['刚出炉的鲷鱼烧，红豆馅烫得要命。', '这次买的是奶油馅的。……下次给小室也带一个。'])); });
   w.inter('shotengai', 'gacha', 1.2, 'star', () => { if (!w.pay(PRICE.capsule)) return; const it = pick(CAPSULES), isNew = !o.capsules.includes(it); if (isNew) o.capsules.push(it); w.gain('cap:' + it); w.face(w.S.gacha.clone().add(V(1, 0, 0))); w.reach(); for (let i = 0; i < 5; i++) synthTone(520 + (i % 2) * 90, .035, 'square', .035, undefined, i * .09); synthTone(700, .05, 'square', .04, undefined, .55); synthTone(500, .08, 'triangle', .05, undefined, .7); w.card(`咔哒咔哒——扭出来一个「${it}」${isNew ? `（${o.capsules.length}/${CAPSULES.length}）` : '，重复了……'}`); });
-  let shopSeen = false; w.inter('shotengai', 'panda', 1.2, 'crown', () => { w.face(w.S.panda.clone().add(V(-1, 0, 0))); if (!shopSeen) { shopSeen = true; w.card('熊猫周边专卖店……墨镜熊猫款居然卖光了。'); w.reach(); w.later(1.9, () => { if (!w.modal && w.area === 'shotengai') w.card(GOOD.shop); }); return; } w.cover(close => void import('./bag').then(async m => { await m.bagReady; m.openShop(w, close); }).catch(() => close())); }); w.inter('shotengai', 'cafe', 1.2, 'play', () => w.go('cafe', 'spawn', { ry: 180, g: 'shotengai' })); w.inter('shotengai', 'records', 1.2, 'note', () => w.go('record', 'spawn', { ry: 180, g: 'album' }));
+  let shopSeen = false; w.inter('shotengai', 'panda', 1.2, 'crown', () => { w.face(w.S.panda.clone().add(V(-1, 0, 0))); if (shut('goods')) return; if (!shopSeen) { shopSeen = true; w.card('熊猫周边专卖店……墨镜熊猫款居然卖光了。'); w.reach(); w.later(1.9, () => { if (!w.modal && w.area === 'shotengai') w.card(GOOD.shop); }); return; } w.cover(close => void import('./bag').then(async m => { await m.bagReady; m.openShop(w, close); }).catch(() => close())); }); w.inter('shotengai', 'cafe', 1.2, 'play', () => shut('cafe') ? undefined : w.go('cafe', 'spawn', { ry: 180, g: 'shotengai' })); w.inter('shotengai', 'records', 1.2, 'note', () => shut('record') ? undefined : w.go('record', 'spawn', { ry: 180, g: 'album' }));
   // 咖啡店
   w.inter('cafe', 'exit', .9, 'play', () => w.go('shotengai', 'cafeOut', { ry: -90, g: 'shotengai' })); w.examine('cafe', 'case', .9, '咖啡店橱窗里摆着熊猫拉花的样品照。');
   w.inter('cafe', 'counter', .9, 'seat', () => { if (!w.pay(PRICE.latte)) return; const m = w.dyn('mug')!, s = w.S.stool, A = m.position.clone(); w.sit(V(s.x, s.y, s.z), Math.PI, w.S.counter.clone().add(V(0, 0, .25)), { cam: { pos: V(s.x + 1.55, 1.72, s.z + 1.0), look: V(s.x - .1, 1.05, s.z - .5), fov: 44 }, end: () => { m.visible = false; m.position.copy(A); } }); w.later(1.3, () => { if (!w.modal) return; synthNoise(1.1, .03, 2600, 1); w.later(1.2, () => { if (!w.modal) return; m.visible = true; w.tween(.7, k => m.position.set(A.x, A.y, A.z - .5 * (1 - k))); synthTone(1500, .05, 'sine', .04, undefined, .5); w.card(NEW.latte); w.later(2.6, () => { if (w.modal) { w.dousha.current = ''; w.dousha.play('Sitting_Talking_Loop'); } }); }); }); });
-  w.inter('cafe', 'booth', .9, 'seat', () => w.sit(V(3.28, .49, -.14), 0, w.S.booth, { cam: { pos: V(1.5, 1.5, 1.35), look: V(3.3, .92, .12), fov: 44 } }));
+  w.inter('cafe', 'booth', .9, 'seat', () => w.sit(V(4.38, .49, -.74), 0, w.S.booth, { cam: { pos: V(2.6, 1.5, .75), look: V(4.4, .92, -.48), fov: 44 } }));
   // 唱片店：挑一张放上唱机
   const list = ['pt_records', 'pt_cafe', 'outdoor', 'pt_letter', 'night_walk', 'pt_hanami', 'festival', 'arcade', 'pt_carve', 'card_tenhalf', 'interlude', 'shrine']; let rec = 0; w.inter('record', 'exit', .9, 'play', () => w.go('shotengai', 'recordsOut', { ry: -90, g: 'shotengai' })); const change = () => { rec = (rec + 1) % list.length; w.reach(); synthNoise(.35, .05, 2400, .8); const lp = w.dyn('lp'); if (lp) w.tween(.5, k => { lp.position.y = lp.userData.at[1] + Math.sin(k * Math.PI) * .22; }); w.card('从唱片箱里抽了一张，店长帮忙放上了唱机。'); };
-  w.inter('record', 'counter', 1, 'note', () => { w.face(w.S.counter.clone().add(V(0, 0, -1))); change(); }); w.inter('record', 'bins', 1, 'note', () => { w.face(w.S.bins.clone().add(V(0, 0, -1))); change(); }); w.inter('record', 'chair', .9, 'seat', () => w.sit(V(-2.83, .56, 1.01), Math.PI / 3, w.S.chair, { cam: { pos: V(-.9, 1.5, 2.35), look: V(-2.7, .9, 1), fov: 46 } })); w.tick('record', dt => { const lp = w.dyn('lp'); if (lp) lp.rotation.y -= dt * 3.5; });
+  w.inter('record', 'counter', 1, 'note', () => { w.face(w.S.counter.clone().add(V(0, 0, -1))); change(); }); w.inter('record', 'bins', 1, 'note', () => { w.face(w.S.bins.clone().add(V(0, 0, -1))); change(); }); w.inter('record', 'chair', .9, 'seat', () => w.sit(V(-3.78, .56, 1.11), Math.PI / 3, w.S.chair, { cam: { pos: V(-1.85, 1.5, 2.45), look: V(-3.65, .9, 1.1), fov: 46 } })); w.tick('record', dt => { const lp = w.dyn('lp'); if (lp) lp.rotation.y -= dt * 3.5; });
 
   // ======================================================== 海边
   w.inter('beach', 'exit', 1.3, 'play', () => home('beach')); w.inter('beach', 'vending', 1.2, 'hand', () => w.town.gacha(false)); w.examine('beach', 'tower', 1.4, '救生瞭望台。今天的救生员已经下班了。'); w.examine('beach', 'reef', 2, '退潮的时候才走得到的小礁石。石头缝里有只小螃蟹横着跑了。');
@@ -105,7 +110,7 @@ export function setupFar(w: World): FarCtl {
 
   // ======================================================== 电玩城
   w.inter('arcade', 'exit', 1.2, 'play', () => home('arcade')); for (const [s, k] of [['taiko', 'taiko'], ['mai', 'maimai'], ['chuni', 'chuni']] as const) w.inter('arcade', s, 1.15, 'note', () => void import('../arcade/rhythm').then(m => m.openRhythm(w, k, false))); w.inter('arcade', 'race', 1.1, 'play', () => void import('../arcade/racer').then(m => m.openRacer(w, false))); w.inter('arcade', 'claw', .7, 'hand', () => claw(0)); w.inter('arcade', 'claw2', .7, 'hand', () => claw(1)); w.inter('arcade', 'pusher', 1.1, 'star', () => void import('../arcade/claw').then(m => m.openPusher(w)));
-  w.inter('arcade', 'puri', 1.3, 'camera', () => { const m = w.S.puriBox ?? V(-7.9, 1.2, 6.4); w.face(m); w.cover(close => { const go = (who: Who | null) => () => { close(); if (!w.pay(PRICE.puri)) return; synthNoise(.3, .05, 900, .8); void w.fade('album', async () => { const P = await import('./puri'); await P.openPuri(w, who, url => { if (!url) { w.card(GOOD_PURI.left); return; } P.keepPhoto(url); w.later(.35, () => void w.town.polaroid(url).then(() => w.card(GOOD_PURI.done))); }); }); };
+  w.inter('arcade', 'puri', 1.3, 'camera', () => { const m = w.S.puriBox ?? V(-7.9, 1.2, 6.4); w.face(m); w.cover(close => { const go = (who: Who | null) => (): void => { close(); if (!w.pay(PRICE.puri)) return; synthNoise(.3, .05, 900, .8); void w.fade('album', async () => { const P = await import('./puri'); await P.openPuri(w, who, url => { if (!url) { w.card(GOOD_PURI.left); return; } P.keepPhoto(url); w.later(.35, () => void review(w, url, [`${SHOOT.puriAgain}　${PRICE.puri} 枚`, SHOOT.puriOut]).then(i => { if (i) w.card(GOOD_PURI.done); else go(who)(); })); }); }); };
     openMenu(w.host, [{ g: 'album', label: `${GOOD_PURI.alone}　${PRICE.puri} 枚`, c: C.LEMON, act: go(null) }, ...cast().filter(k => k !== 'dousha').map(k => ({ icon: portrait(w, k), label: `和${NAME[k]}`, c: WHO_COL[k], act: go(k) })), { g: 'close' as const, label: '算了', c: '#c8c0d8', act: close }], close, 'album'); }); });
 
   // ======================================================== Livehouse
@@ -115,6 +120,7 @@ export function setupFar(w: World): FarCtl {
   w.inter('backstage', 'stage', .95, 'mic', () => { live.take('vocal'); const p = V(-.6, 0, -5.72); w.player.place(p, Math.PI); w.camTo(V(1.7, 1.9, -2.6), V(-.9, 1.0, -10.5), 52, 3); w.dousha.play('Dance_Loop'); let t = 0, i = 0; const L = ['推开侧门——舞台的灯一下子全亮了。', '台下的荧光棒晃成一片海。', '……原来站在这里是这种感觉。', '下次，要带着小室一起站上来。']; for (let k = 0; k < 8; k++) synthNoise(.6, .02 + k * .004, 1200, 1, k * .3); w.setModal({ hud: true, music: undefined, update: dt => { t += dt; if (i < 4 && t > .6 + i * 3) w.card(L[i++]); if (t > 12 && t < 15) { const a = (t - 12) / 3; w.camTo(V(1.7 - a * 5, 1.9 + a * 1.1, -2.6 - a * 11), V(-.6, 1.1, -5), 46, 2); } if (t > 26) w.endModal(); }, press: () => { if (t > 2) w.endModal(); }, esc: () => w.endModal(), end: () => { live.back('vocal'); w.camFree(); w.player.place(V(-.6, 0, -4.85), Math.PI); w.dousha.play('Idle_Loop'); } }); });
   w.inter('backstage', 'pit', 1.4, 'star', () => { const p = w.S.pit; w.player.place(p, 0); w.dousha.play('Dance_Loop'); const s = new THREE.Mesh(new THREE.CapsuleGeometry(.018, .26, 4, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(.5, 1.6, 2.4) })); const hand = bone(w.dousha, 'Right wrist'); hand?.add(s); s.position.set(0, .16, .02); if (hand) { const k = hand.getWorldScale(V(1, 1, 1)); s.scale.setScalar(1 / Math.max(.001, k.x)); s.position.multiplyScalar(1 / Math.max(.001, k.x)); } w.camTo(V(p.x + 1.5, p.y + 1.75, p.z - .75), V(p.x - .4, 1.5, -3), 58, 3); w.setModal({ hud: true, music: undefined, press: () => w.endModal(), esc: () => w.endModal(), key: (c, d) => { if (d && /^(Key[WASD]|Arrow)/.test(c)) { w.endModal(); return true; } }, end: () => { s.removeFromParent(); w.camFree(); w.dousha.play('Idle_Loop'); } }); });
   w.onEnter(id => { if (id === 'shotengai' || id === 'arcade') void Promise.all([import('../arcade/claw'), import('./toys').then(t => t.loadToys())]).then(([m]) => { if (w.area === id && !w.modal) m.idleClaws(w); }); });
+  setupSongCat(w);
   let hall = false; w.onEnter(id => { if (id === 'backstage') { hall = true; live.enter(); } else if (hall) { hall = false; live.leave(); } });
   const dk = [0, 0]; w.tick('backstage', dt => { live.tick(dt); const n = near(V(-3.8, 0, 0), 1.5) ? 1 : 0; dk[0] += (n - dk[0]) * Math.min(1, dt * 6); const L = w.dyn('sdoorL'), R = w.dyn('sdoorR'), s = w.me.z > 0 ? 1 : -1; if (dk[0] < .05) dk[1] = s; if (L) L.rotation.y = dk[1] * dk[0] * 1.5; if (R) R.rotation.y = -dk[1] * dk[0] * 1.5; });
 

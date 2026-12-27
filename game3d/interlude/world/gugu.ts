@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { V, D2R, type World } from './main';
 import { DARK, GUGU as T, WORK, LUDIS_OUT, CLUES } from './texts';
 import { outdoor, saveOutdoor } from '../outdoor/state';
+import { atWork, dayKey } from '../outdoor/clock';
 import { probeLit } from '../gfx/env';
 import { openMenu, C, type Row } from './ui';
 import { actorOf, headPos, meet, mood } from './actors';
@@ -28,7 +29,7 @@ export function setupGugu(w: World) {
   // ======================================================== 谁在上班
   if (import.meta.env.DEV) (window as any).__dark = dark;
   let post = AT.ludis; const at = (who: Staff) => who === 'ludis' ? post : AT[who];
-  async function staff(who: Staff) { const s = at(who); if (away(who)) return; await w.home.guest(who); if (w.area !== s.a || away(who) || !w.S[s.spot]) return; const p = w.S[s.spot]; w.home.put(who, { a: s.a, p: [p.x, p.y, p.z], ry: s.ry, clip: s.clip, seat: s.seat }); mood(w, who, 'idle'); }
+  async function staff(who: Staff) { const s = at(who); if (away(who) || stays(who) && !atWork()) return; await w.home.guest(who); if (w.area !== s.a || away(who) || !w.S[s.spot]) return; const p = w.S[s.spot]; w.home.put(who, { a: s.a, p: [p.x, p.y, p.z], ry: s.ry, clip: s.clip, seat: s.seat }); mood(w, who, 'idle'); }
   let rinco = false; w.onEnter(id => { rinco = false; for (const who of Object.keys(AT) as Staff[]) if (at(who).a !== id && !away(who) && !(stays(who) && ['house', 'base', 'up', 'roof', 'guest'].includes(id))) w.home.put(who, null);
     if (!['gugu', 'clinic', 'office', 'lab', 'agency', 'crema'].includes(id)) post = !dark.waiting() && o.met?.includes('ludis') && Math.random() < .4 ? LUDIS2 : AT.ludis;   // 离开这条街再回来，才换地方；第一次见面一定在诊所
     if (dark.waiting() && id !== 'agency') { post = AT.ludis; if (id === 'office' && away('ludis')) { o.visit = o.visit!.filter(x => x !== 'ludis'); saveOutdoor(); } } if (id === 'clinic') void staff('ling'); if (id === 'agency') void staff('nanting'); if (id === post.a) void staff('ludis'); });
@@ -55,7 +56,7 @@ export function setupGugu(w: World) {
 
   // ======================================================== 诊所大厅
   const cyc = (a: string, spot: string, r: number, l: readonly string[], icon: 'eye' | 'paper' = 'eye', fx?: () => void) => { let i = 0; w.inter(a, spot, r, icon, () => { w.face(w.S[spot]); w.reach(); w.card(l[i++ % l.length]); fx?.(); }); };
-  cyc('clinic', 'flags', 1.2, T.flags); w.examine('clinic', 'bones', .9, T.bones); w.examine('clinic', 'chart', 1, T.chart); w.examine('clinic', 'tank', 1.1, T.tank); w.examine('clinic', 'drip', 1.1, T.drip); cyc('clinic', 'price', .9, T.price); w.examine('clinic', 'dir', .8, T.dir); cyc('clinic', 'number', .9, T.number, 'paper', () => chime([1319, 1047], .04, .18, 'sine'));
+  cyc('clinic', 'flags', 1.2, T.flags); w.examine('clinic', 'bones', .9, T.bones); w.examine('clinic', 'tank', 1.1, T.tank); w.examine('clinic', 'drip', 1.1, T.drip); cyc('clinic', 'price', .9, T.price); w.examine('clinic', 'dir', .8, T.dir); cyc('clinic', 'number', .9, T.number, 'paper', () => chime([1319, 1047], .04, .18, 'sine'));
   // ======================================================== 顶层：院长办公室（电梯或者走楼梯上去）
   const ding = () => chime([988, 784], .045, .22, 'sine');
   w.inter('clinic', 'lift', 1.05, 'play', () => { w.face(w.S.lift.clone().add(V(-1, 0, 0))); w.reach(); ding(); void w.go('office', 'spawn', { ry: 90, g: 'clinic', door: false }); }); w.inter('office', 'exit', 1.0, 'play', () => { w.face(w.S.exit.clone().add(V(-1, 0, 0))); w.reach(); ding(); void w.go('clinic', 'liftOut', { ry: 90, g: 'clinic', door: false }); });
@@ -92,7 +93,7 @@ export function setupGugu(w: World) {
   w.examine('agency', 'board', 1.1, T.board); w.examine('agency', 'files', .8, T.files, () => synthNoise(.2, .05, 400, 1)); w.examine('agency', 'coop', 1.1, T.coop, () => chime([330, 294, 330], .035, .2, 'sine'));
   w.inter('agency', 'seatIn', .8, 'seat', () => w.sit(w.S.seat.clone(), Math.PI / 2, w.S.seatIn, {}));
   w.inter('agency', 'parlor', .8, 'seat', () => w.sit(w.S.parlorIn.clone(), -Math.PI / 2, w.S.parlor, { lines: T.parlor })); w.examine('agency', 'dark', 1.1, T.dark, () => synthNoise(.12, .03, 900, 1)); w.examine('agency', 'fire', .9, T.fire, () => synthNoise(.5, .03, 500, .6));
-  const today = () => new Date().toDateString() + outdoor().mode;
+  const today = dayKey;
   function quest(say: (l: readonly string[], s?: number) => void) {
     const c = o.cas; if (c?.got) { say(T.caseDone, 3); const extra = firstWin('case'); w.later(.6, () => w.coin(EARN.case + extra)); if (((o.solved = (o.solved ?? 0) + 1)) === 1) { w.gain('badge'); w.later(2, () => w.ui.pill('侦探徽章 ×1', 120, 2200)); } c.got = false; c.i = -1; saveOutdoor(); chime([523, 659, 784, 1047]); w.later(4.2, () => { if (w.area === 'agency' && !w.modal) dark.begin('letter'); }); return; }
     if (c && c.i >= 0) { w.card(T.caseNew(LOST[c.i][0], CLUES[c.c][4])); return; } if (c && c.day === today()) { say(T.caseWait); return; }
@@ -108,6 +109,6 @@ export function setupGugu(w: World) {
   // ======================================================== 火葬场
   cyc('crema', 'keeper', 1.2, T.keeper); w.examine('crema', 'oven', 1.1, T.oven, () => synthNoise(.7, .05, 380, .7)); w.examine('crema', 'jars', 1, T.jars, () => { if ((o.eggs ??= []).includes('cookie')) return; o.eggs.push('cookie'); w.gain('food:cookie', 3); w.later(1.4, () => w.ui.pill('骨头饼干 ×3', 120, 1800)); });
   w.inter('crema', 'yam', 1, 'hand', () => void shopMenu([['food:yam', PRICE.yam], ['food:cookie', PRICE.cookie]], 'flame', id => { if (id === 'food:yam') { const y = w.dyn('yam'); if (y) { y.visible = true; const at = y.position.clone(); w.tween(.9, k => { y.position.set(at.x + (w.me.x - at.x) * k, at.y + Math.sin(k * Math.PI) * .4, at.z + (w.me.z - at.z) * k); }, () => { y.visible = false; y.position.copy(at); w.dousha.current = ''; w.oneShot('Consume', 1.4); }); } } }));
-  let pink = 0; w.inter('crema', 'bad', 1, 'paper', () => { w.face(w.S.bad.clone().add(V(-1, 0, 0))); w.reach(); if (!pink) w.card(T.bad); const g = new THREE.Mesh(new THREE.PlaneGeometry(.34, .19), new THREE.MeshBasicMaterial({ color: 0xfff6e6, side: THREE.DoubleSide })), a = V(-1.95, .6, -1.55), b = w.dyn('fire')!.position.clone().add(V(0, .3, 0)); w.stage.scene.add(g); w.tween(.8, k => { g.position.lerpVectors(a, b, k); g.position.y += Math.sin(k * Math.PI) * .7; g.rotation.set(k * 7, k * 5, k * 3); }, () => { g.removeFromParent(); g.geometry.dispose(); (g.material as THREE.Material).dispose(); flare = 1; synthNoise(.6, .08, 500, .7); chime([784, 988], .03); if (pink++ === 0) w.later(.8, () => w.card(T.burn)); }); }); let flare = 0;
+  let pink = 0; w.inter('crema', 'bad', 1, 'paper', () => { w.face(w.S.bad.clone().add(V(-1, 0, 0))); w.reach(); if (!pink) w.card(T.bad); const g = new THREE.Mesh(new THREE.PlaneGeometry(.34, .19), new THREE.MeshBasicMaterial({ color: 0xfff6e6, side: THREE.DoubleSide })), a = V(-2.75, .6, -2.15), b = w.dyn('fire')!.position.clone().add(V(0, .3, 0)); w.stage.scene.add(g); w.tween(.8, k => { g.position.lerpVectors(a, b, k); g.position.y += Math.sin(k * Math.PI) * .7; g.rotation.set(k * 7, k * 5, k * 3); }, () => { g.removeFromParent(); g.geometry.dispose(); (g.material as THREE.Material).dispose(); flare = 1; synthNoise(.6, .08, 500, .7); chime([784, 988], .03); if (pink++ === 0) w.later(.8, () => w.card(T.burn)); }); }); let flare = 0;
   w.tick('crema', dt => { const f = w.dyn('fire'); if (!f) return; flare = Math.max(0, flare - dt * .8); const n = Math.sin(w.t * 13) * .05 + Math.sin(w.t * 21 + 1) * .04; f.scale.set(1 + n * .6 + flare * .3, 1 + Math.sin(w.t * 9) * .07 + n + flare * .55, 1); f.rotation.z = Math.sin(w.t * 5) * .04; });
 }

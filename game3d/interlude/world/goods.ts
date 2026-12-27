@@ -37,7 +37,7 @@ export function initGoods(w: World) {
   }
   /** 小火车按弧长排在轨道上 */
   const lay = () => { ['t0', 't1', 't2'].forEach((k, i) => { const g = G[k]; if (!g) return; const a = th - i * (.205 / TR); g.position.set(TC.x + Math.sin(a) * TR, .018, TC.z + Math.cos(a) * TR); g.rotation.y = a + Math.PI / 2; }); };
-  w.onEnter(id => { if (id === 'house') void build(); }); const m = new THREE.Matrix4(), dark = () => ({ dusk: .4, night: 1, rain: .85, festival: 1 } as Record<string, number>)[outdoor().mode] ?? .6;
+  w.onEnter(id => { if (id === 'house') void build(); }); const m = new THREE.Matrix4(), dark = () => ({ morning: .2, day: .12, dusk: .4, night: 1, rain: .6, festival: 1 } as Record<string, number>)[outdoor().mode] ?? .6;
   w.tick('house', dt => {
     if (sig === '' && !Object.keys(outdoor().bag ?? {}).some(k => /^(home|tank):/.test(k))) return; if (G['home:kimo']) { w.player.pushers.push({ x: KIMO.x, y: 0, z: KIMO.z, r: .4 }); if (squish > 0) { squish = Math.max(0, squish - dt); const k = Math.sin(squish * 14) * squish * .16; G['home:kimo'].scale.set(1 + k, 1 - k * 1.2, 1 + k); } }
     if (G.t0) { const want = isOn('home:train') ? .55 : 0; tv += (want - tv) * Math.min(1, dt * 1.5); const near = Math.abs(Math.hypot(w.me.x - TC.x, w.me.z - TC.z) - TR) < .32 && Math.abs(Math.atan2(Math.sin(Math.atan2(w.me.x - TC.x, w.me.z - TC.z) - th - .3), Math.cos(Math.atan2(w.me.x - TC.x, w.me.z - TC.z) - th - .3))) < .34 && w.me.y < .6; if (near && tv > .1) { tv *= Math.exp(-dt * 12); if ((puffT -= dt) < 0) { puffT = 2.2; synthTone(980, .12, 'square', .03, 900); synthTone(1230, .12, 'square', .025, 1130); } } if (tv > .01) { th += tv / TR * dt; lay(); } }

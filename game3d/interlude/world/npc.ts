@@ -2,17 +2,29 @@
 import * as THREE from 'three';
 import type { World } from './main';
 import type { AreaScene } from '../gfx/env';
+import { between, clock, dayRand, late } from '../outdoor/clock';
+
+/** 街上有多少人出来：早上七成，白天傍晚全在，入夜少一点，深夜只剩一两个夜猫子；祭典晚上全来 */
+const crowd = () => clock().w === 'fest' && between(17, .5) ? 1 : late() ? .18 : between(5.5, 9) ? .65 : between(20.5, 23) ? .7 : 1;
+/** 会跟着钟点来来去去的地方；店里的店员、上班的不算 */
+const OUT = new Set(['town', 'shotengai', 'beach', 'gugu', 'river', 'subway', 'car', 'cafe', 'record', 'arcade']);
 
 interface N { g: THREE.Group; ry: number; x: number; y: number; z: number; ph: number; walk?: [number, number][]; i: number; v: number; turn: number; look: number; /** 圆滚滚的粉丝团子：蹦着走，落地会压扁一下 */ blob: boolean; push: { x: number; y: number; z: number; r: number } }
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export class Npcs {
   list: N[] = []; /** 暂时不归这里管的（上台演出的乐队、坐着的客人） */ held = new Set<string>();
+  private area = '';
   constructor(private w: World) {}
+  /** 按钟点决定谁在：转场盖着时直接换，没盖着就等人在画面外再换 */
+  hours(cut = false) { if (!OUT.has(this.area)) return; const k = crowd(); for (const n of this.list) { if (!/^(npc|sq)\d/.test(n.g.name) || this.held.has(n.g.name)) continue; const on = dayRand(this.area + n.g.name + (late() ? 'late' : '')) < k; if (n.g.visible === on) continue; if (!cut) { const p = this.w.project(n.g.position); if (p && p.x > -.1 && p.x < 1.1 && p.y > -.2 && p.y < 1.2 && n.g.position.distanceTo(this.w.me) < 26) continue; } n.g.visible = on; } }
+  private hourT = 0;
   setArea(a: AreaScene) {
-    this.list = []; this.held.clear(); this.w.player.pushers = []; let k = 0;
+    this.area = a.json.id; this.list = []; this.held.clear(); this.w.player.pushers = []; let k = 0;
     for (const [n, g] of Object.entries(a.dyn)) { const d = g.userData; if (!d.npc) continue; const push = { x: d.at[0], y: d.at[1], z: d.at[2], r: .26 }; this.list.push({ g: g as THREE.Group, ry: d.ry * Math.PI / 180, x: d.at[0], y: d.at[1], z: d.at[2], ph: ++k * 1.7, walk: d.walk, i: 0, v: 0, turn: d.ry * Math.PI / 180, look: 0, blob: d.npc === 2, push }); g.position.set(d.at[0], d.at[1], d.at[2]); g.userData.name = n; if (d.walk) { const N = this.list[this.list.length - 1]; N.i = 1; N.x = d.walk[0][0]; N.z = d.walk[0][1]; if (d.walk.length === 2) { const t = (k * .37) % 1; N.x += (d.walk[1][0] - N.x) * t; N.z += (d.walk[1][1] - N.z) * t; } } }
+    this.hours(true);
   }
   tick(dt: number) {
+    if ((this.hourT -= dt) < 0) { this.hourT = 2.5; this.hours(); }
     const me = this.w.me, t = this.w.t, P = this.w.player.pushers; P.length = 0;
     for (const n of this.list) {
       if (!n.g.visible) continue; if (this.held.has(n.g.name)) continue; const dx = me.x - n.x, dz = me.z - n.z, d = Math.hypot(dx, dz), same = Math.abs(me.y - n.y) < 1;

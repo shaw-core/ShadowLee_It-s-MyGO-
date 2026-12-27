@@ -22,13 +22,17 @@ const bufs = new Map<string, Promise<AudioBuffer>>(); const load = (s: Song) => 
 export const volume = () => { const s = getSave().settings; return Math.min(1, s.master * Math.max(.0, s.bgm)); };
 /** 一首歌从加载到放完 */
 export class SongPlayer {
-  chart!: Chart; private src: AudioBufferSourceNode | null = null; private g: GainNode; private lp: BiquadFilterNode; private t0 = 0; private from = 0; private held = 0; buf: AudioBuffer | null = null; playing = false; ended = false; private lvl = 1;
+  chart!: Chart; private src: AudioBufferSourceNode | null = null; private g: GainNode; private lp: BiquadFilterNode; private t0 = 0; private from = 0; private held = 0; private skew: number | null = null; private at = 0; buf: AudioBuffer | null = null; playing = false; ended = false; private lvl = 1;
   constructor(public song: Song) { const c = audioCtx(); this.g = c.createGain(); this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 20000; this.g.connect(this.lp); this.lp.connect(c.destination); this.g.gain.value = 0; walkman.suppress(true); }
   async load() { [this.chart, this.buf] = await Promise.all([chartOf(this.song.id), load(this.song)]); return this; }
   /** 从第 from 秒放起；lead 秒以后才出声（倒数用） */
-  play(from = 0, lead = 0) { if (!this.buf) return; const c = audioCtx(); this.stopSrc(); const s = c.createBufferSource(); s.buffer = this.buf; s.connect(this.g); this.t0 = c.currentTime + .05 + lead; this.from = from; s.start(this.t0, from); s.onended = () => { if (this.src === s) { this.playing = false; this.ended = true; } }; this.src = s; this.playing = true; this.ended = false; this.level(this.lvl, .02); }
-  /** 现在听到的是歌的第几秒（扣掉输出延迟） */
-  get time() { if (!this.playing) return this.held; const c = audioCtx(); const lat = Math.min(.25, (c as any).outputLatency || c.baseLatency || 0); return this.held = c.currentTime - this.t0 + this.from - lat; }
+  play(from = 0, lead = 0) { if (!this.buf) return; const c = audioCtx(); this.stopSrc(); const s = c.createBufferSource(); s.buffer = this.buf; s.connect(this.g); this.t0 = c.currentTime + .05 + lead; this.from = from; s.start(this.t0, from); s.onended = () => { if (this.src === s) { this.playing = false; this.ended = true; } }; this.src = s; this.playing = true; this.ended = false; this.skew = null; this.level(this.lvl, .02); }
+  /** 现在听到的是歌的第几秒（扣掉输出延迟）。音频时钟是一格一格跳的，延迟值也在抖，直接拿来画音符会一顿一顿；
+   *  所以走的是系统时钟，只拿音频时钟慢慢校准，差得多了（卡住、切后台回来）才一步对齐 */
+  get time() {
+    if (!this.playing) return this.held; const c = audioCtx(), lat = Math.min(.25, (c as any).outputLatency || c.baseLatency || 0), raw = c.currentTime - this.t0 + this.from - lat, now = performance.now() / 1000;
+    if (this.skew === null || Math.abs(raw - now - this.skew) > .06) this.skew = raw - now; else this.skew += (raw - now - this.skew) * Math.min(.5, (now - this.at) * 1.2); this.at = now; return this.held = now + this.skew;
+  }
   get beat() { return beatAt(this.chart, this.time); }
   level(k: number, sec = .3, cut = 20000) { this.lvl = k; const c = audioCtx(); this.g.gain.setTargetAtTime(k * volume(), c.currentTime, sec / 3); this.lp.frequency.setTargetAtTime(cut, c.currentTime, sec / 3); }
   pause() { if (!this.playing) return; this.held = this.time; this.playing = false; this.stopSrc(); } resume(lead = 0) { if (!this.playing && !this.ended) this.play(Math.max(0, this.held), lead); }

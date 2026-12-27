@@ -8,13 +8,13 @@ export const AREA_NAME: Record<string, string> = {
 };
 export const PLACE_NAME: Record<string, string> = { house: '家', roof: '晾衣台', konbini: '便利店', park: '公园', shrine: '神社', river: '河边', subway: '地铁站', bus: '公交站', gugu: '咕咕街' };
 export const STOP_NAME: Record<string, string> = { subway: '家', shotengai: '商店街', arcade: '电玩城', backstage: 'Livehouse', beach: '海边', terminus: '？？？' };
-export const MODE_NAME: Record<SkyMode, string> = { dusk: '傍晚', night: '夜晚', rain: '下雨', festival: '夏日祭' };
+export const MODE_NAME: Record<SkyMode, string> = { morning: '早上', day: '白天', dusk: '傍晚', night: '夜晚', rain: '下雨', festival: '夏日祭' };
 
 const L: Record<string, string> = {
   // 家
   'house/doorIn': '出门', 'house/upDoor': '卧室', 'house/baseDoor': '地下影院', 'house/guestDoor': '客房', 'house/clock': '挂钟', 'house/bath': '浴室', 'house/toilet': '马桶', 'house/throne': '开播', 'house/fridge': '冰箱', 'house/sofaIn': '沙发', 'house/sofaIn#camera': '合照', 'house/tableIn': '桌游', 'house/tv': '看电视', 'house/display': '展示架', 'house/piano': '钢琴', 'house/keys': '合成器', 'house/guitar': '吉他',
   'house/cab0': '太鼓', 'house/cab1': 'maimai', 'house/cab2': '赛车', 'house/pool': '台球桌', 'house/record': '唱片机', 'house/scope': '望远镜', 'house/easel': '画架', 'house/hammock': '吊床', 'house/mattress': '地铺', 'house/gswing': '秋千椅', 'house/party': '开派对', 'house/fishtank': '鱼缸',
-  'up/stairs': '下楼', 'up/roofDoor': '晾衣台', 'up/bed': '豆沙的床', 'up/bed2': '小室的床', 'up/desk': '书桌', 'up/books': '漫画架', 'up/wardrobe': '衣柜', 'up/window': '窗边', 'up/vanity': '梳妆台', 'up/calendar': '日历', 'up/walkman': '随身听',
+  'up/stairs': '下楼', 'up/roofDoor': '晾衣台', 'up/bed': '大床', 'up/bed2': '小室的枕边', 'up/desk': '书桌', 'up/books': '漫画架', 'up/wardrobe': '衣柜', 'up/window': '窗边', 'up/vanity': '梳妆台', 'up/calendar': '日历', 'up/walkman': '随身听',
   'roof/exit': '回卧室', 'roof/cushion': '坐垫', 'roof/laundry': '晾着的衣服', 'base/exit': '上楼', 'base/screen': '大银幕', 'base/sofaIn': '影院沙发', 'base/bar': '吧台', 'base/pop': '爆米花', 'base/vending': '自动贩卖机', 'base/hatch': '海报', 'cell/exit': '出去', 'cell/lock': '锁', 'cell/board': '木板',
   'guest/exit': '回客厅', 'guest/kroom': '海月薰的房间', 'guest/kbed': '贝壳床', 'guest/tank': '水族箱', 'guest/bedN': '客床', 'guest/bedL': '客床', 'guest/n_table': '小桌', 'guest/tatami': '被褥', 'guest/lbed': '纱帐床', 'guest/lroom': '梳妆台', 'guest/bench': '长凳',
   // 街上

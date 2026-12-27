@@ -1,6 +1,7 @@
-// 天空：程序化的渐变 + 成团的卡通云（先画进一张贴图，运行时只采样）+ 星星、月亮、太阳。四个时段的光照也在这里定。
+// 天空：程序化的渐变 + 成团的卡通云（先画进一张贴图，运行时只采样）+ 星星、月亮、太阳。一天里各个时段的光照也在这里定。
 import * as THREE from 'three';
 import type { SkyMode } from '../outdoor/state';
+import { at, bowK, rainK, wetK, type Clock } from '../outdoor/clock';
 import { U, layerK, lightVersion } from './env';
 import { COMMON } from './glsl';
 
@@ -10,7 +11,16 @@ export interface Look {
   cloudLit: THREE.Color; cloudDark: THREE.Color; cloud: number; stars: number; moon: number; disc: number; shaft: number;
   /** 调色：曝光、对比、饱和、暗部/亮部色偏 */ grade: { exp: number; con: number; sat: number; lift: [number, number, number]; gain: [number, number, number]; bloom: number; vig: number };
 }
-export const LOOKS: Record<SkyMode, Look> = {
+export type LookKey = SkyMode | 'dawn' | 'wet';
+export const LOOKS: Record<LookKey, Look> = {
+  dawn: { sun: C(0xffb4a0, 2.3), sky: C(0xa8b4f4, 1.02), ground: C(0x6a6078, .55), hor: C(0xffbcae, 1.1), zen: C(0x5a78c8, .72), fog: C(0xd8b8d0, .78), fogSun: C(0xff9a80, .62), fogP: [.009, .06, 5, .87], lamp: .9, fest: 0, emit: .85, wet: 0, cloudLit: C(0xffc8c0, 1.3), cloudDark: C(0x8f7cb8, .8), cloud: 1, stars: .12, moon: 0, disc: .7, shaft: 1,
+    grade: { exp: .92, con: 1.05, sat: 1.04, lift: [.006, .002, .018], gain: [1.02, 1.0, 1.01], bloom: .6, vig: .22 } },
+  morning: { sun: C(0xffe6c2, 3.5), sky: C(0xa6cbff, 1.55), ground: C(0x86806e, .62), hor: C(0xd8ecff, 1.2), zen: C(0x3f86e4, 1.0), fog: C(0xcfe2f4, .9), fogSun: C(0xffd9a0, .5), fogP: [.0045, .05, 6, .75], lamp: .42, fest: 0, emit: .62, wet: 0, cloudLit: C(0xffffff, 1.75), cloudDark: C(0x9db4dc, .98), cloud: .95, stars: 0, moon: 0, disc: .8, shaft: .9,
+    grade: { exp: .82, con: 1.06, sat: 1.07, lift: [.002, .004, .014], gain: [1.01, 1.0, 1.0], bloom: .45, vig: .2 } },
+  day: { sun: C(0xfff4de, 3.9), sky: C(0x96c4ff, 1.7), ground: C(0x8c8a78, .64), hor: C(0xc6e4ff, 1.25), zen: C(0x2472e0, 1.02), fog: C(0xc4dcf6, .92), fogSun: C(0xfff0d0, .26), fogP: [.0032, .045, 6, .66], lamp: .3, fest: 0, emit: .5, wet: 0, cloudLit: C(0xffffff, 1.95), cloudDark: C(0x9fbbe2, 1.05), cloud: 1, stars: 0, moon: 0, disc: .7, shaft: .55,
+    grade: { exp: .76, con: 1.07, sat: 1.1, lift: [0, .003, .012], gain: [1.0, 1.0, 1.0], bloom: .4, vig: .18 } },
+  wet: { sun: C(0x86a8ff, 0), sky: C(0x5a74c0, .44), ground: C(0x242c44, .5), hor: C(0x465a90, .42), zen: C(0x182450, .4), fog: C(0x3c4e88, .4), fogSun: C(0x000000), fogP: [.02, .04, 3.4, .9], lamp: 1.38, fest: 0, emit: 1, wet: 1, cloudLit: C(0x5a6ca8, .5), cloudDark: C(0x232c54, .5), cloud: 1.6, stars: 0, moon: 0, disc: 0, shaft: 0,
+    grade: { exp: 1.16, con: 1.06, sat: 1.13, lift: [.002, .006, .022], gain: [.99, 1.0, 1.04], bloom: .9, vig: .28 } },
   dusk: { sun: C(0xffc490, 3.7), sky: C(0xaec2ff, 1.45), ground: C(0x8a6a70, .6), hor: C(0xffb48a, 1.25), zen: C(0x4a6fd0, .95), fog: C(0xe8b4b4, .85), fogSun: C(0xff9a4a, .9), fogP: [.006, .06, 6, .85], lamp: .75, fest: 0, emit: .8, wet: 0, cloudLit: C(0xffd9b0, 1.7), cloudDark: C(0xb07aa8, .85), cloud: 1, stars: 0, moon: 0, disc: 1, shaft: 1,
     grade: { exp: .84, con: 1.07, sat: 1.04, lift: [.006, .0, .016], gain: [1.02, 1.0, .985], bloom: .5, vig: .22 } },
   night: { sun: C(0x86a8ff, .62), sky: C(0x4a68d8, .46), ground: C(0x1a2040, .5), hor: C(0x3c4c94, .42), zen: C(0x0c1238, .42), fog: C(0x3450b0, .34), fogSun: C(0x6a8aff, .12), fogP: [.008, .05, 5, .8], lamp: 1.35, fest: 0, emit: 1, wet: 0, cloudLit: C(0x7088e0, .5), cloudDark: C(0x1c2660, .5), cloud: .75, stars: 1, moon: 1, disc: 0, shaft: .3,
@@ -20,6 +30,19 @@ export const LOOKS: Record<SkyMode, Look> = {
   festival: { sun: C(0x9a8cff, .5), sky: C(0x5a5ad0, .46), ground: C(0x2a1c40, .5), hor: C(0xc0608a, .7), zen: C(0x1a1860, .62), fog: C(0x6a4a9a, .42), fogSun: C(0xb070c0, .2), fogP: [.008, .05, 5, .8], lamp: 1.15, fest: 1.25, emit: 1, wet: 0, cloudLit: C(0xe88ab0, .6), cloudDark: C(0x3a2c78, .55), cloud: .9, stars: .8, moon: 1, disc: 0, shaft: .3,
     grade: { exp: 1.12, con: 1.05, sat: 1.15, lift: [.008, .002, .02], gain: [1.03, 1.0, 1.0], bloom: .9, vig: .26 } },
 };
+
+type Num = number | number[] | THREE.Color | Look['grade'];
+const mix1 = (a: Num, b: Num, k: number): Num => a instanceof THREE.Color ? a.clone().lerp(b as THREE.Color, k) : typeof a === 'number' ? a + ((b as number) - a) * k : Array.isArray(a) ? a.map((x, i) => x + ((b as number[])[i] - x) * k) : Object.fromEntries(Object.entries(a).map(([n, x]) => [n, mix1(x as Num, (b as any)[n], k)])) as Look['grade'];
+export const mixLook = (a: Look, b: Look, k: number): Look => k <= 0 ? a : k >= 1 ? b : Object.fromEntries(Object.entries(a).map(([n, x]) => [n, mix1(x as Num, (b as any)[n], k)])) as unknown as Look;
+/** 一天里的光：到哪个钟点是哪种样子，中间连着变 */
+const DAY: [number, LookKey][] = [[at(5), 'night'], [at(5, 40), 'dawn'], [at(6, 30), 'dawn'], [at(8), 'morning'], [at(9, 30), 'morning'], [at(11), 'day'], [at(15), 'day'], [at(16, 45), 'dusk'], [at(18, 20), 'dusk'], [at(19, 20), 'night']];
+const FEST: [number, LookKey][] = [...DAY.slice(0, 8), [at(17, 40), 'dusk'], [at(18, 50), 'festival'], [at(23, 50), 'festival'], [at(0, 40), 'night']];
+const WET: [number, LookKey][] = [[at(5, 10), 'wet'], [at(6, 40), 'rain'], [at(17, 40), 'rain'], [at(19, 10), 'wet']];
+const along = (keys: [number, LookKey][], t: number, get: (k: LookKey) => Look) => { if (t <= keys[0][0]) return get(keys[0][1]); for (let i = 1; i < keys.length; i++) if (t < keys[i][0]) { const [a, p] = keys[i - 1], [b, q] = keys[i]; if (p === q) return get(p); const k = (t - a) / (b - a); return mixLook(get(p), get(q), k * k * (3 - 2 * k)); } return get(keys[keys.length - 1][1]); };
+export function lookAt(c: Clock, get: (k: LookKey) => Look = k => LOOKS[k]): Look {
+  const r = rainK(c); if (c.w === 'fest') return along(FEST, c.t, get); if (r <= 0 && c.w !== 'rain') return along(DAY, c.t, get);
+  const L = r >= 1 ? along(WET, c.t, get) : mixLook(along(DAY, c.t, get), along(WET, c.t, get), r); return { ...L, wet: Math.max(L.wet, wetK(c)) };
+}
 
 /** 每个场景往外看：地面在多高、什么颜色、楼多不多（n 0–1）多高（h 倍）、哪边是海 */
 const LAND: Record<string, { y: number; n?: number; h?: number; k?: 'town' | 'sea' | 'field'; a?: number; b?: number; sea?: [number, number, number] }> = {
@@ -42,6 +65,7 @@ void main(){ vec2 u = vU; float w = (vn(u * vec2(24., 14.), 24.) - .5) * .02 + (
   gl_FragColor = vec4(a, lit, ci, 1.); }`;
 const SKY_FRAG = COMMON + /* glsl */`
 varying vec3 vD; uniform sampler2D uCloud; uniform vec3 uCLit, uCDark; uniform vec4 uSkyP; uniform float uScroll; uniform vec3 uMoon; // uSkyP: 云量 星 月 日
+uniform vec4 uBow; uniform vec4 uMetA, uMetB; // 彩虹：弧心的方向 + 多浓；流星：头尾两个方向 + 亮度
 uniform vec4 uLand; uniform vec3 uLandA, uLandB, uLandS; // 远处：x 地面高度 y 楼的多少 z 房子高低 w 0 街区 1 海 2 田野；S：朝哪边是海（xz）、海岸线的宽窄
 /** 场景外面的地：按真实高度算出视线落在哪儿，越远越融进天边的雾里 */
 vec3 farLand(vec3 d, vec3 c, vec3 haze){
@@ -69,16 +93,18 @@ void main(){ vec3 d = normalize(vD); vec3 c = skyGrad(d); float h = d.y; vec2 uv
   if (uSkyP.y > 0. && h > 0.) { vec3 q = d * 90.; vec3 i = floor(q), f = fract(q) - .5; float r = hash12(i.xy + i.z * 37.); float s = step(.985, r) * smoothstep(.35, .05, length(f)) * (.5 + .5 * sin(uTime * (1. + r * 3.) + r * 90.)); c += s * uSkyP.y * vec3(.9, .95, 1.2) * smoothstep(.02, .25, h) * 1.4; }
   float s = dot(d, uSunDir); if (uSkyP.w > 0.) c += vec3(1.6, 1.1, .7) * uSkyP.w * (smoothstep(.9988, .9994, s) * 5. + pow(sat(s), 300.) * .9);
   if (uSkyP.z > 0.) { float m = dot(d, uMoon); float disc = smoothstep(.9990, .9992, m); vec3 md = d - uMoon * m; float cr = vnoise(md.xy * 160. + 3.) * .25; c = mix(c, vec3(1.35, 1.3, 1.1) * (1. - cr), disc * uSkyP.z); c += vec3(.35, .45, .8) * pow(sat(m), 220.) * .6 * uSkyP.z; }
+  if (uMetA.w > 0. && h > 0.) { vec3 ab = uMetB.xyz - uMetA.xyz; float q = sat(dot(d - uMetA.xyz, ab) / max(dot(ab, ab), 1e-6)); float r = length(d - uMetA.xyz - ab * q); c += vec3(1.5, 1.8, 2.4) * uMetA.w * (smoothstep(.0045, .0, r) * pow(1. - q, 1.6) * 2.2 + smoothstep(.02, .0, r) * pow(1. - q, 3.) * .35); }
   if (h > .0) { float v = 1. - pow(h, .62) * 1.04; vec4 k = texture2D(uCloud, vec2(uv.x * 2. + uScroll, v)); vec4 k2 = texture2D(uCloud, vec2(uv.x * 3. - uScroll * .6 + .37, v * .9 + .05)); float fade = smoothstep(.03, .14, h) * smoothstep(1., .62, h);
     float a = sat(k.r * uSkyP.x) * fade; vec3 cc = mix(uCDark, uCLit, k.g * (.75 + .25 * sat(s))); cc += uFogSun * pow(sat(s), 4.) * (1. - k.r * .5) * .9; c = mix(c, cc, k2.b * .4 * fade * min(uSkyP.x, 1.)); c = mix(c, mix(cc, c, .12 + .35 * smoothstep(.3, .05, h)), a);
     if (uSkyP.x > 1.2) c = mix(c, mix(uCDark, uCLit, k2.g * .6 + .2), .55 * smoothstep(.0, .3, h)); }
+  if (uBow.w > 0. && h > -.02) { float a = degrees(acos(clamp(dot(d, uBow.xyz), -1., 1.))), x = (a - 40.) / 3.4; vec3 b = clamp(1. - abs(vec3(x - .82, x - .5, x - .18)) * 3., 0., 1.) * step(0., x) * step(x, 1.); float x2 = (a - 50.) / 4.6; vec3 b2 = clamp(1. - abs(vec3(x2 - .18, x2 - .5, x2 - .82)) * 3., 0., 1.) * step(0., x2) * step(x2, 1.); c += (b * .95 + b2 * .28 + vec3(.05) * smoothstep(40., 30., a)) * uBow.w * smoothstep(-.02, .12, h) * vec3(1.05, .95, 1.1); }
   if (uLand.y >= 0.) { vec3 hz = mix(uHor, uFogCol, .45) + uFogSun * pow(sat(dot(normalize(vec3(d.x, .001, d.z)), uSunDir)), 5.) * .4; if (h < 0.) c = farLand(d, c, hz); if (h < .55) c = skyline(d, c, hz); }
   gl_FragColor = vec4(c * mix(1., .1, uPoolK), 1.); }`;
 
 export class Sky {
   mesh: THREE.Mesh; look = LOOKS.dusk; private rt: THREE.WebGLRenderTarget | null = null; u: Record<string, THREE.IUniform>;
   constructor() {
-    this.u = { ...U, uCloud: { value: null }, uCLit: { value: new THREE.Color() }, uCDark: { value: new THREE.Color() }, uSkyP: { value: new THREE.Vector4() }, uScroll: { value: 0 }, uMoon: { value: new THREE.Vector3(.35, .45, -.82).normalize() }, uLand: { value: new THREE.Vector4(0, -1, 1, 0) }, uLandA: { value: new THREE.Color() }, uLandB: { value: new THREE.Color() }, uLandS: { value: new THREE.Vector3() } };
+    this.u = { ...U, uCloud: { value: null }, uCLit: { value: new THREE.Color() }, uCDark: { value: new THREE.Color() }, uSkyP: { value: new THREE.Vector4() }, uScroll: { value: 0 }, uMoon: { value: new THREE.Vector3(.35, .45, -.82).normalize() }, uLand: { value: new THREE.Vector4(0, -1, 1, 0) }, uLandA: { value: new THREE.Color() }, uLandB: { value: new THREE.Color() }, uLandS: { value: new THREE.Vector3() }, uBow: { value: new THREE.Vector4(0, -1, 0, 0) }, uMetA: { value: new THREE.Vector4() }, uMetB: { value: new THREE.Vector4() } };
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, depthWrite: false, depthTest: true, vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.); gl_Position = p.xyww; }', fragmentShader: SKY_FRAG }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;     // 最后画天空，前面挡住的像素就省了
   }
@@ -89,14 +115,15 @@ export class Sky {
   }
   /** 场景外面远处的样子（见 LAND） */
   land(id: string) { const l = LAND[id]; if (!l) { this.u.uLand.value.y = -1; return; } this.u.uLand.value.set(l.y, l.n ?? .8, l.h ?? 1, l.k === 'sea' ? 1 : l.k === 'field' ? 2 : 0); this.u.uLandA.value.setHex(l.a ?? 0x5f7f4c); this.u.uLandB.value.setHex(l.b ?? 0x8c8a86); if (l.sea) this.u.uLandS.value.set(l.sea[0], l.sea[1], l.sea[2]); else this.u.uLandS.value.set(0, 0, 0); }
-  /** 切换时段：更新全局光照。interior：室内用，雾关掉 */
-  apply(mode: SkyMode, o: { sun?: number[]; interior?: boolean; noSun?: boolean; look?: Partial<Look>; fog?: Partial<Record<'d' | 'h' | 's' | 'm', number>>; lamp?: number } = {}) {
-    const L: Look = { ...LOOKS[mode], ...o.look }; this.look = L; const f = L.fogP;
+  /** 把一份光照写进全局。interior：室内用，雾关掉 */
+  apply(L: Look, o: { sun?: number[]; interior?: boolean; noSun?: boolean; fog?: Partial<Record<'d' | 'h' | 's' | 'm', number>>; lamp?: number; bow?: number } = {}) {
+    this.look = L; const f = L.fogP;
     if (o.sun) (U.uSunDir.value as THREE.Vector3).set(o.sun[0], o.sun[1], o.sun[2]).normalize();
     U.uSunCol.value.copy(L.sun).multiplyScalar(o.noSun ? 0 : 1); U.uSkyCol.value.copy(L.sky); U.uGroundCol.value.copy(L.ground); U.uHor.value.copy(L.hor); U.uZen.value.copy(L.zen); U.uFogCol.value.copy(L.fog); U.uFogSun.value.copy(L.fogSun);
     U.uFog.value.set(o.fog?.d ?? (o.interior ? 0 : f[0]), o.fog?.h ?? f[1], o.fog?.s ?? f[2], o.fog?.m ?? f[3]); U.uLampK.value = L.lamp * (o.lamp ?? 1); U.uFestK.value = L.fest; U.uEmitK.value = L.emit; U.uWet.value = o.interior ? 0 : L.wet;
     layerK.sky.copy(L.sky); layerK.sun.copy(U.uSunCol.value); layerK.lamp = U.uLampK.value; layerK.fest = L.fest; lightVersion.v++;
     this.u.uCLit.value.copy(L.cloudLit); this.u.uCDark.value.copy(L.cloudDark); this.u.uSkyP.value.set(L.cloud, L.stars, L.moon, L.disc);
+    const d = U.uSunDir.value as THREE.Vector3; this.u.uBow.value.set(-d.x, -.12, -d.z, o.bow ?? 0); const q = this.u.uBow.value as THREE.Vector4, n = Math.hypot(q.x, q.y, q.z) || 1; q.x /= n; q.y /= n; q.z /= n;
   }
   update(dt: number) { this.u.uScroll.value += dt * .0011; }
   dispose() { this.rt?.dispose(); this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); }

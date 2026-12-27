@@ -5,10 +5,7 @@ from backstage import amp, guitar
 def pool():
     g = G(); W, D = 2.2, 1.24; g.b(W, .2, D, 'wood', WALNUT, 0, .6, 0, r=.03); g.b(W - .24, .02, D - .24, 'fabric', 0x1f8f7a, 0, .785, 0, col=False); [g.b(.14, .6, .14, 'wood', shade(WALNUT, .8), x * (W / 2 - .16), 0, z * (D / 2 - .16), r=.02) for x in (-1, 1) for z in (-1, 1)]
     [g.add(cyl(.055, .006, 18), 'plain', 0x101014, (x * (W / 2 - .13), .803, z * (D / 2 - .13)), col=False) for x in (-1, 0, 1) for z in (-1, 1)]; [g.b(W - .3, .05, .05, 'wood', shade(WALNUT, 1.15), 0, .8, z * (D / 2 - .09), r=.012, col=False) for z in (-1, 1)]; [g.b(.05, .05, D - .3, 'wood', shade(WALNUT, 1.15), x * (W / 2 - .09), .8, 0, r=.012, col=False) for x in (-1, 1)]
-    k = 0
-    for r in range(4):
-        for i in range(r + 1): g.add(sphere(.029, 14, 9), 'plain', [0xffc83a, 0x2f6fe0, 0xe8403a, 0x7a4ad0, 0xff8a2a, 0x2a9a5a, 0x9a2a3a, 0x1a1a20, 0xffc83a, 0x2f6fe0][k], (.42 + r * .051, .834, (i - r / 2) * .06), a=.15, col=False); k += 1
-    g.add(sphere(.029, 14, 9), 'plain', WHITE, (-.5, .834, .06), a=.15, col=False); g.add(tube([(-1.35, .98, .22), (-.56, .845, .075)], .011, 7, taper=np.linspace(1.3, .6, 2)), 'wood', 0xe8c088, col=False); return g
+    return g
 def projector(): g = G(); g.b(.34, .12, .28, 'plain', 0xf4f4f8, 0, 0, 0, r=.03, a=.6, col=False); g.add(cyl(.045, .04, 18), 'plain', 0x16161c, (.17, .06, .05), rz=-90, a=.2, col=False); g.add(disc(.032, 16), 'emit', 0xcfe4ff, (.212, .06, .05), ry=90, rx=0, em=10, col=False); g.add(tube([(0, .12, 0), (0, .4, 0)], .015, 7), 'metal', STEEL, col=False); return g
 def popcorn():
     g = G(); R_ = 0xe0342c; g.b(.6, .75, .5, 'plain', R_, 0, 0, 0, r=.02, a=.5); [g.add(cyl(.11, .03, 20), 'metal', GOLD, (s * .32, .11, .14), rz=90, col=False) for s in (-1, 1)]; g.b(.6, .04, .5, 'metal', GOLD, 0, .75, 0, r=.008, col=False); g.b(.56, .22, .46, 'plush', 0xfff0c0, 0, .79, 0, r=.06, s=3, col=False); [g.add(sphere(rnd(.018, .03), 8, 6), 'plush', pick([0xfff4d0, 0xffe8a8]), (rnd(-.24, .24), 1.0 + rnd(0, .04), rnd(-.19, .19)), col=False) for _ in range(46)]

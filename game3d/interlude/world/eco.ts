@@ -1,16 +1,17 @@
 // 熊猫币：所有赚的、花的都在这一张表里（docs/INTERLUDE_DESIGN.md「熊猫币」一节是同一份说明）。
 // 定价的想法：开局 50 枚够逛一圈；认真玩一局够吃一顿、坐一趟车；想把家里的大件买齐，要玩两三个小时。
 import { outdoor, saveOutdoor } from '../outdoor/state';
+import { dayKey } from '../outdoor/clock';
 
 export const PRICE = {
-  ticket: 2, can: 1, taiyaki: 2, latte: 3, popcorn: 2, omikuji: 1, box: 1, capsule: 3, claw: 3, puri: 3, goldfish: 2, shooting: 2, rhythm: 2, race: 2, bill: 1, party: 10,
+  ticket: 2, can: 1, taiyaki: 2, latte: 3, popcorn: 2, omikuji: 1, box: 1, capsule: 3, claw: 3, puri: 3, ramen: 4, fries: 3, cone: 2, goldfish: 2, shooting: 2, rhythm: 2, race: 2, bill: 1, party: 10,
   med: { happy: 2, sleep: 3, back: 4 }, organ: 5, yam: 2, cookie: 1, mask: 8,
 } as const;
 /** 周边店：[物品, 价钱]。买了直接摆进家里（或者能戴） */
 export const GOODS: readonly (readonly [string, number])[] = [['tank:bubble', 12], ['tank:castle', 25], ['home:neon', 45], ['home:star', 50], ['wear:crown', 60], ['home:disco', 70], ['home:kimo', 90], ['home:train', 120]];
 
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
-const book = () => { const o = outdoor(), t = today(); if (o.daily?.d !== t) o.daily = { d: t, n: {} }; return o.daily!.n; };
+/** 「今天」按游戏里的日子算 */
+const book = () => { const o = outdoor(), t = dayKey(); if (o.daily?.d !== t) o.daily = { d: t, n: {} }; return o.daily!.n; };
 /** 街上的小活（踢罐、荡秋千、送快递……）：一天里前几次给全额，之后只给三分之一，免得一直刷同一件 */
 export function chore(key: string, n: number, full = 3) { if (n <= 0) return 0; const b = book(), k = (b[key] = (b[key] ?? 0) + 1); saveOutdoor(); return k <= full ? n : Math.max(1, Math.round(n / 3)); }
 /** 每天第一次赢：多给一份。返回多给几枚（不是第一次就是 0） */
