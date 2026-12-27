@@ -15,7 +15,7 @@ import { synthNoise, synthTone } from '../../../core/audio';
 type Staff = keyof typeof WORK;
 interface Post { a: string; spot: string; ry: number; clip: 'Sitting_Idle_Loop' | 'Idle_Loop'; seat?: boolean; r: number }
 const AT: Record<Staff, Post> = {
-  ludis: { a: 'office', spot: 'ludis', ry: -90, clip: 'Sitting_Idle_Loop', seat: true, r: 2.15 }, ling: { a: 'clinic', spot: 'ling', ry: 0, clip: 'Idle_Loop', r: 2.2 },
+  ludis: { a: 'office', spot: 'ludis', ry: -90, clip: 'Sitting_Idle_Loop', seat: true, r: 3.3 }, ling: { a: 'clinic', spot: 'ling', ry: 0, clip: 'Idle_Loop', r: 2.2 },
   nanting: { a: 'agency', spot: 'nanting', ry: 180, clip: 'Sitting_Idle_Loop', seat: true, r: 1.9 }, rinco: { a: 'town', spot: 'rinco', ry: 25, clip: 'Idle_Loop', r: 1.25 },
 };
 /** 露蒂丝有时不在院长办公室，跑到事务所去了 */
