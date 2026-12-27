@@ -59,11 +59,11 @@ for (const s of ['l', 'r'] as const) {
 // ---------- 演员 ----------
 export type Clip = 'Idle_Loop' | 'Idle_Talking_Loop' | 'Walk_Loop' | 'Jog_Fwd_Loop' | 'Interact' | 'PickUp_Table' | 'Sitting_Enter'
   | 'Sitting_Idle_Loop' | 'Sitting_Exit' | 'Sitting_Talking_Loop' | 'Seiza_Loop' | 'Lie_Loop' | 'Hammock_Loop' | 'Fixing_Kneeling' | 'Dance_Loop' | 'Crouch_Idle_Loop'
-  | 'Walk_Carry_Loop' | 'Yes' | 'Idle_No_Loop' | 'Chest_Open' | 'Idle_FoldArms_Loop' | 'Consume' | 'Wave' | 'Bow' | 'Cheer' | 'Pose_Peace' | 'Pose_Peace2' | 'Pose_Paws' | 'Pose_Cheek' | 'Pose_Heart' | 'Pose_Point';
+  | 'Walk_Carry_Loop' | 'Yes' | 'Idle_No_Loop' | 'Chest_Open' | 'Idle_FoldArms_Loop' | 'Consume' | 'Wave' | 'Bow' | 'Cheer' | 'Pose_Peace' | 'Pose_Peace2' | 'Pose_Paws' | 'Pose_Cheek' | 'Pose_Heart' | 'Pose_Point' | 'Pose_Hug';
 
 const _q = new THREE.Quaternion();
 /** 每个人的仪态：豆沙蹦蹦跳跳、小室文静、薰活泼爱背着手 */
-export const STYLE: Record<Who, Style> = {
+export const STYLE: Record<Who | 'xiaodou', Style> = {
   dousha: { gap: .038, toe: 8, open: 19, rest: ['side'], lively: 1.2, bounce: 1.2, front: .19, swing: .5, lapz: .4 },
   shitsu: { gap: .036, toe: 3, open: 8, rest: ['front', 'hold', 'side'], lively: .7, bounce: .8, front: .135, lap: .018, lapz: .52 },
   kaoru: { gap: .038, toe: 6, open: 15, rest: ['back', 'side', 'front'], lively: 1.3, bounce: 1.1, front: .18 },
@@ -71,6 +71,7 @@ export const STYLE: Record<Who, Style> = {
   ludis: { gap: .034, toe: 5, open: 9, rest: ['hold', 'front', 'back'], lively: .6, bounce: .7, front: .16 },
   rinco: { gap: .034, toe: 2, open: 7, rest: ['front', 'hold'], lively: .75, bounce: .85, front: .15 },
   nanting: { gap: .04, toe: 7, open: 14, rest: ['side', 'back', 'hold'], lively: 1, bounce: 1, front: .17 },
+  xiaodou: { gap: .05, toe: 5, open: 13, rest: ['side'], lively: .3, bounce: .5, front: .15, fid: [2] },
   ling: { gap: .034, toe: 3, open: 8, rest: ['side', 'front'], lively: .45, bounce: .6, front: .15 },
 };
 export class Actor {

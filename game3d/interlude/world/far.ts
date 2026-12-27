@@ -16,6 +16,8 @@ import { openInstrument, type Kind } from './instruments';
 import { bone } from './ik';
 import { COMMON } from '../gfx/glsl';
 import { U } from '../gfx/env';
+import { updateCharLight } from '../gfx/toon';
+import type { Actor } from '../cast';
 import { synthNoise, synthTone } from '../../../core/audio';
 
 export const CAPSULES = ['迷你熊猫', '小企鹅钥匙扣', '橘子挂件', '迷你马桶', '猫耳发箍', '小星星徽章', '电视头小豆', '迷你麦克风'];
@@ -76,7 +78,9 @@ export function setupFar(w: World): FarCtl {
 
   // ======================================================== 终点站
   const leave = () => { w.card('坐反方向的车回去吧。'); w.later(.8, () => home('terminus')); }; w.inter('terminus', 'door', 1.2, 'play', leave); w.inter('terminus', 'door2', 1.2, 'play', leave); w.examine('terminus', 'board', 1.2, '时刻屏上的字一跳一跳的，怎么看都看不清是哪一站。');
-  w.onEnter(id => { if (id === 'terminus') { const t = w.dyn('tv'); if (t) t.visible = true; } }); w.tick('terminus', () => { for (let i = 0; i < 12; i++) { const l = w.dyn('light' + i); if (l) l.visible = Math.sin(w.t * 7 + i * 13.1) > -.9 || Math.random() > .2; } for (let i = 0; i < 12; i++) for (const k of ['psd', 'td']) { const d = w.dyn(k + i); if (d) d.position.x = d.userData.at[0] + d.userData.sd * .6; } const tv = w.dyn('tv'); if (tv?.visible && near(w.S.tv, 6)) { tv.visible = false; synthNoise(.6, .08, 4000, 1); w.flash('#fff', .8); if (!o.terminusSeen) { o.terminusSeen = true; saveOutdoor(); } w.later(.7, () => w.card('……刚才站台那头，是不是站着谁？')); } });
+  // 站台尽头那位：电视头小豆，抱着熊猫站着。走近了就不见
+  let xd: Actor | null = null, xdIn: Promise<unknown> | null = null, waved = false; const xdHome = () => { if (!xd) return; if (xd.object.parent !== w.stage.scene) w.stage.scene.add(xd.object); const p = w.S.tv; xd.object.position.set(p?.x ?? 13.2, 0, p?.z ?? -.8); xd.object.rotation.y = -Math.PI / 2; xd.object.visible = true; xd.current = ''; xd.play('Pose_Hug', { fade: 0 }); xd.settle(); waved = false; };
+  w.onEnter(id => { if (id !== 'terminus') { if (xd) xd.object.visible = false; return; } xdIn ??= import('../cast').then(m => m.loadAlt('alt_xiaodou.glb', m.STYLE.xiaodou)).then(a => { xd = a; a.object.traverse(m => { const g = m as THREE.Mesh; if (g.isMesh && /Glow|发光/.test(g.name + (g.material as THREE.Material).name + (g.parent?.name ?? ''))) g.material = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x9cc6ff).multiplyScalar(1.7) }); }); }).catch(() => {}); void xdIn.then(() => { if (w.area === 'terminus') xdHome(); }); }); w.tick('terminus', dt => { for (let i = 0; i < 12; i++) { const l = w.dyn('light' + i); if (l) l.visible = Math.sin(w.t * 7 + i * 13.1) > -.9 || Math.random() > .2; } for (let i = 0; i < 12; i++) for (const k of ['psd', 'td']) { const d = w.dyn(k + i); if (d) d.position.x = d.userData.at[0] + d.userData.sd * .6; } if (xd?.object.visible) { updateCharLight(xd.light, w.A, V(xd.object.position.x - 2.4, .2, xd.object.position.z + .6), 1 / 60); xd.update(Math.min(.05, dt)); if (!waved && near(w.S.tv, 12)) { waved = true; xd.play('Wave', { loop: false, done: () => { xd!.current = ''; xd!.play('Pose_Hug'); } }); } } if (xd?.object.visible && near(w.S.tv, 6)) { xd.object.visible = false; synthNoise(.6, .08, 4000, 1); w.flash('#fff', .8); if (!o.terminusSeen) { o.terminusSeen = true; saveOutdoor(); } w.later(.7, () => w.card('……刚才站台那头，是不是站着谁？')); } });
 
   // ======================================================== 商店街
   w.inter('shotengai', 'exit', 1.3, 'play', () => home('shotengai')); w.tick('shotengai', dt => { if (w.me.y < -1.2 && !w.going2 && !w.modal) home('shotengai'); busStep(dt); });

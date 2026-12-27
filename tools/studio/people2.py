@@ -7,13 +7,13 @@ def fold(n, k=.1, a=.3): return lambda u, v: 1 - k * (.5 + .5 * np.sin(u * 6.283
 def lined(s, m, cell, inner='#d8d2e2', gap=.0035, D=None):
     """外面 + 往里缩一点的里衬"""
     m = s.add(m, cell, D); i = m.copy().flip(); i.P = i.P + i.N * gap; i.D = m.D.copy(); i.T = np.full_like(i.T, .5); s.add(i, s.atlas.cell(16, 16, flat(inner))); return m
-def torso(s, y0, y1, x, off, cell, open=None, sub=1, w=.32, inner=None):
+def torso(s, y0, y1, x, off, cell, open=None, sub=1, w=.32, inner=None, plain=False):
     """贴身上衣。open(y)=前襟开多宽（米）"""
     def ins(P):
         d = np.min([P[:, 1] - y0, y1 - P[:, 1], x - np.abs(P[:, 0])], 0)
         if open is not None: g = np.array([open(y) for y in P[:, 1]]); d = np.where(P[:, 2] > .012, np.minimum(d, np.abs(P[:, 0]) - g), d)
         return d
-    m = s.b.shell(ins, off if callable(off) else (lambda P: np.full(len(P), off)), sub); back = m.P[:, 2] < -.005; m.T = np.stack([np.where(back, np.where(m.P[:, 0] > 0, .985, .015), np.clip(.5 + m.P[:, 0] / w, 0, 1)), (y1 - m.P[:, 1]) / (y1 - y0)], 1); return lined(s, m, cell, inner) if inner else s.add(m, cell)
+    m = s.b.shell(ins, off if callable(off) else (lambda P: np.full(len(P), off)), sub); back = m.P[:, 2] < -.005; m.T = np.stack([np.where(back, np.where((m.P[:, 0] > 0) | plain, .985, .015), np.clip(.5 + m.P[:, 0] / w, 0, 1)), (y1 - m.P[:, 1]) / (y1 - y0)], 1); return lined(s, m, cell, inner) if inner else s.add(m, cell)
 def skirt(s, y0, y1, flare, cell, nc=10, gap=0., pleat=(12, .008), off=.016, name='skirt', rows=20, na=73, inner='#cfc6da', back=0., wave=0., leg=.82):
     """裙摆/衣摆：从腰往下放，nc 条摆动骨骼。gap=正前方开口（弧度，0=一整圈）"""
     b = s.b; w_ = b.ring(min(y0, .985)); hip = np.maximum(b.ring(.86, hull=True), b.ring(.92, hull=True)); g = lambda y: gap * lerp(1, 1.35, sm(.95, y1, y)) if gap else 0.

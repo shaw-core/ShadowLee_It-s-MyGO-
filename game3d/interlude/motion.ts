@@ -127,6 +127,7 @@ export class Motion {
   private snapPose(w: Pose, c: string) {
     const [A, B] = w.arm, at = (a: Arm, i: number, x: number, y: number, z: number, hx: number, hy: number, hz: number, cu: number, tw: number, v = 0) => { this.reachHead(a, i, 1, x, y, z); a.h.set(hx, hy, hz); a.c = cu; a.t = tw; a.v = v; }, t = this.t;
     w.hd.y = wob(t * .3, 9) * 2 * D2R;
+    if (c === 'Pose_Hug') { at(B, 1, .1, -.425, .245, -.95, .22, .0, .65, .5); B.e.set(.7, -1, -.2); w.hd.z = wob(t * .35, 3) * 7 * D2R + 4 * D2R; w.hd.x = 2 * D2R; return; }
     if (c === 'Pose_Peace') { at(A, 0, .232, -.1, .13, .16, 1, .05, .3, 1.35, 1); w.hd.z = -9 * D2R; w.sp.z = -3 * D2R; }
     else if (c === 'Pose_Peace2') { for (const i of [0, 1]) at(w.arm[i], i, .165, -.03, .12, -.35, 1, .05, .3, 1.35, 1); w.hd.x = 2 * D2R; }
     else if (c === 'Pose_Paws') { for (const i of [0, 1]) { at(w.arm[i], i, .135, -.15 + (i ? .035 : 0) + Math.sin(t * 3 + i * 3) * .006, .16, -.1, .75, .7, 1.25, 1.2); w.arm[i].e.set(.7, -1, .1); } w.hd.z = 10 * D2R; w.sp.z = 3 * D2R; }
