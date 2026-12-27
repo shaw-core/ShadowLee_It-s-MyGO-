@@ -50,7 +50,7 @@ const WETTABLE = new Set(['asphalt', 'concrete', 'paver', 'cobble', 'stonewall',
 const FUZZ = new Set(['plush', 'fabric']); const NOTEX = new Set(['emit', 'glass', 'mirror', 'plain0']);
 export interface LmSet { sky: THREE.Texture; sun: THREE.Texture; lamp: THREE.Texture; fest: THREE.Texture | null; r: THREE.Vector4; }
 export async function envMaterial(name: string, lm: LmSet | null, outdoor: boolean, planar?: string) {
-  const b = name.split('.')[0]; const def: Record<string, any> = { UV0: '32.0', SOFT: outdoor ? '1.6' : '2.6' }; const u: Record<string, any> = { ...U };
+  const b = name.split('.')[0]; const def: Record<string, any> = { UV0: '32.0', SOFT: outdoor ? '1.6' : '2.6' }; if (outdoor) def.OUTDOOR = 1; const u: Record<string, any> = { ...U };
   const atlas = b === 'decal' || b === 'decal_e', noLm = ['emit', 'decal_e', 'screen', 'glass', 'leaf', 'water', 'cloth_a'].includes(b) || !lm;
   let map: THREE.Texture | null = null, nrm: THREE.Texture | null = null;
   if (b === 'mirror') def.MIRROR = 1; else if (b === 'glass') def.GLASS = 1; else if (b === 'emit') { /* 纯色 */ } else if (b === 'water') { def.WATER = 1; nrm = await loadTex('mat/water_n.webp', false); }

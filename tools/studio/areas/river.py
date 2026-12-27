@@ -49,7 +49,7 @@ def build():
     for _ in range(170):
         x = rnd(-28, 28); z = rnd(-9.5, -8.3)
         if abs(x) < 3.4: continue
-        h = rnd(.7, 1.5); q = leaf_blade(h, .03, rnd(.3, .8)); a.add(q, 'plain', vary(0x9ab050, .2), (x, -2.4, z), ry=rnd(0, 360), a=1.2, col=False, tag='nolm'); _ % 3 == 0 and a.add(sphere(.035, 7, 6, 2.6), 'plush', 0xc89a5a, (x, -2.3 + h * 1.05, z), col=False, tag='nolm')
+        h = rnd(.7, 1.5); q = leaf_blade(h, .03, rnd(.3, .8)); a.add(q, 'plain', vary(0x9ab050, .2), (x, -2.4, z), ry=rnd(0, 360), a=1.2, col=False, tag='nolm'); _ % 3 == 0 and (a.add(sphere(.035, 7, 6, 2.6), 'plush', 0xc89a5a, (x, -2.3 + h * 1.05, z), col=False, tag='nolm'), a.add(tube([(x, -2.4, z), (x, -2.3 + h * 1.05, z)], .009, 5), 'plain', 0x8aa050, col=False, tag='nolm'))
     # 桥（左边远处）、对岸堤坝 + 电车线 + 住宅
     BZ0, BZ1 = 4.9, -40.0; by = lambda t: -.02 + 1.55 * np.sin(np.pi * t); br = G(); bz = lambda t: BZ0 + (BZ1 - BZ0) * t
     br.add(grid(lambda u, v: ((u - .5) * 4.6, by(v), bz(v)), 2, 26, 4.6, 45), 'asphalt', 0xc8c8d0, col=False); br.add(grid(lambda u, v: ((.5 - u) * 4.6, by(v) - .55, bz(v)), 2, 26, 4.6, 45), 'concrete', 0xc8c4b8, col=False)

@@ -142,6 +142,9 @@ void main(){
   irr += dec(uLmFest, uLmR.w) * uFestK;
   #endif
   irr *= 1. + clamp(dot(n - ng, normalize(vec3(0., .8, 0.) + uSunDir * .5 + V * .5)), -.5, .6) * .9;
+  #ifdef OUTDOOR
+  if (vLm.x + vLm.y < 2e-5) { irr = mix(uSkyCol * .5, uSkyCol * .9, n.y * .5 + .5) + uSunCol * .1; skyVis = .6; }   // 不进光照贴图的小花小草：用天光，不去读贴图角上的黑点
+  #endif
 #else
   #ifdef LEAF
   irr = mix(uSkyCol * .62, uSkyCol * 1.05, n.y * .5 + .5) + uSunCol * .1;
