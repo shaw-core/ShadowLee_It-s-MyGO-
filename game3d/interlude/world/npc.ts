@@ -9,7 +9,7 @@ const crowd = () => clock().w === 'fest' && between(17, .5) ? 1 : late() ? .18 :
 /** 会跟着钟点来来去去的地方；店里的店员、上班的不算 */
 const OUT = new Set(['town', 'shotengai', 'beach', 'gugu', 'river', 'subway', 'car', 'cafe', 'record', 'arcade']);
 
-interface N { g: THREE.Group; ry: number; x: number; y: number; z: number; ph: number; walk?: [number, number][]; i: number; v: number; turn: number; look: number; /** 圆滚滚的粉丝团子：蹦着走，落地会压扁一下 */ blob: boolean; push: { x: number; y: number; z: number; r: number } }
+interface N { g: THREE.Group; ry: number; x: number; y: number; z: number; ph: number; walk?: [number, number][]; i: number; v: number; turn: number; look: number; /** 圆滚滚的粉丝团子：蹦着走，落地会压扁一下 */ blob: boolean; push: { x: number; y: number; z: number; r: number }; veil?: number }
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export class Npcs {
   list: N[] = []; /** 暂时不归这里管的（上台演出的乐队、坐着的客人） */ held = new Set<string>();
@@ -30,11 +30,13 @@ export class Npcs {
       if (!n.g.visible) continue; if (this.held.has(n.g.name)) continue; const dx = me.x - n.x, dz = me.z - n.z, d = Math.hypot(dx, dz), same = Math.abs(me.y - n.y) < 1;
       if (n.walk) {
         const q = n.walk[n.i], ax = q[0] - n.x, az = q[1] - n.z, L = Math.hypot(ax, az); let go = 1; if (same && d < 1.1 && (dx * ax + dz * az) / (d * L + 1e-3) > .2) go = 0; for (const o of this.list) if (o !== n && o.walk && go) { const ex = o.x - n.x, ez = o.z - n.z, e = Math.hypot(ex, ez); if (e < .8 && (ex * ax + ez * az) / (e * L + 1e-3) > .5) go = o.ph < n.ph ? .15 : 1; }
-        n.v += (go * (.62 + (n.ph % 1) * .25) - n.v) * Math.min(1, dt * 5); if (L < .15) n.i = (n.i + 1) % n.walk.length; else { n.x += ax / L * n.v * dt; n.z += az / L * n.v * dt; } const want = go ? Math.atan2(ax, az) : Math.atan2(dx, dz); n.turn += wrap(want - n.turn) * Math.min(1, dt * 5); const s = n.v * 9.5; n.ph += dt * s; if (n.blob) { const m = Math.min(1, n.v * 2), h = Math.abs(Math.sin(n.ph * .62)), q = (.07 - Math.max(0, .35 - h) * .5) * m; n.g.position.set(n.x, n.y + h * .13 * m, n.z); n.g.rotation.set(0, n.turn, 0); n.g.scale.set(1 - q * .6, 1 + q, 1 - q * .6); } else { n.g.position.set(n.x, n.y + Math.abs(Math.sin(n.ph)) * .035 * Math.min(1, n.v * 2), n.z); n.g.rotation.set(0, n.turn, Math.sin(n.ph) * .05 * Math.min(1, n.v * 2)); n.g.scale.y = 1 - Math.abs(Math.cos(n.ph)) * .02; }
+        n.v += (go * (.62 + (n.ph % 1) * .25) - n.v) * Math.min(1, dt * 5); if (L < .15) n.i = (n.i + 1) % n.walk.length; else { n.x += ax / L * n.v * dt; n.z += az / L * n.v * dt; } const want = go ? Math.atan2(ax, az) : Math.atan2(dx, dz); n.turn += wrap(want - n.turn) * Math.min(1, dt * 5); const s = n.v * 9.5; n.ph += dt * s; if (n.blob) { const m = Math.min(1, n.v * 2), h = Math.abs(Math.sin(n.ph * .62)), q = (.07 - Math.max(0, .35 - h) * .5) * m; n.g.position.set(n.x, n.y + h * .13 * m, n.z); n.g.rotation.set(0, n.turn, 0); n.g.scale.set(1 - q * .6, 1 + q, 1 - q * .6); } else { n.g.position.set(n.x, n.y + Math.abs(Math.sin(n.ph)) * .035 * Math.min(1, n.v * 2), n.z); n.g.rotation.set(0, n.turn, Math.sin(n.ph) * .05 * Math.min(1, n.v * 2)); n.g.scale.set(1, 1 - Math.abs(Math.cos(n.ph)) * .02, 1); }
       } else {
         const near = same && d < 2; const want = near ? n.ry + THREE.MathUtils.clamp(wrap(Math.atan2(dx, dz) - n.ry), -1.1, 1.1) : n.ry + Math.sin(t * .35 + n.ph * 3) * .16; n.turn += wrap(want - n.turn) * Math.min(1, dt * 3.4); if (near && n.look <= 0) { n.look = 7; this.w.tween(n.blob ? .42 : .32, k => { n.g.position.y = n.y + Math.sin(k * Math.PI) * (n.blob ? .14 : .06); }); } if (!near) n.look -= dt;
         n.g.rotation.y = n.turn; n.g.rotation.z = Math.sin(t * 1.1 + n.ph) * .012; const b = Math.sin(t * 2.1 + n.ph * 2) * (n.blob ? .028 : .011); n.g.scale.set(1 - b * .5, 1 + b, 1 - b * .5);
       }
+      // 坐下、拍照这类固定镜头：走到镜头和豆沙中间的团子先缩起来，不挡脸
+      let hide = false; const ov = this.w.player.over; if (ov && this.w.modal) { const cx = ov.pos.x, cz = ov.pos.z, bx = me.x - cx, bz = me.z - cz, L2 = bx * bx + bz * bz, k = L2 > .5 ? ((n.x - cx) * bx + (n.z - cz) * bz) / L2 : -1; hide = k > -.05 && k < 1 && Math.hypot(cx + bx * k - n.x, cz + bz * k - n.z) < .62 && d > .5 && Math.min(ov.pos.y, me.y + .9) < n.y + 1.7; } n.veil = Math.max(0, Math.min(1, (n.veil ?? 0) + (hide ? dt : -dt) * 5)); if (n.veil > 0) n.g.scale.multiplyScalar(Math.max(.001, 1 - n.veil * n.veil));
       n.push.x = n.x; n.push.z = n.z; n.push.y = n.y; P.push(n.push);
     }
     for (const r of this.w.home?.pushers() ?? []) P.push(r);

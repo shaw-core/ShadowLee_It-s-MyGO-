@@ -11,7 +11,7 @@ def bigbed():
     def throw(x0, x1, c, k):
         def f(u, v): x = x0 + (x1 - x0) * u; e = np.clip((np.abs(x) - .95) / .14, 0, 1); return x, .664 - .24 * e ** 2 + .02 * np.sin(x * 9 + k) + .012 * np.sin(v * 9 + k), .30 + .52 * v + .03 * np.sin(x * 5 + k)
         g.add(grid(f, 18, 8, 1.0, .5, two=True), 'fabric', c, col=False); g.b(.98, .03, .05, 'fabric', shade(c, .85), (x0 + x1) / 2 * .97, .575, .85, r=.012, col=False) if False else None
-    throw(-1.09, .03, 0x5a9ae8, 0); throw(-.03, 1.09, 0xf0905a, 2.2); [g.add(cushion(c, .36, .36), None, at=(x, .74, -.52), rx=66) for x, c in ((-.42, 0xffd45a), (.5, 0xf6b8c8))]; return g
+    throw(-1.09, .03, 0x5a9ae8, 0); throw(-.03, 1.09, 0xf0905a, 2.2); return g
 def kidbed():
     """床头是熊猫脸的小床"""
     g = G(); W_ = 0xfffaf2; g.add(bed(1.02, 1.75, 0x7ab8f0, 0xffffff, W_), None); z = -.92; A = lambda *a_, **k: g.add(*a_, col=False, **k); A(sphere(.47, 34, 20, .84), 'plain', 0xffffff, (0, .98, z), sc=(1, 1, .16), a=.6)

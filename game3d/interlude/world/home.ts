@@ -43,7 +43,7 @@ export interface HomeCtl { ready: Promise<void>; hidden: boolean; kaoruFree: boo
 export function setupHome(w: World): HomeCtl {
   const loading = new Map<Who, Promise<Actor | null>>();
   const o = outdoor(); let speaker: Who = 'shitsu'; const pos = Object.fromEntries(EVERYONE.map(k => [k, null])) as Record<Who, Spot | null>, OTHERS = EVERYONE.slice(1); let meta: Meta = loadMeta(); let phase: 'play' | 'after' | 'done' = 'play', first = true;
-  if (import.meta.env.DEV) (window as any).__home = { pos, put, roam, sleep, hours, vis: (k: Who) => !!actorOf(w, k)?.object.visible, o };
+  if (import.meta.env.DEV) (window as any).__home = { photo: () => { phase = 'after'; put('shitsu', SH[0]); trail(); photo(); }, pos, put, roam, sleep, hours, vis: (k: Who) => !!actorOf(w, k)?.object.visible, o };
   const ctl: HomeCtl = { ready: Promise.resolve(), hidden: false, get kaoruFree() { return !!outdoor().kaoru; }, bubbleAt, pushers, dispose, sayBy, cards: () => cards(), throne: () => throne(), run: null, ship: null, get phase() { return phase; }, cardGame: null, releaseKaoru, invite, guest, put, get party() { return st.party.on; }, endParty: () => st.end() } as HomeCtl;
   ensureStyles();
   ctl.ready = Promise.all(living().map(guest)).then(() => {});
@@ -109,7 +109,7 @@ export function setupHome(w: World): HomeCtl {
   }, () => !w.carry);
   /** 躺下、关灯，翻到第二天早上（或者只眯两个钟头） */
   function sleep(nap: boolean) {
-    const me = w.dousha, rest = w.S.lieD; w.player.goal = null; w.sitAt(me, rest, Math.PI / 2, 'Lie_Loop'); mood(w, 'dousha', 'sleep'); if (!nap && phase !== 'after' && !st.party.on && !st.asleep('shitsu')) { put('shitsu', SH_BED); mood(w, 'shitsu', 'sleep'); }
+    const me = w.dousha, rest = w.S.lieD; w.player.goal = null; w.player.heading = Math.PI / 2; w.sitAt(me, rest, Math.PI / 2, 'Lie_Loop'); mood(w, 'dousha', 'sleep'); if (!nap && phase !== 'after' && !st.party.on && !st.asleep('shitsu')) { put('shitsu', SH_BED); mood(w, 'shitsu', 'sleep'); }
     w.camTo(V(3.5, 2.05, -1.75), V(.75, .62, -3.35), 44, 2.2); let t = 0, dim = 1, gone = false; if (!nap) w.card(pick(SLEEP.zz)); synthTone(392, .5, 'sine', .03, 330, .3); synthTone(330, .7, 'sine', .03, 262, .9);
     w.setModal({ hud: false, music: null, update: dt => { t += dt; if (!nap && dim > .12) { dim = Math.max(.12, dim - dt * .5); w.stage.light(o.mode, { lamp: dim } as any); } if (t < (nap ? 1.6 : 2.9) || gone) return; gone = true; const c = clock(); void w.time.to(nap ? Math.min(at(18), c.t + 120) : at(7, 30), undefined, () => { w.endModal(); }).then(() => { const c2 = clock(), L = living().slice(1).filter(k => o.visit?.includes(k)); w.later(1.2, () => { w.card(nap ? pick(SLEEP.naps) : c2.w === 'rain' ? SLEEP.rain : c2.w === 'fest' ? SLEEP.fest : pick(SLEEP.morning)); if (!nap && L.length) w.later(3.2, () => { if (!w.modal) w.card(SLEEP.guests); }); }); }); }, end: () => { mood(w, 'dousha', 'idle'); w.camFree(true); w.player.place(w.S.bed, Math.PI / 2); me.current = ''; me.play('Idle_Loop', { fade: 0 }); } });
   } w.inter('house', 'sofaIn', .7, 'bed', () => { bounce(coseat('tv'), -Math.PI / 2, w.S.sofaIn, () => void watch('tv')); if (pos.shitsu?.a === 'house') sayBy('shitsu', SB.sofaBounce); }, () => phase !== 'after' && !w.carry);
@@ -215,7 +215,7 @@ export function setupHome(w: World): HomeCtl {
     const m = await import('./bili'); if (w.modal || w.going2) return;
     await w.fade('play', () => { const S = SH[k === 'tv' ? 0 : 5]; if (pos.shitsu && HOME.includes(pos.shitsu.a) && phase !== 'after' && !st.asleep('shitsu') && !st.party.on) put('shitsu', S); for (const x of ['kaoru', 'ludis', 'rinco', 'nanting', 'ling'] as const) { const q = pos[x]; if (q && q.a === S.a && q.seat && Math.hypot(q.p[0] - S.p[0], q.p[2] - S.p[2]) < 1.4) put(x, KA[1]); } m.openScreen(w, k, { seat: { at: coseat(k), ry: k === 'tv' ? -90 : 90, back: w.S.sofaIn } }); });
   }
-  let tvSeen = false; const tvAct = () => { w.face(V(2.9, 1, -1.75)); if (!tvSeen) { tvSeen = true; w.card(EX.tv); w.reach(); return; } void watch('tv'); };
+  const tvAct = () => { w.face(V(2.9, 1, -1.75)); w.reach(); void watch('tv'); };
   w.inter('house', 'tv', 1, 'play', tvAct); w.inter('base', 'screen', 1.6, 'play', () => void watch('cinema')); w.inter('base', 'sofaIn', 1, 'seat', () => { w.sit(coseat('cinema'), Math.PI / 2, w.S.sofaIn, { cam: { pos: V(6.1, 2.6, -4.5), look: V(13.9, 2.9, -4.5), fov: 52 }, hint: BILI.movie, ask: () => void watch('cinema') }); });
   w.inter('base', 'pop', .9, 'hand', () => { if (!w.pay(PRICE.popcorn)) return; w.face(w.S.pop.clone().add(V(0, 0, -.6))); w.oneShot('Consume', 1.4); for (let i = 0; i < 7; i++) synthNoise(.03, .04, 2400, 1, i * .09); w.gain('popcorn'); }); w.inter('base', 'vending', .9, 'hand', () => w.town.gacha(false));
   w.inter('house', 'display', 1, 'star', () => { w.cover(close => void import('./bag').then(async m => { await m.bagReady; m.openShelf(w, close); }).catch(() => close())); }); w.onEnter(id => { if (id === 'house') void import('./bag').then(async m => { await m.bagReady; if (w.area === 'house') m.drawShelf(w); }); });

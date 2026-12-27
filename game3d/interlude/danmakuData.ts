@@ -316,7 +316,7 @@ export const RIVALS: Record<string, { name: string; title: string; cards: Card[]
   dousha: { name: '李豆沙', title: '今天换你来播', cards: [card('竹符「竹林小路」', 'bamboo'), card('墨镜「全反射」', 'mirror'), card('星符「旋转的银河」', 'galaxy', 130), card('花符「豆沙色的花」', 'flower', 150, 36)] },
   ludis: { name: '露蒂丝', title: '线上问诊', cards: [card('处方「一日三次」', 'dose'), card('缝合「十字针脚」', 'stitch'), card('忘却「艾宾浩斯曲线」', 'forget', 130), card('「院长查房」', 'rounds', 150, 36)] },
   rinco: { name: '秋凛子', title: '神社今天很闲', cards: [card('枫符「秋风一阵」', 'maple'), card('御币「四方结界」', 'barrier'), card('铃符「三声铃」', 'bell', 130), card('「落叶扫不完」', 'broom', 150, 36)] },
-  nanting: { name: '南町', title: '耳朵很灵的侦探', cards: [card('侦探「放大镜」', 'lens'), card('夜符「通宵蹲点」', 'stakeout'), card('「线索都在这里」', 'web', 140, 34)] },
+  nanting: { name: '南町', title: '从诊所调来的侦探前台', cards: [card('侦探「放大镜」', 'lens'), card('夜符「通宵蹲点」', 'stakeout'), card('「线索都在这里」', 'web', 140, 34)] },
   ling: { name: '病院坂灵', title: '您是第一位', cards: [card('挂号「请等叫号」', 'queue'), card('「白色回廊」', 'corridor'), card('处方「一日三次」', 'dose', 140, 34)] },
 };
 export const rivalBoss = (who: string, full = true): BossDef | null => { const r = RIVALS[who]; return r ? { name: r.name, title: r.title, kimo: false, fan: -1, elite: false, who, talk: who, cards: full ? r.cards : r.cards.slice(0, 3) } : null; };

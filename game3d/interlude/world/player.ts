@@ -9,9 +9,13 @@ const ARM = [[0, 0], [.16, .1], [-.16, .1], [.16, -.1], [-.16, -.1]] as const;
 const FAR = 999, V3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const DOWN = new THREE.Vector3(0, -1, 0);
+/** 镜头设置，单独存一份。turn 拖动时转多快，dist 离人多远，follow 走路时镜头自己转到身后（默认不转，容易晕） */
+export const CAM0 = { turn: 1, dist: 3.1, follow: false }; const CAMKEY = 'shadowlee.interlude.camera'; const lim = THREE.MathUtils.clamp;
+export const CAM = { ...CAM0 }; try { const v = JSON.parse(localStorage.getItem(CAMKEY) ?? '{}'); if (v.turn > 0) CAM.turn = lim(+v.turn, .3, 2); if (v.dist > 0) CAM.dist = lim(+v.dist, 1.7, 6.5); CAM.follow = v.follow === true; } catch { /* 存坏了就用默认 */ }
+export const saveCam = () => { try { localStorage.setItem(CAMKEY, JSON.stringify(CAM)); } catch { /* 存不了就算了 */ } };
 export class Player {
   /** 物理位置；画出来的人在竖直方向上会稍微滞后一点，上下台阶才不会一格一格跳 */ at = new THREE.Vector3(); private vy = 0; private safe = new THREE.Vector3(); ground = true; v = 0; heading = 0; moving = false; running = false; goal: THREE.Vector3 | null = null; private stuck = 0; private stepT = 0;
-  yaw = 0; pitch = .3; dist = 3.1; private cur = 3.1; look = new THREE.Vector3(); private idleLook = 9; private lift = 0; /** 平滑过的背后空间、想抬多高（和等了多久）、收近后稳住的时间、被挡住多久了、自动转向的速度 */ private room = 3.1; private want = 0; private wantT = 0; private back = 0; private hit = 0; private turn = 0; /** 背后顶死了往哪边让 */ private esc = 0; private escV = 0; private snapCam = true; near = false; fov = 46;
+  yaw = 0; pitch = .3; get dist() { return CAM.dist; } set dist(v: number) { CAM.dist = v; } private cur = 3.1; /** 镜头跟人的高度，比人慢半拍，上下台阶不颠 */ private eye = 0; /** 镜头换目标后从 0 慢慢加到 1：起步不冲 */ private ramp = 1; private last: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null; look = new THREE.Vector3(); private idleLook = 9; private lift = 0; /** 平滑过的背后空间、想抬多高（和等了多久）、收近后稳住的时间、被挡住多久了、自动转向的速度 */ private room = 3.1; private want = 0; private wantT = 0; private back = 0; private hit = 0; private turn = 0; /** 背后顶死了往哪边让 */ private esc = 0; private escV = 0; private snapCam = true; near = false; fov = 46;
   over: { pos: THREE.Vector3; look: THREE.Vector3; fov: number; k: number } | null = null;
   private seg = new THREE.Line3(); private box = new THREE.Box3(); private a = new THREE.Vector3(); private b = new THREE.Vector3(); private ray = new THREE.Ray(); private dir = new THREE.Vector3(); private t = new THREE.Vector3();
   /** 别的会动的东西（路人、公交车）：圆柱，推开玩家 */ pushers: { x: number; y: number; z: number; r: number }[] = [];
@@ -20,8 +24,8 @@ export class Player {
   place(p: THREE.Vector3, ry: number, camYaw = ry + Math.PI) { const o = this.w.dousha.object; this.at.copy(p); const g = this.surface(p.x, p.z, p.y + .6); if (g > p.y - .6) this.at.y = g; this.safe.copy(this.at); this.vy = 0; this.v = 0; this.goal = null; this.ground = true; o.position.copy(this.at); o.rotation.set(0, ry, 0); this.heading = ry; this.w.dousha.settle(); this.yaw = camYaw; this.pitch = .24; this.snap(); }
   /** 镜头直接到位，不要滑过去 */
   snap() { this.snapCam = true; }
-  drag(dx: number, dy: number) { this.yaw -= dx * .006; this.pitch = THREE.MathUtils.clamp(this.pitch + dy * .0042, -.18, 1.25); this.idleLook = 0; }
-  zoom(d: number) { this.dist = THREE.MathUtils.clamp(this.dist + d * .003, 1.7, 6.5); }
+  drag(dx: number, dy: number) { this.yaw -= dx * .0052 * CAM.turn; this.pitch = THREE.MathUtils.clamp(this.pitch + dy * .0037 * CAM.turn, -.18, 1.25); this.idleLook = 0; }
+  private zoomT = 0; zoom(d: number) { this.dist = THREE.MathUtils.clamp(this.dist + d * .003, 1.7, 6.5); clearTimeout(this.zoomT); this.zoomT = window.setTimeout(saveCam, 400); }
 
   surface(x: number, z: number, from: number, far = 60) { const b = this.w.A?.bvh; if (!b) return -1e9; this.ray.origin.set(x, from, z); this.ray.direction.copy(DOWN); const h = b.raycastFirst(this.ray, THREE.DoubleSide); return h && h.distance < far ? from - h.distance : -1e9; }
   /** 脚踩得到的高度：中心和四周几个点里最高的那块（不高过一级台阶） */
@@ -87,13 +91,15 @@ export class Player {
   /** 室外是弹簧臂：背后的空间先平滑过再用；碰到东西收近之后稳住一会儿才慢慢退开，连着路过几样东西不会一进一退；
    *  抬头的角度跟着空间连续变，不在几个固定角度之间跳；一根柱子的边擦过去不算挡住。室内见 section() */
   camera(dt: number) {
-    const w = this.w, cam = w.stage.camera, d = w.dousha.object; let pos: THREE.Vector3, look: THREE.Vector3, k: number, fov = this.fov; this.near = false; const inn = !!w.A && !w.A.json.outdoor, snap = this.snapCam;
+    const w = this.w, cam = w.stage.camera, d = w.dousha.object; let pos: THREE.Vector3, look: THREE.Vector3, k: number, fov = this.fov; this.near = false; const inn = !!w.A && !w.A.json.outdoor, snap = this.snapCam; this.ramp = Math.min(1, this.ramp + dt / .5);
+    { const n = this.over, o = this.last; if (snap) this.ramp = 1; else if (!n !== !o || n && o && (n.pos.distanceTo(o.pos) > .8 || n.look.distanceTo(o.look) > .8)) this.ramp = 0; if (n) { if (o) { o.pos.copy(n.pos); o.look.copy(n.look); } else this.last = { pos: n.pos.clone(), look: n.look.clone() }; } else this.last = null; }
+    const ey = d.position.y + 1.22; this.eye = snap || Math.abs(ey - this.eye) > 1.2 ? ey : this.eye + (ey - this.eye) * (1 - Math.exp(-dt * 7));
     if (this.over) { pos = this.over.pos; look = this.over.look; fov = this.over.fov; k = 1 - Math.exp(-dt * this.over.k); }
     else if (inn) {
       // 室内：固定距离，自己不转、不推近，只听玩家的
-      this.idleLook += dt; const D = this.dist * .9, cp = Math.cos(this.pitch); look = this.a.set(d.position.x, d.position.y + 1.22, d.position.z).clone(); pos = look.clone(); pos.x += Math.sin(this.yaw) * cp * D; pos.y += Math.sin(this.pitch) * D; pos.z += Math.cos(this.yaw) * cp * D; const g = this.at.y + .16; if (pos.y < g) pos.y = g; this.cur = D; this.room = D; this.want = this.lift = this.turn = 0; k = 1 - Math.exp(-dt * 16);
+      this.idleLook += dt; const D = this.dist * .9, cp = Math.cos(this.pitch); look = this.a.set(d.position.x, this.eye, d.position.z).clone(); pos = look.clone(); pos.x += Math.sin(this.yaw) * cp * D; pos.y += Math.sin(this.pitch) * D; pos.z += Math.cos(this.yaw) * cp * D; const g = this.at.y + .16; if (pos.y < g) pos.y = g; this.cur = D; this.room = D; this.want = this.lift = this.turn = 0; k = 1 - Math.exp(-dt * 16);
     } else {
-      look = this.a.set(d.position.x, d.position.y + 1.22, d.position.z).clone(); const rx = new THREE.Vector3(), dir = new THREE.Vector3(); const b = w.A?.bvh, D = this.dist; let wide = false;
+      look = this.a.set(d.position.x, this.eye, d.position.z).clone(); const rx = new THREE.Vector3(), dir = new THREE.Vector3(); const b = w.A?.bvh, D = this.dist; let wide = false;
       /** 朝这个方向，镜头最远能退到哪；wide 是不是整面挡住（墙），不是一根细的 */
       const arm = (pitch: number, yaw = this.yaw) => {
         const cp = Math.cos(pitch); rx.set(Math.cos(yaw), 0, -Math.sin(yaw)); dir.set(Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp); let m = D; wide = false; if (!b) return m; let n = 0;
@@ -101,21 +107,22 @@ export class Player {
           if (q < D) n++; if (!u || q > m - .55) m = Math.min(m, q); }
         wide = n > 3; return m;
       };
-      // 走着走着慢慢转到身后，差得不多就不转
-      this.idleLook += dt; if (this.moving && this.idleLook > 1.2 && !this.esc) { const q = wrap(this.heading + Math.PI - this.yaw), a = Math.abs(q); if (a < 2.5 && a > .12) this.turn += ((.5 + this.v * .15) * (a - .12) * Math.sign(q) - this.turn) * Math.min(1, dt * 4); else this.turn *= Math.exp(-dt * 6); this.pitch += (.24 - this.pitch) * dt * .5; } else this.turn *= Math.exp(-dt * 8);
+      // 默认不自己转；设置里打开了，走着走着才慢慢转到身后，差得不多就不转
+      this.idleLook += dt; if (CAM.follow && this.moving && this.idleLook > 1.2 && !this.esc) { const q = wrap(this.heading + Math.PI - this.yaw), a = Math.abs(q); if (a < 2.5 && a > .12) this.turn += (Math.min(.5, .4 * (a - .12)) * Math.sign(q) - this.turn) * Math.min(1, dt * 2.5); else this.turn *= Math.exp(-dt * 6); this.pitch += (.24 - this.pitch) * dt * .5; } else this.turn *= Math.exp(-dt * 8);
       this.yaw += this.turn * dt;
       // 刚传送过来、背后紧贴着墙：先转到旁边空旷的方向
       if (snap && arm(this.pitch) < 1.6) { const y0 = this.yaw; let best = -9, by = y0; for (const o of [0, .45, -.45, .8, -.8, 1.15, -1.15, 1.6, -1.6, 2.2, -2.2, Math.PI]) { const q = Math.min(2.4, arm(this.pitch, y0 + o)) + Math.min(2.4, arm(this.pitch + .5, y0 + o)) * .3 - Math.abs(o) * .45; if (q > best + .04) { best = q; by = y0 + o; } } this.yaw = by; }
       const ease = (r: number) => snap ? 1 : 1 - Math.exp(-dt * r);
-      const need = Math.min(1.75, D), m0 = arm(this.pitch); let up = 0; if (m0 < need) { let best = m0; for (let l = .16; l < 1.1 && this.pitch + l < 1.32; l += .16) { const q = arm(this.pitch + l); if (q > best + .06) { best = q; up = l; } if (best >= need) break; } }
-      if (snap) { this.want = up; this.wantT = 0; } else if (up > this.want + .1) { if ((this.wantT += dt) > (this.cur < 1.1 ? .05 : .22)) { this.want = up; this.wantT = 0; } } else if (up < this.want - .1) { if ((this.wantT -= dt) < -1.1) { this.want = up; this.wantT = 0; } } else this.wantT *= .9;
-      this.lift += (this.want - this.lift) * ease(this.want > this.lift ? 5 : 1.6);
+      const need = Math.min(1.75, D), m0 = arm(this.pitch); let up = 0; if (m0 < need) { let best = m0; for (let l = .16; l < (CAM.follow ? 1.1 : .7) && this.pitch + l < 1.32; l += .16) { const q = arm(this.pitch + l); if (q > best + .06) { best = q; up = l; } if (best >= need) break; } }
+      if (snap) { this.want = up; this.wantT = 0; } else if (up > this.want + .1) { if ((this.wantT += dt) > (this.cur < 1.1 ? .05 : .22)) { this.want = up; this.wantT = 0; } } else if (up < this.want - .1) { if ((this.wantT -= dt) < -2.4) { this.want = up; this.wantT = 0; } } else this.wantT *= .9;
+      { const v = (this.want - this.lift) * ease(this.want > this.lift ? 2.6 : 1.1), M = snap ? 9 : dt * .32; this.lift += lim(v, -M, M); }
       // 后背顶着墙、头顶又有柜子，抬头也腾不出地方：认准空的一侧，平稳地让过去，让够了就停
-      if (this.idleLook > .5) { const L = this.pitch + this.want, tight = arm(L) < (this.esc ? 1.35 : 1); if (!tight) this.esc = 0; else if (!this.esc) { let bq = arm(L) + .35; for (const o of [.4, -.4, .8, -.8, 1.2, -1.2, 1.6, -1.6]) { const q = Math.min(1.6, arm(L, this.yaw + o)) - Math.abs(o) * .22; if (q > bq) { bq = q; this.esc = Math.sign(o); } } } } else this.esc = 0;
+      if (CAM.follow && this.idleLook > .5) { const L = this.pitch + this.want, tight = arm(L) < (this.esc ? 1.35 : 1); if (!tight) this.esc = 0; else if (!this.esc) { let bq = arm(L) + .35; for (const o of [.4, -.4, .8, -.8, 1.2, -1.2, 1.6, -1.6]) { const q = Math.min(1.6, arm(L, this.yaw + o)) - Math.abs(o) * .22; if (q > bq) { bq = q; this.esc = Math.sign(o); } } } } else this.esc = 0;
       this.escV += (this.esc * 1.7 - this.escV) * Math.min(1, dt * 7); this.yaw += this.escV * dt;
-      const m = arm(this.pitch + this.lift); this.room += (m0 - this.room) * ease(2); if (snap) this.cur = m; else if (m < this.cur - .02) { this.hit += dt; if (wide || this.hit > .1) this.cur += (m - this.cur) * ease(wide ? 26 : 13); this.back = .8; } else { this.hit = 0; if ((this.back -= dt) <= 0 && m > this.cur + .1) this.cur += (m - this.cur) * ease(1.7); }
+      const m = arm(this.pitch + this.lift); this.room += (m0 - this.room) * ease(2); if (snap) this.cur = m; else if (m < this.cur - .02) { this.hit += dt; if (wide || this.hit > .22) this.cur += Math.max((m - this.cur) * ease(wide ? 11 : 7), -dt * 7); this.back = 1; } else { this.hit = 0; if ((this.back -= dt) <= 0 && m > this.cur + .1) this.cur += Math.min((m - this.cur) * ease(1.5), dt * 1.4); }
       pos = look.clone().addScaledVector(dir, this.cur); k = 1 - Math.exp(-dt * 16); this.near = this.cur < .62;
     }
+    if (this.ramp < 1) { const q = this.ramp * this.ramp * (3 - 2 * this.ramp); k = 1 - Math.pow(1 - k, q); }
     if (this.snapCam) { k = 1; this.snapCam = false; cam.fov = fov; cam.updateProjectionMatrix(); } cam.position.lerp(pos, k); this.look.lerp(look, k); if (Math.abs(cam.fov - fov) > .01) { cam.fov += (fov - cam.fov) * Math.min(1, k * 1.2); cam.updateProjectionMatrix(); } cam.lookAt(this.look);
     if (inn) this.section(this.over ? V3(d.position.x, d.position.y + 1.22, d.position.z) : this.look, cam.position, dt, snap, !!this.over); else if (U.uSecF.value.w) this.whole();
   }
