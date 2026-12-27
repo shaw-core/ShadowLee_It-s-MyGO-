@@ -105,6 +105,8 @@ export class World {
     catch (e) { console.error(e); this.ui.pill('……', 120); }
     this.going = false; void this.wipe.reveal();
   }
+  /** 画面已经被别的东西盖住时换地方，不放转场 */
+  async goQuiet(id: string, spot: string, ry: number) { if (this.going) return; this.going = true; try { const a = await this.getArea(id); if (this.dead) return; this.ui.clear(); this.enter(a, spot, ry * D2R); this.step(1 / 60); } catch (e) { console.error(e); } this.going = false; }
   /** 同一套色带，但只是时间过去（坐车、换天色） */
   async fade(g: Glyph, mid: () => void | Promise<void>, hold = 0) { if (this.going) return; this.going = true; await this.wipe.cover(g); await mid(); if (hold && !Wipe.instant) await new Promise(r => setTimeout(r, hold)); if (this.dead) return; this.step(1 / 60); this.going = false; void this.wipe.reveal(); }
   async setMode(to: SkyMode) { if (this.going) return; this.going = true; const o = outdoor(), from = o.mode; await this.wipe.calendar(from, to); o.mode = to; saveOutdoor(); this.stage.light(to); this.lights(1, true); this.enterCbs.forEach(f => f(this.area)); this.ui.setMode(this.zoneGlyph()); this.step(1 / 60); this.going = false; void this.wipe.reveal(); }
@@ -118,7 +120,8 @@ export class World {
     if (this.modal || this.going || this.busy > 0 || this.overlay) return null; const p = this.me, fx = Math.sin(this.player.heading), fz = Math.cos(this.player.heading); let best: Inter | null = null, bd = 1e9;
     for (const it of this.inters) { if (it.a !== this.area && it.a !== '*') continue; const q = it.p(); if (!q || Math.abs(q.y - p.y) > 1.1 || (this.carry && it.icon !== 'orange' && it.icon !== 'paw')) continue; const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d > it.r || !it.ok()) continue; const s = d + (d > .25 ? (1 - (dx * fx + dz * fz) / d) * .28 : 0); if (s < bd) { bd = s; best = it; } } return best;
   }
-  press() { if (this.going) return; if (this.modal) { this.modal.press?.(); return; } if (this.overlay || this.busy > 0) return; const it = this.nearest(); if (it) { this.player.goal = null; it.act(); } }
+  /** 隐藏委托：返回 true 表示这次互动它接过去了 */ hook: ((key: string) => boolean) | null = null;
+  press() { if (this.going) return; if (this.modal) { this.modal.press?.(); return; } if (this.overlay || this.busy > 0) return; const it = this.nearest(); if (it) { this.player.goal = null; if (this.hook?.(it.key)) return; it.act(); } }
 
   // ======================================================== 常用小工具
   card(t: string) { this.ui.caption(t); }

@@ -43,6 +43,7 @@ export interface OutdoorSave {
   cas?: { i: number; c: number; got: boolean; day: string }; solved?: number;   // 侦探委托：丢了什么、在哪、找到没有
   gugu?: Record<string, number>;                      // 咕咕街小游戏最好成绩
   tank?: number[]; fishK?: number[];                  // 鱼缸里的金鱼（花色）；背包里还没放进去的那些是什么花色
+  dark?: { s: number; n?: number; known?: boolean; k?: boolean };   // 咕咕街的隐藏委托：第几步、忘过几次、查清楚了没有
   daily?: { d: string; n: Record<string, number> };   // 今天每件小活做了几次、哪些「今天第一次赢」领过了
   wear?: { id: string; k: number };                   // 头上戴着什么、怎么戴
   off?: string[];                                     // 家里的大件：关掉的

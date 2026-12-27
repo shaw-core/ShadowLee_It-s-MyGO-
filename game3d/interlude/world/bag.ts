@@ -7,6 +7,7 @@ import { probeLit } from '../gfx/env';
 import { loadToys, toy, toyPic } from './toys';
 import { WEAR } from './wear';
 import { GOODS } from './eco';
+import { darkHint } from './dark';
 import { GOOD } from './texts';
 import { synthNoise, synthTone } from '../../../core/audio';
 
@@ -34,6 +35,8 @@ ORG.forEach(([n, mk], i) => { DEF['org:' + i] = { n: n + '挂件', c: '#ffc8d6',
 DEF['food:yam'] = { n: '烤红薯', c: '#ffc27a', food: true, mk: () => G(S(.034, 0x9a3a5a, 0, .032, 0, 1.8, 1, 1), S(.029, 0xffc040, .036, .038, 0, .95, .95, .95)) }; DEF['food:cookie'] = { n: '骨头饼干', c: '#f0d8a8', food: true, mk: () => G(Bx(.06, .022, .014, 0xf0d8a8, 0, .02), ...[-1, 1].flatMap(s => [S(.017, 0xf0d8a8, s * .034, .04, 0, 1, 1, .5), S(.017, 0xf0d8a8, s * .034, .02, 0, 1, 1, .5)])) };
 DEF.badge = { n: '侦探徽章', c: '#9ae0d8', mk: () => { const m = star('#ffd21f', .045); return G(m, S(.014, 0x22b2a6, 0, .045, .016, 1, 1, .5)); } }; /** 委托里丢的东西：换个比例摆在街上 */ export const LOST: [string, () => THREE.Object3D][] = [['一只拖鞋', () => G(Bx(.09, .02, .2, 0xff9ac8), S(.052, 0xffffff, 0, .035, .04, .95, .7, 1.1))], ['红围巾', () => G(S(.08, 0xe8483a, 0, .03, 0, 1.2, .45, 1), S(.055, 0xff6a5a, .02, .06, .01, 1.1, .5, 1))], ['怀表', () => G(Cy(.06, .06, .02, 0xe8b84a), Cy(.05, .05, .003, 0xfffaf0, 0, .02), Cy(.012, .012, .016, 0xe8b84a, .066, .003))], ['小黄鸭', () => G(S(.06, 0xffd21f, 0, .05, 0, 1, .8, 1.2), S(.042, 0xffd21f, 0, .115, .04), S(.016, 0xff8a1e, 0, .108, .082, 1.4, .6, 1), S(.007, 0x1f1a24, -.02, .128, .072), S(.007, 0x1f1a24, .02, .128, .072))], ['听诊器', () => { const t = new THREE.Mesh(new THREE.TorusGeometry(.07, .008, 8, 26), L(0x22b2a6)); t.rotation.x = -1.57; t.position.y = .01; return G(t, Cy(.024, .024, .012, 0xd8dce4, .08, 0, .04)); }], ['猫罐头', () => G(Cy(.05, .05, .034, 0x5a9ae6), Cy(.046, .046, .004, 0xe8ecf4, 0, .034))]];
 ([['wear:crown', '小皇冠', 'crown', '#ffe27a'], ['home:neon', '熊猫霓虹灯', 'neon', '#ffb0dc'], ['home:star', '星空投影灯', 'starlamp', '#b8c8ff'], ['home:disco', '彩球灯', 'disco', '#d8e0ff'], ['home:kimo', '巨型Kimo熊', 'bigkimo', '#cfe4ff'], ['home:train', '绕桌小火车', 'loco', '#ffb8a0'], ['tank:castle', '鱼缸小城堡', 'castle', '#ffd0e4'], ['tank:bubble', '鱼缸气泡石', 'bubbler', '#b8ecff']] as const).forEach(([id, n, t, c]) => { DEF[id] = { n, c, t, big: true, mk: () => toyPic(t) }; });
+DEF['dark:note'] = { n: '0001 的委托', c: '#e8e0f0', big: true, mk: () => { const g = G(Bx(.15, .1, .006, 0xe9dcc0), Bx(.11, .005, .008, 0x8a7a66, 0, .062), Bx(.07, .005, .008, 0x8a7a66, -.02, .045), S(.012, 0x8a2a30, .045, .026, .004, 1, 1, .5)); g.rotation.x = -.22; return G(g); } };
+DEF['dark:file'] = { n: '0001 号病历', c: '#cfe8e4', mk: () => { const g = G(Bx(.12, .16, .016, 0x3a8a86), Bx(.112, .15, .012, 0xfffaf0, .004, .005, 0), Bx(.12, .16, .003, 0x3a8a86, 0, 0, .009), Bx(.07, .03, .003, 0xfffaf0, 0, .1, .011), Bx(.036, .01, .003, 0xffffff, 0, .045, .011), Bx(.01, .036, .003, 0xffffff, 0, .032, .011)); g.rotation.x = -.16; return G(g); } };
 export const itemDef = (id: string) => DEF[id];
 /** 旧存档里已经收集过的东西也进背包 */
 function sync() { const o = outdoor(), b = (o.bag ??= {}); const put = (id: string) => { if (!b[id]) b[id] = 1; }; o.cans.forEach(c => put('can:' + c)); o.prizes.forEach(p => put('toy:' + p)); o.capsules.forEach(c => put('cap:' + c)); o.shells.forEach(s => put('shell:' + s)); if (o.pandaFigure) put('fig'); if (o.letters) b.letter = Math.max(b.letter ?? 0, o.letters); return b; }
@@ -53,7 +56,7 @@ export function openShop(w: World, close: () => void, goods: readonly (readonly 
 /** 单件物品的照片（买东西的菜单用） */
 export const itemPic = (id: string) => { shoot([id]); return pics.get(id) ?? ''; };
 /** 背包：斜着铺开的贴纸墙，选中一个放大转起来 */
-export function openBag(w: World, close: () => void) { const b = sync(); grid(w, close, Object.keys(b).filter(i => DEF[i] && b[i] > 0), null, { note: id => WEAR[id] ? `<b class="key" style="transform:none">E</b> ${w.wear!.hint(id)}` : '', act: id => { if (WEAR[id]) { w.wear!.next(id); synthTone(740, .06, 'triangle', .06, 990); synthNoise(.08, .04, 2600, 1); } }, mark: id => w.wear?.now?.id === id }); }
+export function openBag(w: World, close: () => void) { const b = sync(); grid(w, close, Object.keys(b).filter(i => DEF[i] && b[i] > 0), null, { note: id => id === 'dark:note' ? darkHint() : WEAR[id] ? `<b class="key" style="transform:none">E</b> ${w.wear!.hint(id)}` : '', act: id => { if (WEAR[id]) { w.wear!.next(id); synthTone(740, .06, 'triangle', .06, 990); synthNoise(.08, .04, 2600, 1); } }, mark: id => w.wear?.now?.id === id }); }
 /** note = 名字下面那行小字；act = 按 E 做什么（不关掉）；mark = 正戴着的；sold = 已经买了的 */
 interface More { note(id: string): string; act(id: string): void; mark?(id: string): boolean; sold?(id: string): boolean }
 function grid(w: World, close: () => void, ids: string[], pick: ((id: string) => void) | null, more?: More) {
