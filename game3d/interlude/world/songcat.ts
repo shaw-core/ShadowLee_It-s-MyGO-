@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { Mai } from '../arcade/mai';
 import type { World } from './main';
+import { CAT } from './texts';
 const AT = { x: -2.75, y: .44, z: -6.42 }, SCR = { x: -2.75, y: 1.32, z: -7.13, r: .578 };
 
 export function setupSongCat(w: World) {
@@ -18,6 +19,7 @@ export function setupSongCat(w: World) {
   }
   const clear = () => { gen++; m = null; idle = false; own.traverse(o => { const q = o as THREE.Mesh; if (q.isMesh) { q.geometry.dispose(); const k = q.material as THREE.MeshBasicMaterial; k.map?.dispose(); k.dispose(); } }); own.clear(); own.removeFromParent(); cv = null; tex = null; };
   w.onEnter(id => { if (id !== 'arcade') { if (cv) clear(); return; } if (!w.dyn('catstep')) return; clear(); w.npcs.held.add('npc4'); screen(); w.A!.root.add(own); rest = 0; void next().catch(() => {}); });
+  let said = 0; const near = new THREE.Vector3(AT.x + .1, 0, AT.z + .75); w.inter('arcade', () => cv ? near : null, .95, 'heart', () => { w.face(new THREE.Vector3(AT.x, 0, AT.z)); w.card(CAT.watch[said++ % CAT.watch.length]); }, undefined, 1.7, CAT.name);
   w.tick('arcade', dt => {
     const g = w.dyn('npc4'); if (!g || !cv) return; w.player.pushers.push({ x: AT.x, y: 0, z: AT.z, r: .3 }); let ax = 0, ay = 0, hit = 0;
     if (m && rest <= 0) { t += dt; m.tick(t); for (const [i, b] of m.buttons(t).entries()) { ax += b.on * (b.x - 500) / 600; ay += b.on * (500 - b.y) / 600; hit = Math.max(hit, b.on); btn[i].visible = b.on > .03; (btn[i].material as THREE.MeshBasicMaterial).opacity = b.on; } if (t > end) { rest = 5; m = null; btn.forEach(b => { b.visible = false; }); void next().catch(() => {}); } }

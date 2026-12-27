@@ -144,8 +144,8 @@ export const DAY = {
 /** 栈桥、钓鱼、小企鹅 */
 export const FISHING = {
   cast: '钓鱼', aim: '甩竿', hint: ['按 E 定力度', '等浮标沉下去', '按住 E 收线，线快绷断时松手'], early: '拉早了……鱼被吓跑了。', late: '鱼把饵吃光，跑了。', snap: '啪——线断了。这条一定很大。', slack: '线太松，鱼脱钩了。', splash: '甩出去了！',
-  got: (n: string, cm: number, best: boolean) => `钓到一条${n}！${cm} 厘米${best ? '，新纪录！' : '。'}`, junk: { boot: '钓上来一只雨靴……码数还挺合适。', kelp: '钓上来一把海带。晚上可以煮汤。' } as Record<string, string>, first: (n: string) => `图鉴里多了一种：${n}。`,
-  keeper: ['风大，抓紧帽子。', '钓到什么都可以拿来换钱。', '太阳下山以后，礁石那边会有小客人上岸。', '……晚安，晚安。啊，现在还早。'], shop: '小卖部', sell: (n: number, c: number) => `卖鱼（${n} 条，${c} 枚）`, sold: (c: number) => `晚安云称了称，给了 ${c} 枚熊猫币。`, none: '还没有鱼可以卖。', chat: '聊两句', dex: '钓过的鱼',
+  got: (n: string, cm: number, best: boolean) => `钓到了${n}！${cm} 厘米${best ? '，新纪录！' : '。'}`, junk: { boot: '钓上来一只雨靴……码数还挺合适。', kelp: '钓上来一把海带。晚上可以煮汤。' } as Record<string, string>, first: (n: string) => `图鉴里多了一种：${n}。`,
+  keeper: ['风大，抓紧帽子。', '钓到什么都可以拿来换钱。', '太阳下山以后，礁石那边会有小客人上岸。', '……晚安，晚安。啊，现在还早。'], shop: '小卖部', sell: (n: number, c: number) => `卖鱼（${n} 条，${c} 枚）`, sold: (c: number) => `晚安云称了称，给了 ${c} 枚熊猫币。`, none: '还没有鱼可以卖。', chat: '和晚安云聊聊', dex: '钓过的鱼',
   pal: ['今天的潮水不错。', '……别出声，咬钩了。……跑了。', '我在这里坐了三天。一条都没有。', '你先钓。我看着就好。'], sign: '栈桥。牌子上写着：小心地滑，看见企鹅请不要开闪光灯。', bench: ['木板底下，海浪一下一下地拍着桩子。', '海鸥停在栏杆上，一直盯着这边的鱼桶。', '风里有一点咸，一点甜。'], gull: '海鸥拍拍翅膀飞走了。',
   fries: '炸鱼薯条', friesAte: '热乎乎的炸鱼薯条！一只海鸥悄悄靠近了两步。', cone: '海盐冰淇淋', coneAte: '先是咸的，然后是甜的。', dexLine: (n: number, all: number, s: string) => `钓到过 ${n}/${all} 种。最大的：${s}。`, dexNone: '本子还是空白的。先去桥头钓一条吧。', pengName: '礁石堆', pengSnap: '拍照',
   pengNo: ['礁石缝里有几根小小的羽毛。它们好像要天黑才回来。', '礁石堆静悄悄的。等太阳下山再来看看吧。'], pengWait: '海面上有几个小黑点，一起一伏的。', pengCome: '来了！小企鹅排着队上岸了。', pengScare: '跑得太快，小企鹅吓得跳回海里了。', pengSit: '蹲下看看', pengShot: ['咔嚓——（没有开闪光灯）三只小企鹅，一只在打哈欠。', '咔嚓——最小的那只歪着头看镜头。'], pengNight: '小企鹅钻进石头缝里睡觉了。',
@@ -177,4 +177,6 @@ export const SET = { name: '设置', turn: '镜头转动速度', dist: '镜头�
 /** 拍照 */
 export const SHOOT = { name: '拍照', tip: 'E 拍一张 · 拖动转镜头 · 滚轮远近', tipFix: 'E 拍一张 · 拖动转镜头 · 滚轮远近', tipTouch: '点红色按钮拍一张 · 拖动转镜头', quit: '不拍了', me: '拍自己', scene: '拍风景', look: '看刚拍的', close: '收起来', again: '再拍一张', ok: '就这张', puriAgain: '再拍一次', puriOut: '出去', duskNo: '这个机位傍晚最好看。现在也能拍。' };
 /** 会闪的路灯 */
+/** 音游猫 */
+export const CAT = { name: '音游猫', drum: '鼓手：音游猫', watch: ['音游猫盯着屏幕，爪子快得看不清。', '凳子垫高了一层，刚刚好够得着。', '一首打完，它回头得意地抖了抖耳朵。', '旁边那台空着，像是特意留的。'] };
 export const MORSE = { look: '先看路灯怎么闪', you: '轮到你了，照着按 E', wait: '等灯闪完', next: '对了！下一句', again: '差一点，再看一遍', win: '四句全对上了' };

@@ -91,7 +91,7 @@ export function setupGugu(w: World) {
 
   // ======================================================== 事务所：委托
   w.examine('agency', 'board', 1.1, T.board); w.examine('agency', 'files', .8, T.files, () => synthNoise(.2, .05, 400, 1)); w.examine('agency', 'coop', 1.1, T.coop, () => chime([330, 294, 330], .035, .2, 'sine'));
-  w.inter('agency', 'seatIn', .8, 'seat', () => w.sit(w.S.seat.clone(), Math.PI / 2, w.S.seatIn, {}));
+  w.inter('agency', 'seatIn', .8, 'seat', () => w.sit(w.S.seat.clone(), Math.PI / 2, w.S.seatIn, { cam: { pos: V(-5.1, 1.5, -2.0), look: V(-7.6, .95, -3.6), fov: 44 } }));
   w.inter('agency', 'parlor', .8, 'seat', () => w.sit(w.S.parlorIn.clone(), -Math.PI / 2, w.S.parlor, { lines: T.parlor })); w.examine('agency', 'dark', 1.1, T.dark, () => synthNoise(.12, .03, 900, 1)); w.examine('agency', 'fire', .9, T.fire, () => synthNoise(.5, .03, 500, .6));
   const today = dayKey;
   function quest(say: (l: readonly string[], s?: number) => void) {
