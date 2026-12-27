@@ -11,13 +11,13 @@ const OFF_SUN = new THREE.Color(0, 0, 0), OFF_FOG = new THREE.Vector4(0, 0, 0, 1
 export class Stage {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(46, 1, .06, 400); sky = new Sky(); post: Post; fx: Fx; area: AreaScene | null = null; mode: SkyMode = 'dusk'; scale = 1;
   /** 旧式卡通/漫反射材质（牌、饰品）用的普通灯 */ hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); key = new THREE.DirectionalLight(0xffffff, 1);
-  private sun = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 200); private sunRT: THREE.WebGLRenderTarget; private charCam = new THREE.OrthographicCamera(-2, 2, 2, -2, .1, 30); private charRT: THREE.WebGLRenderTarget; private topRT: THREE.WebGLRenderTarget; casters: THREE.Object3D[] = []; private cube: THREE.WebGLCubeRenderTarget; private cubeCam: THREE.CubeCamera; private plRT: THREE.WebGLRenderTarget | null = null; private plCam = new THREE.PerspectiveCamera();
-  private noCube = U.uEnv.value; private cubeDirty = 0; private cubeAt = new THREE.Vector3(); private refl: { p: number[]; a?: number[]; b?: number[] }[] = []; private reflI = -1; private B = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
+  private sun = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 200); private sunRT: THREE.WebGLRenderTarget; private charCam = new THREE.OrthographicCamera(-2, 2, 2, -2, .1, 30); private charRT: THREE.WebGLRenderTarget; private topRT: THREE.WebGLRenderTarget; casters: THREE.Object3D[] = []; private cubes: THREE.WebGLCubeRenderTarget[]; /** 现在用的是哪张 */ private front = 0; /** 下一面要拍哪面；-1 = 没在拍 */ private face = -1; private cubeCam: THREE.CubeCamera; private plRT: THREE.WebGLRenderTarget | null = null; private plCam = new THREE.PerspectiveCamera();
+  private noCube = U.uEnv.value; private refl: { p: number[]; a?: number[]; b?: number[] }[] = []; private reflI = -1; private B = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
   constructor(public host: HTMLElement, public tier: Tier) {
     setTier(tier); const r = this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false, depth: false }); r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.setPixelRatio(1); r.autoClear = true; r.info.autoReset = false;
     host.appendChild(r.domElement); Object.assign(r.domElement.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'none' });
     this.post = new Post(r, tier); const n = tier === 'high' ? 4096 : tier === 'medium' ? 2048 : 1024; this.sunRT = this.depthRT(n); this.charRT = this.depthRT(tier === 'low' ? 512 : 1024); U.uShadow.value = this.sunRT.depthTexture; U.uShadowTx.value = 1 / n; U.uShadowC.value = this.charRT.depthTexture;
-    this.cube = new THREE.WebGLCubeRenderTarget(tier === 'high' ? 256 : 128, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); this.cubeCam = new THREE.CubeCamera(.05, 300, this.cube); U.uEnv.value = this.cube.texture;
+    this.cubes = [0, 1].map(() => new THREE.WebGLCubeRenderTarget(tier === 'high' ? 256 : 128, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })); this.cubeCam = new THREE.CubeCamera(.05, 300, this.cubes[0]); U.uEnvK.value = U.uEnvMix.value = 0;
     for (const t of [this.sunRT, this.charRT]) { r.setRenderTarget(t); r.clear(); } r.setRenderTarget(null);
     this.topRT = new THREE.WebGLRenderTarget(1024, 1024, { generateMipmaps: false }); this.topRT.depthTexture = new THREE.DepthTexture(1024, 1024, THREE.UnsignedIntType); this.topRT.depthTexture.minFilter = this.topRT.depthTexture.magFilter = THREE.NearestFilter; r.setRenderTarget(this.topRT); r.clear(); r.setRenderTarget(null); TOP.uTop.value = this.topRT.depthTexture;
     this.fx = new Fx(tier); this.sky.bakeClouds(r, tier === 'low' ? 1024 : 2048); this.scene.add(this.sky.mesh, this.fx.root, this.hemi, this.key, this.key.target); this.resize();
@@ -26,10 +26,10 @@ export class Stage {
   resize() { const w = this.host.clientWidth || innerWidth, h = this.host.clientHeight || innerHeight; const cap = this.tier === 'high' ? 2 : this.tier === 'medium' ? 1.5 : 1; const pr = Math.min(devicePixelRatio || 1, cap) * this.scale; this.renderer.setSize(w * pr, h * pr, false); this.post.setSize(w * pr, h * pr); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   async load(id: string) { return loadArea(id, this.tier); }
   /** 换区域：布光、画太阳阴影、拍反射 */
-  setArea(a: AreaScene, mode: SkyMode) { if (this.area && this.area !== a) this.scene.remove(this.area.root); this.area = a; this.scene.add(a.root); this.refl = a.json.meta.refl ?? [{ p: [0, 1.6, 0] }]; this.reflI = -1; if (a.json.outdoor) this.drawTop(); this.fx.setArea(a); this.light(mode); }
+  setArea(a: AreaScene, mode: SkyMode) { if (this.area && this.area !== a) this.scene.remove(this.area.root); this.area = a; this.scene.add(a.root); this.refl = a.json.meta.refl ?? [{ p: [0, 1.6, 0] }]; this.reflI = this.face = -1; if (a.json.outdoor) this.drawTop(); this.light(mode); this.fx.setArea(a, this.renderer); this.fx.light(mode); }
   light(mode: SkyMode, extra?: Partial<Look>) {
     this.mode = mode; const a = this.area; if (!a) return; const m = a.json.meta; this.sky.apply(mode, { sun: a.json.sun, interior: !a.json.outdoor, noSun: m.noSun, fog: m.fog, lamp: m.lampK, look: { ...(m.look?.[mode] ?? m.look?.all), ...extra } as any });
-    this.post.setGrade(this.sky.look); if (m.exp) this.post.final.mat.uniforms.uExp.value *= typeof m.exp === 'number' ? m.exp : m.exp[mode] ?? 1; if (m.noSky) this.sky.mesh.visible = false; else this.sky.mesh.visible = true; this.drawSun(); this.reflI = -1; this.cubeDirty = 0; this.fx.light(mode);
+    this.post.setGrade(this.sky.look); if (m.exp) this.post.final.mat.uniforms.uExp.value *= typeof m.exp === 'number' ? m.exp : m.exp[mode] ?? 1; if (m.noSky) this.sky.mesh.visible = false; else this.sky.mesh.visible = true; this.drawSun(); this.reflI = this.face = -1; U.uEnvMix.value = 0; this.fx.light(mode);
     const L = this.sky.look; this.hemi.color.copy(L.sky).lerp(new THREE.Color(1, .9, .8), .5); this.hemi.groundColor.copy(this.hemi.color).multiplyScalar(.7); this.hemi.intensity = 2.2; this.key.position.copy(U.uSunDir.value); this.key.intensity = 1.6;
   }
   /** 静态阴影图：太阳方向看整个区域 */
@@ -58,13 +58,18 @@ export class Stage {
     const on = this.casters.length > 0 && U.uSunCol.value.r + U.uSunCol.value.b > .02 && U.uShadowK.value > 0; U.uShadowCK.value = on ? 1 : 0; if (!on) return; const c = this.charCam, d = U.uSunDir.value as THREE.Vector3; c.left = c.bottom = -R; c.right = c.top = R; c.position.copy(center).addScaledVector(d, 14); c.lookAt(center); c.updateProjectionMatrix(); c.updateMatrixWorld(true); U.uShadowCM.value.multiplyMatrices(this.B, c.projectionMatrix).multiply(c.matrixWorld.clone().invert());
     this.depthOnly(this.charRT, c, m => (Array.isArray(m.material) ? m.material[0] : m.material).visible && m.visible, this.casters, true);
   }
-  /** 反射探头：离镜头最近的那个点拍一圈，分几帧刷新 */
-  private updateCube() {
-    if (!this.refl.length) return; let bi = 0, bd = 1e9; this.refl.forEach((r, i) => { const d = (r.p[0] - this.camera.position.x) ** 2 + (r.p[1] - this.camera.position.y) ** 2 * 4 + (r.p[2] - this.camera.position.z) ** 2; if (d < bd * (i === this.reflI ? .6 : 1)) { bd = d; bi = i; } });
-    if (bi === this.reflI && this.cubeDirty <= 0) return; const fresh = bi !== this.reflI; if (fresh) { this.reflI = bi; this.cubeDirty = 2; } const r = this.refl[bi]; this.cubeAt.set(r.p[0], r.p[1], r.p[2]); this.cubeCam.position.copy(this.cubeAt); this.cubeCam.updateMatrixWorld(true);
-    const hide = this.casters.map(c => [c, c.visible] as const); hide.forEach(([c]) => c.visible = false); if (this.cubeDirty === 2) U.uEnvK.value = 0; const ck = U.uShadowCK.value; U.uShadowCK.value = 0; const fxV = this.fx.root.visible; this.fx.root.visible = false; const bl = U.uBlob.value.map((v: THREE.Vector4) => v.w); U.uBlob.value.forEach((v: THREE.Vector4) => v.w = 0); if (this.cubeDirty < 2) { this.cubeDirty = 0; } else {
-      const tex = U.uEnv.value; U.uEnv.value = this.noCube; this.cubeCam.update(this.renderer, this.scene); U.uEnv.value = tex; this.cubeDirty = 0; }
-    this.fx.root.visible = fxV; U.uEnvK.value = 1; U.uShadowCK.value = ck; U.uBlob.value.forEach((v: THREE.Vector4, i: number) => v.w = bl[i]); hide.forEach(([c, v]) => c.visible = v); if (r.a && r.b) { U.uBoxA.value.set(...r.a); U.uBoxB.value.set(...r.b); U.uBoxP.value.copy(this.cubeAt); U.uBoxK.value = 1; } else U.uBoxK.value = 0;
+  /** 离镜头最近的探头。现在这个占便宜：别的要明显更近才换，站在两个中间不会来回跳 */
+  pickProbe() { const c = this.camera.position; let bi = 0, bd = 1e9; this.refl.forEach((r, i) => { const d = ((r.p[0] - c.x) ** 2 + (r.p[1] - c.y) ** 2 * 4 + (r.p[2] - c.z) ** 2) * (i === this.reflI ? .55 : 1); if (d < bd) { bd = d; bi = i; } }); return bi; }
+  /** 反射探头：刚进场景一次拍完；走动中换探头时每帧拍一面，拍齐了再慢慢淡过去，画面不会跳 */
+  private updateCube(dt: number) {
+    if (!this.refl.length) return; const first = this.reflI < 0; if (U.uEnvMix.value > 0) { U.uEnvMix.value = Math.max(0, U.uEnvMix.value - dt * 1.8); return; }
+    if (this.face < 0) { const bi = this.pickProbe(); if (bi === this.reflI) return; this.reflI = bi; this.face = 0; }
+    const r = this.refl[this.reflI], back = this.cubes[1 - this.front], cc = this.cubeCam; cc.position.set(r.p[0], r.p[1], r.p[2]); cc.updateMatrixWorld(true);
+    const hide = this.casters.map(c => [c, c.visible] as const); hide.forEach(([c]) => c.visible = false); const ck = U.uShadowCK.value, fxV = this.fx.root.visible, bl = U.uBlob.value.map((v: THREE.Vector4) => v.w), e1 = U.uEnv.value, e2 = U.uEnv2.value, ek = U.uEnvK.value; U.uShadowCK.value = U.uEnvK.value = 0; this.fx.root.visible = false; U.uBlob.value.forEach((v: THREE.Vector4) => v.w = 0); U.uEnv.value = U.uEnv2.value = this.noCube;
+    if (first) { cc.renderTarget = back; cc.update(this.renderer, this.scene); this.face = 6; } else { back.texture.generateMipmaps = this.face === 5; this.renderer.setRenderTarget(back, this.face); this.renderer.render(this.scene, cc.children[this.face] as THREE.Camera); back.texture.generateMipmaps = true; this.face++; }
+    this.fx.root.visible = fxV; U.uEnv.value = e1; U.uEnv2.value = e2; U.uEnvK.value = ek; U.uShadowCK.value = ck; U.uBlob.value.forEach((v: THREE.Vector4, i: number) => v.w = bl[i]); hide.forEach(([c, v]) => c.visible = v); if (this.face < 6) return;
+    this.face = -1; this.front = 1 - this.front; U.uEnv2.value = this.cubes[1 - this.front].texture; U.uBoxA2.value.copy(U.uBoxA.value); U.uBoxB2.value.copy(U.uBoxB.value); U.uBoxP2.value.copy(U.uBoxP.value); U.uBoxK2.value = U.uBoxK.value; U.uEnv.value = back.texture; U.uEnvK.value = 1; U.uEnvMix.value = first ? 0 : 1;
+    if (r.a && r.b) { U.uBoxA.value.set(...r.a as [number, number, number]); U.uBoxB.value.set(...r.b as [number, number, number]); U.uBoxP.value.copy(cc.position); U.uBoxK.value = 1; } else U.uBoxK.value = 0;
   }
   private planar() {
     const m = this.area?.json.meta; const want = this.tier === 'high' && m?.planar && (m.planarAlways || U.uWet.value > 0); PL.uPlanarK.value = want ? 1 : 0; if (!want) return; const y = m.planarY ?? 0, c = this.camera; const w = Math.max(2, this.post.w >> 1), h = Math.max(2, this.post.h >> 1);
@@ -79,7 +84,7 @@ export class Stage {
   private flip(on: boolean) { const seen = new Set<THREE.Material>(); this.scene.traverseVisible(o => { const m = (o as THREE.Mesh).material; if (!m) return; for (const x of Array.isArray(m) ? m : [m]) { if (seen.has(x)) continue; seen.add(x); if (on) { (x as any).__s = x.side; if (x.side === THREE.FrontSide) x.side = THREE.BackSide; else if (x.side === THREE.BackSide) x.side = THREE.FrontSide; } else x.side = (x as any).__s ?? x.side; } }); }
   /** 画一帧。focus：人物阴影围着谁 */
   render(dt: number, focus: THREE.Vector3, R = 3.2, scene: THREE.Scene = this.scene, cam: THREE.PerspectiveCamera = this.camera) {
-    this.renderer.info.reset(); U.uTime.value += dt; this.sky.update(dt); this.fx.feet.value.copy(focus); this.fx.update(dt, cam); const main = scene === this.scene, sk = this.post.shaftK; if (!main) this.post.shaftK = 0; if (main && this.area) { this.camera.updateMatrixWorld(); this.drawChars(focus, R); this.updateCube(); this.planar(); }
+    this.renderer.info.reset(); U.uTime.value += dt; this.sky.update(dt); this.fx.feet.value.copy(focus); this.fx.update(dt, cam); const main = scene === this.scene, sk = this.post.shaftK; if (!main) this.post.shaftK = 0; if (main && this.area) { this.camera.updateMatrixWorld(); this.drawChars(focus, R); this.updateCube(dt); this.planar(); }
     // 别的场景（豆沙船、赛道）不吃这个区域的太阳、雾和影子
     const keep = main ? null : [U.uSunCol.value, U.uFog.value, U.uShadowK.value, U.uShadowCK.value]; if (keep) { U.uSunCol.value = OFF_SUN; U.uFog.value = OFF_FOG; U.uShadowK.value = U.uShadowCK.value = 0; }
     this.renderer.setRenderTarget(this.post.rt); this.renderer.clear(); this.renderer.render(scene, cam); this.post.finish(cam, null, dt); this.post.shaftK = sk; if (keep) { U.uSunCol.value = keep[0]; U.uFog.value = keep[1]; U.uShadowK.value = keep[2]; U.uShadowCK.value = keep[3]; }
@@ -88,6 +93,6 @@ export class Stage {
   grade(g: Partial<Look['grade']>) { this.post.setGrade({ ...this.sky.look, grade: { ...this.sky.look.grade, exp: 1, con: 1, sat: 1.05, bloom: .5, vig: .25, ...g } }); }
   /** 拍照：返回 jpg dataURL */
   snap(w: number, h: number, cam = this.camera) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!, s = this.renderer.domElement; const k = Math.max(w / s.width, h / s.height); void cam; g.drawImage(s, (w - s.width * k) / 2, (h - s.height * k) / 2, s.width * k, s.height * k); return c.toDataURL('image/jpeg', .88); }
-  dispose() { this.area?.dispose(); this.sky.dispose(); this.post.dispose(); this.fx.dispose(); this.topRT.depthTexture?.dispose(); this.topRT.dispose(); this.sunRT.dispose(); this.charRT.dispose(); this.cube.dispose(); this.plRT?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove(); }
+  dispose() { this.area?.dispose(); this.sky.dispose(); this.post.dispose(); this.fx.dispose(); this.topRT.depthTexture?.dispose(); this.topRT.dispose(); this.sunRT.dispose(); this.charRT.dispose(); this.cubes.forEach(c => c.dispose()); this.plRT?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove(); }
 }
 export { layerK, lightVersion };

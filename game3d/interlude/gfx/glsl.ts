@@ -6,21 +6,22 @@ uniform float uTime, uWet, uLampK, uFestK, uEnvK, uEmitK;
 uniform highp sampler2DShadow uShadow; uniform mat4 uShadowM; uniform float uShadowTx, uShadowK;
 uniform highp sampler2DShadow uShadowC; uniform mat4 uShadowCM; uniform float uShadowCK;
 uniform vec4 uBlob[4];
-uniform samplerCube uEnv; uniform vec3 uBoxA, uBoxB, uBoxP; uniform float uBoxK;
+uniform samplerCube uEnv, uEnv2; uniform vec3 uBoxA, uBoxB, uBoxP, uBoxA2, uBoxB2, uBoxP2; uniform float uBoxK, uBoxK2, uEnvMix;
 float sat(float x){ return clamp(x, 0., 1.); }
 /** 牌桌时刻：屋里的灯压下去，只留桌子上面一盏吊灯。uPool = 灯的位置，uPoolK = 0…1 */
 uniform vec4 uPool; uniform vec3 uPoolC; uniform float uPoolK;
 vec3 poolDark(vec3 wp){ return mix(vec3(1.), mix(vec3(.17, .16, .22), vec3(.036, .046, .092), smoothstep(.5, 3.4, length(wp.xz - uPool.xz))), uPoolK); }
 float poolAtt(vec3 wp){ vec3 L = uPool.xyz - wp; float l2 = dot(L, L); return (smoothstep(.34, .78, L.y * inversesqrt(l2)) * .95 + .05) * 1.75 / (.55 + l2); }
 vec3 poolLamp(vec3 wp, vec3 n){ if (uPoolK <= 0.) return vec3(0.); return uPoolC * uPoolK * poolAtt(wp) * sat(dot(n, normalize(uPool.xyz - wp)) * .85 + .15); }
-vec4 safe(vec3 c, float a){ return vec4(clamp(c, vec3(0.), vec3(48.)), a); }
+/** 算坏了的像素（NaN）不放出去：一个点会被泛光糊成整屏一闪 */ bool bad(vec3 c){ return isnan(c.r) || isnan(c.g) || isnan(c.b); }
+vec4 safe(vec3 c, float a){ if (bad(c)) c = vec3(0.); return vec4(clamp(c, vec3(0.), vec3(48.)), a); }
 float lum(vec3 c){ return dot(c, vec3(.2126, .7152, .0722)); }
 float hash12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash12(i), hash12(i + vec2(1, 0)), f.x), mix(hash12(i + vec2(0, 1)), hash12(i + 1.), f.x), f.y); }
 /** 太阳直射的可见度：静态场景一张（换区域时画一次），人物一张（每帧画） */
 float shadowStatic(vec3 wp, vec3 n, float soft){
   if (uShadowK <= 0.) return 1.;
-  vec3 q = wp + n * .035; vec4 s = uShadowM * vec4(q, 1.); if (any(lessThan(s.xy, vec2(0.))) || any(greaterThan(s.xy, vec2(1.)))) return 1.;
+  vec3 q = wp + n * .035; vec4 s = uShadowM * vec4(q, 1.); if (any(lessThan(s.xy, vec2(0.))) || any(greaterThan(s.xy, vec2(1.))) || s.z > .9995) return 1.;
   s.z -= .0006; float r = uShadowTx * soft, v = 0., a = hash12(gl_FragCoord.xy) * 6.283; mat2 m = mat2(cos(a), sin(a), -sin(a), cos(a));
   for (int i = 0; i < 6; i++) { float t = (float(i) + .5) / 6., g = float(i) * 2.4; v += texture(uShadow, vec3(s.xy + m * vec2(cos(g), sin(g)) * sqrt(t) * r, s.z)); }
   return v / 6.;
@@ -45,9 +46,10 @@ vec3 fogged(vec3 c, vec3 wp){
   float f = min(uFog.w, 1. - exp(-uFog.x * dd * exp(-uFog.y * max(cameraPosition.y, 0.)) * hk)); float s = pow(sat(dot(r, uSunDir)), 5.);
   return mix(c, uFogCol + uFogSun * s, f);
 }
+vec3 boxDir(vec3 wp, vec3 r, vec3 A, vec3 B, vec3 P, float k){ if (k > 0.) { r += vec3(1e-5) * (1. - step(1e-5, abs(r))); vec3 a = (B - wp) / r, b = (A - wp) / r, f = max(a, b); float t = min(min(f.x, f.y), f.z); r = wp + r * t - P; } return vec3(-r.x, r.yz); }
 vec3 envRefl(vec3 wp, vec3 r, float rough){
-  if (uBoxK > 0.) { vec3 a = (uBoxB - wp) / r, b = (uBoxA - wp) / r, f = max(a, b); float t = min(min(f.x, f.y), f.z); r = mix(r, normalize(wp + r * t - uBoxP), uBoxK); }
-  return textureLod(uEnv, vec3(-r.x, r.yz), sqrt(rough) * 6.).rgb * uEnvK;
+  float l = sqrt(rough) * 6.; vec3 c = textureLod(uEnv, boxDir(wp, r, uBoxA, uBoxB, uBoxP, uBoxK), l).rgb;
+  if (uEnvMix > 0.) c = mix(c, textureLod(uEnv2, boxDir(wp, r, uBoxA2, uBoxB2, uBoxP2, uBoxK2), l).rgb, uEnvMix * uEnvMix * (3. - 2. * uEnvMix)); return c * uEnvK;
 }
 vec2 envBRDF(float rough, float nv){ vec4 c0 = vec4(-1., -.0275, -.572, .022), c1 = vec4(1., .0425, 1.04, -.04); vec4 r = rough * c0 + c1; float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y; return vec2(-1.04, 1.04) * a + r.zw; }
 float ggx(vec3 n, vec3 v, vec3 l, float rough){ vec3 h = normalize(v + l); float a = max(rough * rough, .004), a2 = a * a, nh = sat(dot(n, h)), nl = sat(dot(n, l)), nv = sat(dot(n, v)) + 1e-4, d = nh * nh * (a2 - 1.) + 1.; float k = (rough + 1.) * (rough + 1.) / 8.; return a2 / (PI * d * d) * nl / ((nl * (1. - k) + k) * (nv * (1. - k) + k) * 4.); }

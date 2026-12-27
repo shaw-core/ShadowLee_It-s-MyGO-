@@ -58,7 +58,7 @@ for (const s of ['l', 'r'] as const) {
 
 // ---------- 演员 ----------
 export type Clip = 'Idle_Loop' | 'Idle_Talking_Loop' | 'Walk_Loop' | 'Jog_Fwd_Loop' | 'Interact' | 'PickUp_Table' | 'Sitting_Enter'
-  | 'Sitting_Idle_Loop' | 'Sitting_Exit' | 'Sitting_Talking_Loop' | 'Fixing_Kneeling' | 'Dance_Loop' | 'Crouch_Idle_Loop'
+  | 'Sitting_Idle_Loop' | 'Sitting_Exit' | 'Sitting_Talking_Loop' | 'Seiza_Loop' | 'Fixing_Kneeling' | 'Dance_Loop' | 'Crouch_Idle_Loop'
   | 'Walk_Carry_Loop' | 'Yes' | 'Idle_No_Loop' | 'Chest_Open' | 'Idle_FoldArms_Loop' | 'Consume' | 'Wave' | 'Bow' | 'Cheer';
 
 const _q = new THREE.Quaternion();

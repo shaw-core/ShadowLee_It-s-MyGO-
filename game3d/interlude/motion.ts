@@ -58,7 +58,7 @@ export class Motion {
     const loop = o.loop ?? true, isOne = !loop || c in DUR; if (!isOne && this.clip === c && !this.one) return; this.speed = o.speed ?? 1; this.from.copy(this.cur); this.fade = this.fresh ? 0 : Math.max(0, o.fade ?? .25); this.fadeT = 0;
     if (isOne) { this.one = c; this.oneT = 0; this.done = o.done ?? null; this.hold = !loop; if (c === 'Sitting_Enter') this.clip = 'Sitting_Idle_Loop'; if (c === 'Sitting_Exit') this.clip = 'Idle_Loop'; } else { this.one = ''; this.done = null; this.clip = c; }
   }
-  get hipBone() { return this.b.pelvis.o; }
+  get hipBone() { return this.b.pelvis.o; } /** 大腿、小腿多长 */ get thigh() { return this.Lt; } get shin() { return this.Ls; }
   /** 下一次播放直接到位，不过渡 */
   cut() { this.fresh = true; this.last.x = 1e9; }
 
@@ -87,6 +87,7 @@ export class Motion {
   private base(w: Pose, dt: number) {
     const s = this.st, c = this.clip, t = this.t;
     if (SITS.test(c) || c === 'Sitting_Idle_Loop') { this.sitting(w, /Talking/.test(c)); this.wLoco = 0; return; }
+    if (c === 'Seiza_Loop') { this.seiza(w); this.wLoco = 0; return; }
     if (SQUAT.test(c)) { this.squat(w, /Fixing/.test(c)); this.wLoco = 0; return; }
     if (c === 'Dance_Loop') { this.dance(w); return; }
     this.stand(w, dt);
@@ -129,6 +130,12 @@ export class Motion {
     const fy = Math.max(this.ankle, h - this.Ls * .985), ha = fy > this.ankle + .004; for (const i of [0, 1]) { const l = w.leg[i], sg = i ? -1 : 1; l.p.set(sg * s.gap * .8 + q * .035, fy + (sg * q > 0 ? 0 : .012), this.Lt * .93 - (ha ? .03 : .045) - (sg * q > 0 ? 0 : .02)); l.yaw = -sg * s.toe * .6 * D2R; l.pit = ha ? 24 * D2R : sg * q > 0 ? 0 : 9 * D2R; l.knee = .55; }
     const y = h + .085 + (s.lap ?? 0); for (const i of [0, 1]) { const sh = this.b['upperarm_' + SIDE[i]].p, a = w.arm[i]; a.p.set((.052 - Math.abs(sh.x)) / this.La, (y - sh.y - w.hip.y * 1 + 0) / this.La, (this.Lt * (s.lapz ?? .56) - sh.z) / this.La); a.e.set(.75, -.2, -.8); a.h.set(-.45, -.22, .85); a.c = .22; a.t = .75; } if (talk) this.talk(w, t);
   }
+  /** 跪坐：小腿平贴着坐垫往后收，坐在脚跟上，手放腿面 */
+  private seiza(w: Pose) {
+    const t = this.t, br = Math.sin(t * 1.5), th = this.b.thigh_l.p, drop = th.y - this.hipY, H = .2; w.hip.set(0, H - drop - this.hipY, 0); w.hipR.set(-2 * D2R, 0, 0); w.sp.set(2.5 * D2R + br * .8 * D2R, wob(t * .4, 1) * D2R, wob(t * .4, 2) * D2R); w.hd.set(3 * D2R + wob(t * .5, 6) * 2 * D2R, wob(t * .33, 9) * 7 * D2R, wob(t * .3, 3) * 2.5 * D2R); w.sh[0] = w.sh[1] = br * .003;
+    for (const i of [0, 1]) { const l = w.leg[i], sg = i ? -1 : 1; l.p.set(sg * .062, .056, th.z - .03); l.pit = 136 * D2R; l.yaw = sg * 5 * D2R; l.knee = .1; }
+    for (const i of [0, 1]) { const sh = this.b['upperarm_' + SIDE[i]].p, a = w.arm[i]; a.p.set((.045 - Math.abs(sh.x)) / this.La, (H + .075 - sh.y - w.hip.y) / this.La, (this.Lt * .5 - sh.z) / this.La); a.e.set(.8, -.2, -.7); a.h.set(-.5, -.3, .8); a.c = .2; a.t = .7; }
+  }
   private squat(w: Pose, work: boolean) { const t = this.t, s = this.st, L = this.Lt; w.hip.set(0, -this.hipY + this.ankle + this.Ls * .52 + .05, -.1); w.hipR.set(16 * D2R, 0, 0); w.sp.set(17 * D2R, 0, wob(t * .4, 2) * D2R); w.hd.set((work ? -8 : -20) * D2R, wob(t * .4, 8) * 8 * D2R, wob(t * .3, 3) * 5 * D2R); w.sh[0] = w.sh[1] = .004; for (const i of [0, 1]) { const l = w.leg[i], sg = i ? -1 : 1; l.pit = 26 * D2R; l.p.set(sg * s.gap * .9, this.ankle + Math.sin(l.pit) * this.foot, .02 - i * .03); l.yaw = -sg * 3 * D2R; l.knee = .25; const a = w.arm[i]; a.p.set(-.2, -.56, .62); a.e.set(1, -.5, 0); a.h.set(-.95, -.1, .3); a.c = .35; a.t = .5; } if (work) { const a = w.arm[1]; a.p.set(-.12 + Math.sin(t * 9) * .03, -.62 + Math.sin(t * 9 + 1) * .04, .78); a.h.set(-.2, -.5, .8); a.c = .7; } void L; }
   private dance(w: Pose) { const t = this.t * this.speed, b = t * 2.1 * Math.PI, s1 = Math.sin(b / 2), hop = Math.abs(Math.sin(b / 2)); this.stand(w, 0); w.hip.set(s1 * .045, -.035 + hop * .03, 0); w.hipR.set(0, s1 * 10 * D2R, -s1 * 5 * D2R); w.sp.set(0, -s1 * 9 * D2R, s1 * 7 * D2R); w.hd.set(0, s1 * 7 * D2R, -s1 * 9 * D2R); for (const i of [0, 1]) { const sg = i ? -1 : 1, l = w.leg[i], fr = clamp(-s1 * sg, 0, 1); l.p.set(sg * (this.st.gap + .02), this.ankle + fr * .05, fr * .05); l.pit = fr * 26 * D2R; l.yaw = -sg * 5 * D2R; const a = w.arm[i], u = Math.sin(b / 2 + (i ? Math.PI : 0)); a.p.set(.06 + u * .04, -.18 + u * .2, .46); a.e.set(1, -.6, -.1); a.h.set(-.35, .9, .25); a.c = 1.05; a.t = .3; } }
   private gesture(w: Pose, c: string, u: number) {
@@ -152,7 +159,7 @@ export class Motion {
       else if (k.startsWith('clavicle')) { const i = k.endsWith('r') ? 1 : 0; e.w.y += P.sh[i]; const up = clamp((P.arm[i].p.y + .15) * .5, 0, .35); if (up > 0) e.D.multiply(_q.setFromAxisAngle(Z, (i ? -1 : 1) * up)); }
       else if (/^(upperarm|lowerarm|hand)_/.test(k)) { const i = k.endsWith('r') ? 1 : 0; if (k.startsWith('upperarm')) this.arm(P, i); else { const n = this.sol[i]; e.D.copy(k.startsWith('hand') ? n.h : n.l); loc(); } }
       else if (/^(thigh|calf|foot)_/.test(k)) { const i = k.endsWith('r') ? 1 : 0; if (k.startsWith('thigh')) this.leg(P, i); else { const n = this.lol[i]; e.D.copy(k.startsWith('foot') ? n.h : n.l); loc(); } }
-      else if (k.startsWith('ball')) { const l = P.leg[k.endsWith('r') ? 1 : 0]; if (l.pit > .02) e.D.multiply(_q.setFromAxisAngle(X, -Math.min(l.pit, .7) * .9)); }
+      else if (k.startsWith('ball')) { const l = P.leg[k.endsWith('r') ? 1 : 0]; if (l.pit > .02 && l.pit < 1.6) e.D.multiply(_q.setFromAxisAngle(X, -Math.min(l.pit, .7) * .9)); }
       // 角色坐标 → 骨头自己的局部旋转
       const pq = _q.copy(e.par ? b[e.par].D : _id).multiply(e.pq).invert(); e.o.quaternion.copy(pq).multiply(e.D).multiply(e.q); }
     b.pelvis.o.position.copy(b.pelvis.w).applyMatrix4(this.hipPar);

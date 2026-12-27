@@ -1,18 +1,27 @@
 // 圆屏机：音符从中间飞向外圈的八个方向，到圈上时按那个方向。点按、长按、同时按、重音、星星滑条。
-// 键盘 W E D C X Z A Q 对应右上起顺时针八个方向；也可以直接点屏幕，滑条可以拖着划。
+// 键盘两套：左手 E S X、右手 U K N（S、K 各管上下两个方向，想分开按就用 Z、M）；或者 W E D C X Z A Q 右上起顺时针一圈。
+// 也可以直接点屏幕，滑条可以拖着划。
 import { synthNoise, synthTone } from '../../../core/audio';
+import { outdoor } from '../outdoor/state';
+import { keySound } from './keysnd';
 import { maiChart, type Diff, type MNote } from './charts';
 import { beatAt, type Chart, type Song } from './songs';
 import { canvas, clamp, cover, glow, mixc, panda, poly, rgba, softCover, star, TAU, text, type X2 } from './draw';
 import { rankOf, type Machine, type Score } from './machine';
-const C0 = 500, R = 432, KEYS: Record<string, number> = { KeyW: 0, KeyE: 1, KeyD: 2, KeyC: 3, KeyX: 4, KeyZ: 5, KeyA: 6, KeyQ: 7, Numpad9: 0, Numpad6: 1, Numpad3: 2, Numpad2: 3, Numpad1: 4, Numpad4: 5, Numpad7: 6, Numpad8: 7 }, PINK = '#ff5a9a', EACH = '#ffc824', BRK = '#ff7a1a', BLUE = '#3ab4ff', PF = .055, GR = .09, GD = .14;
+const C0 = 500, R = 432, NUM: Record<string, number[]> = { Numpad9: [0], Numpad6: [1], Numpad3: [2], Numpad2: [3], Numpad1: [4], Numpad4: [5], Numpad7: [6], Numpad8: [7] }, PINK = '#ff5a9a', EACH = '#ffc824', BRK = '#ff7a1a', BLUE = '#3ab4ff', PF = .055, GR = .09, GD = .14;
+/** 键位：每个键管哪几个方向（0 是右上，顺时针）；lab 是圈上写的字 */
+export const LAYOUT: Record<'esx' | 'wedc', { map: Record<string, number[]>; lab: string[]; name: string; hints: string[] }> = {
+  esx: { map: { KeyE: [7], KeyS: [6, 5], KeyX: [4], KeyU: [0], KeyK: [1, 2], KeyN: [3], KeyZ: [5], KeyM: [2], ...NUM }, lab: ['U', 'K', 'K M', 'N', 'X', 'S Z', 'S', 'E'], name: 'E S X · U K N', hints: ['E S X', 'U K N'] },
+  wedc: { map: { KeyW: [0], KeyE: [1], KeyD: [2], KeyC: [3], KeyX: [4], KeyZ: [5], KeyA: [6], KeyQ: [7], ...NUM }, lab: [...'WEDCXZAQ'], name: 'Q W E D C X Z A', hints: ['Q W', 'A D', 'E Z X C'] },
+};
+export const layout = () => LAYOUT[outdoor().maiKeys ?? 'esx'] ?? LAYOUT.esx;
 const ang = (p: number) => (p + .5) / 8 * TAU - Math.PI / 2, PX = (p: number, r = R) => C0 + Math.cos(ang(p)) * r, PY = (p: number, r = R) => C0 + Math.sin(ang(p)) * r;
 interface N extends MNote { s: number; h: number; sl: number; held: number; prog: number; rel: number }   // s: 头 0 没到 1 打中 2 漏；h: 头的评价；sl: 尾巴/滑条评价（-1 还没）
 const ring = (r: number, col: string, inner = .46) => canvas(r * 2 + 16, r * 2 + 16, x => { const c = r + 8; x.beginPath(); x.arc(c, c, r + 4, 0, TAU); x.arc(c, c, r * inner - 4, 0, TAU, true); x.fillStyle = '#fff'; x.fill(); const g = x.createLinearGradient(0, 0, 0, r * 2); g.addColorStop(0, mixc(col, '#ffffff', .45)); g.addColorStop(.5, col); g.addColorStop(1, mixc(col, '#7a1050', .25)); x.beginPath(); x.arc(c, c, r, 0, TAU); x.arc(c, c, r * inner, 0, TAU, true); x.fillStyle = g; x.fill(); x.strokeStyle = rgba('#ffffff', .75); x.lineWidth = r * .08; x.beginPath(); x.arc(c, c, r * .8, Math.PI * 1.1, Math.PI * 1.7); x.stroke(); x.fillStyle = '#fff'; x.beginPath(); x.arc(c, c, r * .13, 0, TAU); x.fill(); });
 const starSpr = (r: number, col: string) => canvas(r * 2 + 20, r * 2 + 20, x => { const c = r + 10; x.lineJoin = 'round'; x.fillStyle = '#fff'; x.strokeStyle = '#fff'; x.lineWidth = 12; star(x, c, c, r - 3, -Math.PI / 2, .5); x.stroke(); x.fill(); const g = x.createLinearGradient(0, 0, 0, r * 2); g.addColorStop(0, mixc(col, '#ffffff', .5)); g.addColorStop(1, col); x.fillStyle = g; star(x, c, c, r - 3, -Math.PI / 2, .5); x.fill(); x.globalCompositeOperation = 'destination-out'; star(x, c, c, r * .42, -Math.PI / 2, .5); x.fill(); x.globalCompositeOperation = 'source-over'; x.lineWidth = 3.4; star(x, c, c, r * .42, -Math.PI / 2, .5); x.stroke(); });
 
 export class Mai implements Machine {
-  W = 1000; H = 1000; auto = false; private n: N[]; private i = 0; private ap: number; private pops: { p: number; k: number; t: number; late: boolean }[] = []; private down = [0, 0, 0, 0, 0, 0, 0, 0]; private lit = [-9, -9, -9, -9, -9, -9, -9, -9]; private ptrs = new Map<number, { x: number; y: number; p: number }>(); private combo = 0; private best = 0; private cnt = [0, 0, 0, 0]; private w = 0; private W0 = 0; private bg: HTMLCanvasElement; private S: Record<string, HTMLCanvasElement>; private cheer = 0; private parts: { x: number; y: number; vx: number; vy: number; t: number; c: string }[] = []; onLit?: (p: number) => void;
+  W = 1000; H = 1000; auto = false; private n: N[]; private i = 0; private ap: number; private pops: { p: number; k: number; t: number; late: boolean }[] = []; private down = new Set<string>(); private map = layout().map; private lit = [-9, -9, -9, -9, -9, -9, -9, -9]; private ptrs = new Map<number, { x: number; y: number; p: number }>(); private combo = 0; private best = 0; private cnt = [0, 0, 0, 0]; private w = 0; private W0 = 0; private bg: HTMLCanvasElement; private S: Record<string, HTMLCanvasElement>; private cheer = 0; private parts: { x: number; y: number; vx: number; vy: number; t: number; c: string }[] = []; onLit?: (p: number) => void;
   constructor(private song: Song, private c: Chart, private d: Diff) {
     this.n = maiChart(c, d).map(q => ({ ...q, s: 0, h: 0, sl: q.k === 'tap' ? 0 : -1, held: 0, prog: 0, rel: 0 })); this.ap = [1.5, 1.25, 1.02, .86][d]; for (const q of this.n) this.W0 += this.wt(q) + (q.k !== 'tap' ? (q.k === 'slide' ? 3 : 1) : 0);
     this.S = { tap: ring(46, PINK), each: ring(46, EACH), brk: ring(48, BRK), star: starSpr(54, BLUE), starE: starSpr(54, EACH), starB: starSpr(56, BRK) };
@@ -22,19 +31,25 @@ export class Mai implements Machine {
   private pt(q: N, k: number): [number, number, number] { const a = ang(q.p), b = ang(q.to!); if (q.shape === 'line') { const x0 = PX(q.p), y0 = PY(q.p), x1 = PX(q.to!), y1 = PY(q.to!); return [x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, Math.atan2(y1 - y0, x1 - x0)]; } let da = b - a; if (q.shape === 'cw') while (da <= 0) da += TAU; else while (da >= 0) da -= TAU; const t = a + da * k; return [C0 + Math.cos(t) * R, C0 + Math.sin(t) * R, t + Math.sign(da) * Math.PI / 2]; }
   private add(k: number, wt: number, p: number, t: number, late = false, brk = false) { this.cnt[k]++; this.w += wt * [1, .8, .5, 0][k]; if (k < 3) { this.combo++; this.best = Math.max(this.best, this.combo); if (this.combo % 50 === 0) this.cheer = 1.6; } else this.combo = 0; this.pops.push({ p, k, t, late }); if (k < 3) for (let i = 0; i < (brk ? 16 : 7); i++) { const a = Math.random() * TAU, v = 160 + Math.random() * 260; this.parts.push({ x: PX(p), y: PY(p), vx: Math.cos(a) * v, vy: Math.sin(a) * v, t, c: brk ? '#ffb02e' : ['#fff', '#ffd21f', '#ff9ac8'][i % 3] }); } }
   private grade(dt: number) { const a = Math.abs(dt); return a <= PF ? 0 : a <= GR ? 1 : a <= GD ? 2 : 3; }
+  /** 一个键管两个方向：两边同时有音符就一起打，否则打先到的那个 */
+  private pressAny(ps: number[], t: number) {
+    keySound('mai'); if (ps.length < 2) { this.press(ps[0], t); return; }
+    const near = ps.map(p => { for (let i = this.i; i < this.n.length; i++) { const q = this.n[i]; if (q.t > t + GD) break; if (!q.s && q.p === p && Math.abs(q.t - t) <= GD) return q.t; } return Infinity; }), m = Math.min(...near);
+    if (m < Infinity) { ps.forEach((p, k) => { if (near[k] - m < .02) this.press(p, t); }); return; } for (const p of ps) this.press(p, t);
+  }
   private press(p: number, t: number) {
     this.lit[p] = t; this.onLit?.(p); for (let i = this.i; i < this.n.length; i++) { const q = this.n[i]; if (q.t > t + GD) break; if (q.s || q.p !== p || Math.abs(q.t - t) > GD) continue; const g = this.grade(t - q.t); q.s = 1; q.h = g; this.add(g, this.wt(q), p, t, t > q.t, q.brk); if (q.brk) { synthTone(1568, .16, 'triangle', .08, 2093); synthNoise(.12, .1, 5200, .8); } else { synthTone(q.k === 'slide' ? 1320 : 1760, .05, 'triangle', .07, 1100); synthNoise(.03, .07, 4200, 1.2); } return; }
     for (let i = Math.max(0, this.i - 14); i < this.n.length; i++) { const q = this.n[i]; if (q.t > t) break; if (q.k === 'slide' && q.sl < 0 && q.to === p && t >= q.go! + (q.end! - q.go!) * .25 && t < q.end! + .4) { this.endSlide(q, t); return; } }
   }
   private endSlide(q: N, t: number) { const d = t - q.end!, g = d < .16 ? 0 : d < .28 ? 1 : 2; q.sl = g; q.prog = 1; this.add(g, 3, q.to!, t, d > 0); synthTone(1046, .1, 'triangle', .06, 2093); synthNoise(.12, .05, 3000, .8); }
-  key(code: string, dn: boolean, t: number) { const p = KEYS[code]; if (p === undefined) return false; if (this.auto) return true; this.down[p] = Math.max(0, this.down[p] + (dn ? 1 : -1)); if (dn) { this.down[p] = 1; this.press(p, t); } else this.down[p] = 0; return true; }
+  key(code: string, dn: boolean, t: number) { const p = this.map[code]; if (!p) return false; if (this.auto) return true; if (dn) { this.down.add(code); this.pressAny(p, t); } else this.down.delete(code); return true; }
   private sector(x: number, y: number) { const r = Math.hypot(x - C0, y - C0); if (r < R * .56) return -1; return ((Math.floor((Math.atan2(y - C0, x - C0) + Math.PI / 2) / TAU * 8) % 8) + 8) % 8; }
-  ptr(id: number, x: number, y: number, ph: 'down' | 'move' | 'up', t: number) { if (this.auto) return; const o = this.ptrs.get(id); if (ph === 'up') { this.ptrs.delete(id); return; } if (ph === 'move' && !o) return; const p = this.sector(x, y); if (p >= 0 && (ph === 'down' || p !== o!.p)) this.press(p, t); this.ptrs.set(id, { x, y, p }); }
-  private isHeld(p: number) { if (this.auto || this.down[p]) return true; for (const q of this.ptrs.values()) if (q.p === p) return true; return false; }
+  ptr(id: number, x: number, y: number, ph: 'down' | 'move' | 'up', t: number) { if (this.auto) return; const o = this.ptrs.get(id); if (ph === 'up') { this.ptrs.delete(id); return; } if (ph === 'move' && !o) return; const p = this.sector(x, y); if (p >= 0 && (ph === 'down' || p !== o!.p)) { keySound(ph === 'down' ? 'mai' : 'rub'); this.press(p, t); } this.ptrs.set(id, { x, y, p }); }
+  private isHeld(p: number) { if (this.auto) return true; for (const c of this.down) if (this.map[c].includes(p)) return true; for (const q of this.ptrs.values()) if (q.p === p) return true; return false; }
   private last = 0;
   tick(t: number) {
     const dt = clamp(t - this.last, 0, .1); this.last = t;
-    if (this.auto) for (let i = this.i; i < this.n.length; i++) { const q = this.n[i]; if (q.t > t) break; if (!q.s) this.press(q.p, q.t); }
+    if (this.auto) for (let i = this.i; i < this.n.length; i++) { const q = this.n[i]; if (q.t > t) break; if (!q.s) { keySound('mai'); this.press(q.p, q.t); } }
     for (let i = Math.max(0, this.i - 16); i < this.n.length; i++) { const q = this.n[i]; if (q.t > t) break; if (!q.s && t > q.t + GD) { q.s = 2; q.h = 3; this.add(3, this.wt(q), q.p, t); if (q.k === 'hold') { q.sl = 3; } }
       if (q.k === 'hold' && q.sl < 0 && q.s === 1) { if (this.isHeld(q.p)) q.held += dt; if (t >= q.end!) { const k = q.held / Math.max(.05, q.end! - Math.max(q.t, q.t)); q.sl = k > .82 ? 0 : k > .6 ? 1 : k > .3 ? 2 : 3; this.add(q.sl, 1, q.p, t); if (q.sl < 3) synthTone(1318, .06, 'triangle', .05); } }
       if (q.k === 'slide' && q.sl < 0) { if (this.auto) { q.prog = clamp((t - q.go!) / (q.end! - q.go!)); if (q.prog >= 1) this.endSlide(q, q.end!); } else { if (t > q.t + .05) for (const u of this.ptrs.values()) for (let s = 0; s < 6; s++) { const [a, b] = this.pt(q, Math.min(1, q.prog + .12)); if (Math.hypot(u.x - a, u.y - b) < 120) q.prog = Math.min(1, q.prog + .06); else break; } if (q.prog >= .97 && t > q.go! - .1) this.endSlide(q, t); else if (t > q.end! + .4) { q.sl = 3; this.add(3, 3, q.to!, t); } } } }

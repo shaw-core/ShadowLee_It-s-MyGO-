@@ -17,6 +17,7 @@ import { synthNoise, synthTone, sfx } from '../../../core/audio';
 import { score } from '../../../core/score';
 import { openWalkman } from '../../../components/Walkman';
 import { Ui, openMenu, openMap, el, C, type Row, type Place } from './ui';
+import { AREA_NAME, PLACE_NAME, labelOf } from './labels';
 import { Wipe } from './wipe';
 import type { Glyph } from './glyph';
 import type { Who } from '../people';
@@ -39,18 +40,18 @@ export interface Modal {
   /** 自己的 3D 场景（赛车、豆沙船） */ view?(): { scene: THREE.Scene; cam: THREE.PerspectiveCamera } | null;
   /** 只有 2D 屏幕在动时，3D 画面每秒画几次就够 */ calm?: boolean; music?: string | null;
 }
-interface Inter { a: string; p: () => THREE.Vector3 | null | undefined; r: number; icon: IconKind | (() => IconKind); ok: () => boolean; act: () => void; h: number }
+interface Inter { a: string; p: () => THREE.Vector3 | null | undefined; r: number; icon: IconKind | (() => IconKind); ok: () => boolean; act: () => void; h: number; key: string; /** 图标旁边的名字；不写就查 labels.ts */ name?: string | (() => string) }
 export type Carry = 'orange' | 'parcel' | 'paper' | 'panda';
 
 /** 每个区域的图形和落脚朝向 */
 export const AREAS: Record<string, { g: Glyph; ry: number }> = {
-  house: { g: 'house', ry: -90 }, base: { g: 'play', ry: 90 }, cell: { g: 'panda', ry: -90 }, up: { g: 'bed', ry: 0 }, roof: { g: 'roof', ry: 0 }, town: { g: 'town', ry: 90 }, river: { g: 'river', ry: 180 }, subway: { g: 'subway', ry: 180 }, car: { g: 'subway', ry: 90 }, terminus: { g: 'terminus', ry: 0 },
+  house: { g: 'house', ry: -90 }, base: { g: 'play', ry: 90 }, cell: { g: 'panda', ry: -90 }, up: { g: 'bed', ry: 0 }, roof: { g: 'roof', ry: 0 }, guest: { g: 'bed', ry: 90 }, town: { g: 'town', ry: 90 }, river: { g: 'river', ry: 180 }, subway: { g: 'subway', ry: 180 }, car: { g: 'subway', ry: 90 }, terminus: { g: 'terminus', ry: 0 },
   shotengai: { g: 'shotengai', ry: 180 }, cafe: { g: 'shotengai', ry: 180 }, record: { g: 'phones', ry: 180 }, arcade: { g: 'arcade', ry: 180 }, beach: { g: 'beach', ry: 180 }, backstage: { g: 'backstage', ry: 180 },
-  gugu: { g: 'dove', ry: -90 }, clinic: { g: 'clinic', ry: 180 }, lab: { g: 'lab', ry: -90 }, agency: { g: 'lens', ry: 0 }, crema: { g: 'flame', ry: -90 },
+  gugu: { g: 'dove', ry: -90 }, clinic: { g: 'clinic', ry: 180 }, lab: { g: 'lab', ry: -90 }, office: { g: 'clinic', ry: 90 }, agency: { g: 'lens', ry: 0 }, crema: { g: 'flame', ry: -90 },
 };
 /** 走路就能到的地方：菜单里有地图、能调天色 */
-const LOCAL = ['house', 'base', 'cell', 'up', 'roof', 'town', 'river', 'gugu', 'clinic', 'lab', 'agency', 'crema'];
-const NEAR: Record<string, string[]> = { house: ['town', 'up'], up: ['house'], roof: ['up'], base: ['house'], cell: ['base'], town: ['house'], river: ['town'], subway: ['car'], car: ['subway'], shotengai: ['cafe'], cafe: ['shotengai'], record: ['shotengai'], arcade: [], beach: [], backstage: [], terminus: [], gugu: ['clinic'], clinic: ['gugu', 'lab'], lab: ['clinic'], agency: ['gugu'], crema: ['gugu'] };
+const LOCAL = ['house', 'base', 'cell', 'up', 'roof', 'guest', 'town', 'river', 'gugu', 'clinic', 'office', 'lab', 'agency', 'crema'];
+const NEAR: Record<string, string[]> = { guest: ['house'], house: ['town', 'up'], up: ['house'], roof: ['up'], base: ['house'], cell: ['base'], town: ['house'], river: ['town'], subway: ['car'], car: ['subway'], shotengai: ['cafe'], cafe: ['shotengai'], record: ['shotengai'], arcade: [], beach: [], backstage: [], terminus: [], gugu: ['clinic'], clinic: ['gugu', 'office'], office: ['clinic'], lab: ['clinic'], agency: ['gugu'], crema: ['gugu'] };
 /** 家附近可以从地图直接过去的地方：[区域, 落脚点, 朝向] */
 const TRAVEL: Record<string, [string, string, number]> = { house: ['house', 'doorIn', 90], roof: ['roof', 'spawn', 0], konbini: ['town', 'k_front', 0], park: ['town', 'p_bench', 0], shrine: ['town', 's_front', 180], river: ['river', 'spawn', 180], subway: ['subway', 'spawn', 180], bus: ['town', 'busStop', 90], gugu: ['gugu', 'spawn', -90] };
 const PLACES: Place[] = [{ id: 'house', g: 'house', x: -19.6, y: 6.4, c: C.CORAL }, { id: 'konbini', g: 'konbini', x: -5.3, y: -15, c: '#35a86a' }, { id: 'park', g: 'park', x: 12, y: 6, c: '#5da84a' }, { id: 'shrine', g: 'shrine', x: -22.2, y: -24, c: '#e0543c' }, { id: 'gugu', g: 'dove', x: -41, y: -11.4, c: '#22b2a6' }, { id: 'river', g: 'river', x: 23, y: -30, c: '#1fa8e8' }, { id: 'subway', g: 'subway', x: 14.6, y: -12.4, c: '#ff8a1f' }, { id: 'bus', g: 'bus', x: 23, y: 1.6, c: '#2fa88a' }];
@@ -63,7 +64,7 @@ function autoTier(): Tier {
   if (/RTX|RX [5-9]\d{3}|Radeon Pro|Apple M\d|GTX 1[06-9]|Arc/i.test(gpu) && mem >= 8) return 'high'; if (/Intel|HD Graphics|Mali|Adreno/i.test(gpu)) return /Iris|Xe/i.test(gpu) ? 'medium' : 'low'; return 'medium';
 }
 
-const GUGU_BGM: Record<string, string> = { gugu: 'gugu', clinic: 'pt_clinic', agency: 'pt_detective', lab: 'pt_basement', crema: 'pt_crema', cell: 'gugu_b' };
+const GUGU_BGM: Record<string, string> = { gugu: 'gugu', clinic: 'pt_clinic', office: 'pt_clinic', agency: 'pt_detective', lab: 'pt_basement', crema: 'pt_crema', cell: 'gugu_b' };
 export class World {
   stage!: Stage; ui: Ui; wipe: Wipe; tier: Tier = autoTier(); A: AreaScene | null = null; area = ''; player = new Player(this); npcs = new Npcs(this); t = 0;
   dousha!: Actor; shitsu!: Actor; /** 客人：见过面、用到了才加载 */ guests = new Map<Who, Actor>(); /** 除了豆沙以外的人 */ get others() { return [this.shitsu, ...this.guests.values()]; } keys = new Set<string>(); busy = 0; carry: { kind: Carry; obj: THREE.Object3D } | null = null; modal: Modal | null = null; private overlay = 0;
@@ -92,7 +93,7 @@ export class World {
   /** 换到某个区域的某个落脚点（没有动画） */
   enter(a: AreaScene, spot: string | THREE.Vector3, ry: number, camYaw?: number) {
     this.A = a; this.area = a.json.id; this.order = [...this.order.filter(x => x !== this.area), this.area]; this.stage.setArea(a, outdoor().mode); const p = typeof spot === 'string' ? a.spots[spot] ?? a.spots.spawn : spot; this.player.over = null; this.npcs.setArea(a); this.preT = 5;
-    this.player.place(p, ry, camYaw); this.enterCbs.forEach(f => f(this.area)); this.casters(); this.lights(1, true); this.ui.setMode(this.zoneGlyph()); this.evict();
+    this.player.place(p, ry, camYaw); this.enterCbs.forEach(f => f(this.area)); this.casters(); this.lights(1, true); this.ui.setMode(this.zoneGlyph()); this.ui.title(AREA_NAME[this.area] ?? ''); this.evict();
   }
   casters() { this.stage.casters = [this.dousha, ...this.others].filter(x => x && x.object.visible && x.object.parent === this.stage.scene).map(x => x!.object); }
   onEnter(f: (id: string) => void) { this.enterCbs.push(f); }
@@ -109,7 +110,7 @@ export class World {
   doorSound() { synthNoise(.12, .05, 420, 1.4); synthTone(196, .07, 'triangle', .05, 150, .03); synthNoise(.2, .03, 900, .8, .16); }
 
   // ======================================================== 互动登记
-  inter(a: string, p: string | (() => THREE.Vector3 | null | undefined), r: number, icon: IconKind | (() => IconKind), act: () => void, ok: () => boolean = () => true, h = 1.7) { this.inters.push({ a, p: typeof p === 'string' ? () => this.A?.spots[p] : p, r, icon, ok, act, h }); }
+  inter(a: string, p: string | (() => THREE.Vector3 | null | undefined), r: number, icon: IconKind | (() => IconKind), act: () => void, ok: () => boolean = () => true, h = 1.7, name?: string | (() => string)) { this.inters.push({ a, p: typeof p === 'string' ? () => this.A?.spots[p] : p, r, icon, ok, act, h, key: typeof p === 'string' ? a + '/' + p : a, name }); }
   examine(a: string, spot: string, r: number, text: string | (() => string), then?: () => void) { this.inter(a, spot, r, 'eye', () => { this.face(this.S[spot]); this.card(typeof text === 'function' ? text() : text); this.reach(); then?.(); }); }
   tick(a: string, f: (dt: number) => void) { this.ticks.push({ a, f }); }
   private nearest(): Inter | null {
@@ -142,11 +143,16 @@ export class World {
   project(p: THREE.Vector3) { const q = p.clone().project(this.stage.camera); return q.z < 1 ? { x: (q.x + 1) / 2, y: (1 - q.y) / 2 } : null; }
   foot(run: boolean) { const out = !!this.A?.json.outdoor; synthNoise(.05, run ? .02 : .012, out ? 700 + Math.random() * 300 : 360 + Math.random() * 120, 1.1); }
   /** 坐下：把人放到座面上（按动作里胯的高度算，不会陷进去也不会悬空） */
-  /** 坐到椅面上：先量椅面离地多高，脚踩得到就踩地，踩不到就悬着 */
-  sitAt(a: Actor, seat: THREE.Vector3, ry: number, clip: Clip = 'Sitting_Idle_Loop') { const o = a.object, fx = seat.x + Math.sin(ry) * .4, fz = seat.z + Math.cos(ry) * .4, f = this.player.surface(fx, fz, seat.y + .25); let h = seat.y - f; if (!(h > .12 && h < 1.1)) h = a.motion.ankle + .38; a.motion.seat = h; a.motion.cut(); a.current = ''; a.play(clip, { fade: 0 }); o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); a.motion.update(0); o.updateMatrixWorld(true); const hip = a.motion.hipBone.getWorldPosition(new THREE.Vector3()); o.rotation.y = ry; const s = Math.sin(ry), c = Math.cos(ry); o.position.set(seat.x - (hip.x * c + hip.z * s), seat.y - h, seat.z - (hip.z * c - hip.x * s)); a.settle(); }
+  /** 坐到椅面上：先量椅面离地多高，脚踩得到就踩地，踩不到就悬着；坐得太靠里、小腿会穿进坐垫前沿的，自动往前挪一点。Seiza_Loop 是跪坐在垫子上；high 直接指定坐多高（秋千、滑梯这种脚不着地的） */
+  sitAt(a: Actor, seat: THREE.Vector3, ry: number, clip: Clip = 'Sitting_Idle_Loop', high?: number) {
+    const o = a.object, s = Math.sin(ry), c = Math.cos(ry), low = clip === 'Seiza_Loop'; let h = low ? 0 : high ?? seat.y - this.player.surface(seat.x + s * .4, seat.z + c * .4, seat.y + .25), n = 0; if (!low && high === undefined) { if (!(h > .12 && h < 1.1)) h = a.motion.ankle + .38; n = this.clearShin(a, seat, s, c, h); }
+    a.motion.seat = low ? null : h; a.motion.cut(); a.current = ''; a.play(clip, { fade: 0 }); o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); a.motion.update(0); o.updateMatrixWorld(true); const hip = a.motion.hipBone.getWorldPosition(new THREE.Vector3()); o.rotation.y = ry; o.position.set(seat.x + s * n - (hip.x * c + hip.z * s), seat.y - h, seat.z + c * n - (hip.z * c - hip.x * s)); a.settle();
+  }
+  /** 小腿正后方就是坐垫前沿：量一下离得够不够，不够就返回要往前挪多少 */
+  private clearShin(a: Actor, seat: THREE.Vector3, s: number, c: number, h: number) { const b = this.A?.bvh; if (!b) return 0; const D = a.motion.thigh * .93 - .05, far = .32; let n = 0; const ray = new THREE.Ray(V(0, 0, 0), V(-s, 0, -c)); for (const k of [.25, .5, .75, .92]) for (const q of [-.09, 0, .09]) { ray.origin.set(seat.x + s * (D + far) + c * q, seat.y - h + h * k, seat.z + c * (D + far) - s * q); const t = b.raycastFirst(ray, THREE.DoubleSide); if (!t || !t.face || t.distance > far + D) continue; const f = D + far - t.distance; if (f > D + .16 || Math.abs(t.face.normal.x * s + t.face.normal.z * c) < .5) continue; n = Math.max(n, f + .095 - D); } return Math.min(.3, n); }
   /** 坐一会儿：按任意键起来 */
-  sit(seat: THREE.Vector3, ry: number, back: THREE.Vector3, o: { lines?: readonly string[]; clip?: Clip; cam?: { pos: THREE.Vector3; look: THREE.Vector3; fov?: number }; update?: (dt: number) => void; end?: () => void; ask?: () => void } = {}) {
-    this.player.goal = null; this.sitAt(this.dousha, seat, ry, o.clip); this.player.heading = ry; let i = 0, t = o.lines ? .2 : 0, age = 0; if (o.cam) this.camTo(o.cam.pos, o.cam.look, o.cam.fov ?? 44, 3);
+  sit(seat: THREE.Vector3, ry: number, back: THREE.Vector3, o: { lines?: readonly string[]; clip?: Clip; high?: number; cam?: { pos: THREE.Vector3; look: THREE.Vector3; fov?: number }; update?: (dt: number) => void; end?: () => void; ask?: () => void } = {}) {
+    this.player.goal = null; this.sitAt(this.dousha, seat, ry, o.clip, o.high); this.player.heading = ry; let i = 0, t = o.lines ? .2 : 0, age = 0; if (o.cam) this.camTo(o.cam.pos, o.cam.look, o.cam.fov ?? 44, 3);
     const up = () => { this.endModal(); }; this.setModal({ hud: true, music: undefined, update: dt => { age += dt; if (o.lines && i < o.lines.length && (t -= dt) <= 0) { this.card(o.lines[i++]); t = 3; } o.update?.(dt); }, press: () => { if (o.ask) o.ask(); else if (age > .4) up(); }, key: (k, down) => { if (down && age > .4 && /^(Key[WASD]|Arrow|Escape)/.test(k)) { up(); return true; } }, esc: up, end: () => { this.camFree(); this.player.place(back, ry, this.player.yaw); this.player.camera(0); this.dousha.play('Idle_Loop', { fade: .2 }); o.end?.(); } });
   }
   setModal(m: Modal) { this.endModal(true); this.modal = m; this.ui.showPrompt(null); this.ui.hud(m.hud ?? false); this.ui.hints(!!m.free || m.keys !== false); this.keys.clear(); }
@@ -155,11 +161,11 @@ export class World {
   cover(open: (close: () => void) => void) { this.overlay++; this.keys.clear(); this.ui.showPrompt(null); let on = true; open(() => { if (on) { on = false; this.overlay--; this.keys.clear(); } }); }
   menu() {
     if (this.going || this.overlay) return; if (this.modal) { this.modal.esc?.(); return; } const near = LOCAL.includes(this.area); sfx('click');
-    this.cover(close => { const rows: Row[] = []; if (near) rows.push({ g: 'map', c: C.MINT, act: () => { close(); this.map(); } }); rows.push({ g: 'album', c: C.LEMON, act: () => { close(); this.bag(); } }, { g: 'phones', c: '#ff9ac8', act: () => { close(); openWalkman(); } }, { g: 'gear', c: '#8ab0ff', act: () => { close(); this.quality(); } }, { g: 'door', c: C.CORAL, act: () => { close(); this.hooks.exit(); } }); openMenu(this.host, rows, close, 'panda'); });
+    this.cover(close => { const rows: Row[] = []; if (near) rows.push({ g: 'map', label: '地图', c: C.MINT, act: () => { close(); this.map(); } }); rows.push({ g: 'album', label: '背包', c: C.LEMON, act: () => { close(); this.bag(); } }, { g: 'phones', label: '随身听', c: '#ff9ac8', act: () => { close(); openWalkman(); } }, { g: 'gear', label: '画质', c: '#8ab0ff', act: () => { close(); this.quality(); } }, { g: 'door', label: '离开', c: C.CORAL, act: () => { close(); this.hooks.exit(); } }); openMenu(this.host, rows, close, 'panda'); });
   }
-  map() { if (this.modal || this.going || this.overlay) return; if (!LOCAL.includes(this.area)) return; const here = this.area === 'town' ? this.town.zone() : ['house', 'base', 'cell', 'up', 'roof'].includes(this.area) ? 'house' : this.area === 'river' ? 'river' : 'gugu'; this.cover(close => openMap(this.host, here, PLACES, id => { close(); const t = TRAVEL[id]; if (t) void this.go(t[0], t[1], { ry: t[2], g: PLACES.find(p => p.id === id)!.g, door: false }); }, close)); }
-  bag() { if (this.modal || this.going || this.overlay) return; this.cover(close => { void import('./bag').then(m => m.openBag(this, close)); }); }
-  private quality() { this.cover(close => { const t: [Tier, string][] = [['high', '★★★'], ['medium', '★★'], ['low', '★']]; openMenu(this.host, t.map(([k, s]) => ({ g: 'gear' as Glyph, label: s, c: k === this.tier ? C.MINT : C.LEMON, act: () => { close(); void this.setTier(k); } })), close, 'gear'); }); }
+  map() { if (this.modal || this.going || this.overlay) return; if (!LOCAL.includes(this.area)) return; const here = this.area === 'town' ? this.town.zone() : ['house', 'base', 'cell', 'up', 'roof', 'guest'].includes(this.area) ? 'house' : this.area === 'river' ? 'river' : 'gugu'; this.cover(close => openMap(this.host, here, PLACES.map(p => ({ ...p, n: PLACE_NAME[p.id] })), id => { close(); const t = TRAVEL[id]; if (t) void this.go(t[0], t[1], { ry: t[2], g: PLACES.find(p => p.id === id)!.g, door: false }); }, close)); }
+  bag() { if (this.modal || this.going || this.overlay) return; this.cover(close => { void import('./bag').then(async m => { await m.bagReady; m.openBag(this, close); }).catch(() => close()); }); }
+  private quality() { this.cover(close => { const t: [Tier, string][] = [['high', '高 ★★★'], ['medium', '中 ★★'], ['low', '低 ★']]; openMenu(this.host, t.map(([k, s]) => ({ g: 'gear' as Glyph, label: s, c: k === this.tier ? C.MINT : C.LEMON, act: () => { close(); void this.setTier(k); } })), close, 'gear'); }); }
   /** 换画质：整个渲染器重建，人物和位置留着 */
   async setTier(t: Tier) { localStorage.setItem(TIERKEY, t); if (t === this.tier) return; await this.fade('gear', async () => { const at = this.me.clone(), ry = this.player.heading, id = this.area; const old = this.stage; for (const a of [this.dousha, ...this.others]) a.object.removeFromParent(); for (const p of this.cache.values()) void p.then(a => a.dispose()); this.cache.clear(); this.order = []; this.A = null; old.dispose(); this.tier = t; this.unbind(); this.stage = new Stage(this.host, t); this.host.prepend(this.stage.renderer.domElement); this.bind(); for (const a of [this.dousha, ...this.others]) this.stage.scene.add(a.object); this.enter(await this.getArea(id), at, ry); }); }
 
@@ -193,7 +199,7 @@ export class World {
     this.t += dt; for (const w of [...this.tweens]) { w.t += dt; const k = Math.min(1, w.t / w.d); w.f(k); if (k >= 1) { this.tweens.splice(this.tweens.indexOf(w), 1); w.end?.(); } } for (const x of [...this.timers]) if ((x.t -= dt) <= 0) { this.timers.splice(this.timers.indexOf(x), 1); x.f(); }
     this.busy = Math.max(0, this.busy - dt); this.modal?.update?.(dt); const view = this.modal?.view?.() ?? null; if (!view) { this.npcs.tick(dt); this.player.move(dt); for (const t of this.ticks) if (t.a === this.area || t.a === '*') t.f(dt); } else for (const t of this.ticks) if (t.a === '*') t.f(dt);
     this.music(); this.dousha.update(dt); this.satchel?.update(dt); if (!view) for (const a of this.others) if (a.object.visible) a.update(dt); if (!view) { if (this.modalCam) this.modalCam(this.stage.camera, dt); else this.player.camera(dt); } this.dousha.object.visible = view ? true : !this.player.near && !this.home.hidden && !this.modal?.solo; this.lights(dt);
-    const it = this.nearest(), q = it?.p(); if (it && q) { const s = this.project(V(q.x, q.y + it.h, q.z)); if (this.player.over && (!s || s.x < .04 || s.x > .96 || s.y < .06 || s.y > .96)) this.ui.showPrompt(null); else this.ui.showPrompt(typeof it.icon === 'function' ? it.icon() : it.icon, s?.x ?? .5, s?.y ?? .5); } else this.ui.showPrompt(null);
+    const it = this.nearest(), q = it?.p(); if (it && q) { const s = this.project(V(q.x, q.y + it.h, q.z)); if (this.player.over && (!s || s.x < .04 || s.x > .96 || s.y < .06 || s.y > .96)) this.ui.showPrompt(null); else { const ic = typeof it.icon === 'function' ? it.icon() : it.icon; this.ui.showPrompt(ic, s?.x ?? .5, s?.y ?? .5, (typeof it.name === 'function' ? it.name() : it.name) ?? labelOf(it.key, ic)); } } else this.ui.showPrompt(null);
     this.ui.update(dt, this.home.bubbleAt(), this.player.moving); if ((this.preT -= dt) < 0 && !this.going) { this.preT = 1e9; if (this.tier !== 'low') for (const n of (NEAR[this.area] ?? []).slice(0, 1)) if (!this.cache.has(n)) void this.getArea(n).then(() => this.evict(), () => {}); }
     if (this.noRender) return; if (this.modal?.calm && !this.wipe.busy) { this.calmT -= dt; if (this.calmT > 0) return; this.calmT = .1; } if (view) this.stage.render(dt, this.me, 3.2, view.scene, view.cam); else { this.stage.camera.updateMatrixWorld(); this.stage.render(dt, V(this.me.x, this.me.y + .8, this.me.z)); }
   }

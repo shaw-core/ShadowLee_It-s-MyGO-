@@ -44,7 +44,7 @@ def build():
     for y in (1.535, 1.985):
         x = -.68
         while x < .66: r = rnd(.035, .05); h = rnd(.14, .24); sh.add(lathe([(0, 0), (r, 0), (r, h * .65), (r * .4, h * .8), (r * .4, h), (0, h)], 12, col=False), 'plain', pick([0xffb01f, 0x35b36b, 0x2f8fe8, 0xff7fb0, 0xe8483a, 0xf4f0e0]), (x, y, 0), a=.25, col=False); x += r * 2 + .05
-    a.add(sh, None, at=(2.75, Y, -D + .15)); [a.place(pendant(0xffb03a, .16, 2.0, 9), x, H, -6.9) for x in (1.9, 3.2)]; [a.light(x, H - 2.15, -6.9, 0xffd09a, 40, .1, halo=.35) for x in (1.9, 3.2)]; a.light(2.4, Y + 2.2, -8.3, 0xffc890, 30, .2); a.dyn('clerk', mascot(3, 1.2, up=0.72), (2.55, Y, -7.75), 0, npc=2)
+    a.add(sh, None, at=(2.75, Y, -D + .15)); [a.place(pendant(0xffb03a, .16, 2.0, 9), x, H, -6.9) for x in (1.9, 3.2)]; [a.light(x, H - 2.15, -6.9, 0xffd09a, 40, .1, halo=.35) for x in (1.9, 3.2)]; a.light(2.4, Y + 2.2, -8.3, 0xffc890, 30, .2); a.dyn('clerk', mascot(3, 1.2, up=0.72), (2.55, Y, -7.92), 0, npc=2)
     # 放映窗、进门、海报灯箱
     a.b(.1, .7, 1.24, 'emit', 0xcfe0ff, -.2, 3.5, -4.5, em=1.1, col=False); a.add(casing(1.24, .7, GOLD, .16), None, at=(0, 3.5, -4.5), ry=90, col=False); a.place(projector(), .25, 3.62, -4.5); a.b(.4, .04, .5, 'wood', WALNUT, .2, 3.56, -4.5, col=False)
     a.add(casing(1.3, 2.2, GOLD, .18), None, at=(0, Y, -1.53), ry=90, col=False); [a.b(.3, .2 * (i + 1), 1.3, 'wood', 0xe0ac70, -.2 - i * .3, Y, -1.53) for i in range(5)]; [a.b(1.9, 3.2, .06, 'plaster', 0xfdf6ea, -1.0, Y, z, col=False) for z in (-.86, -2.2)]; a.b(.06, 2.4, 1.3, 'emit', 0xffe2b8, -1.75, Y + .9, -1.53, em=1.0, col=False); a.light(-.9, Y + 2.0, -1.53, 0xffe0b0, 40, .2); a.block(.1, 3, 1.4, -.65, Y, -1.53)

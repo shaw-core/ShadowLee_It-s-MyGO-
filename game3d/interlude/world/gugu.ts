@@ -13,7 +13,7 @@ import { synthNoise, synthTone } from '../../../core/audio';
 type Staff = keyof typeof WORK;
 interface Post { a: string; spot: string; ry: number; clip: 'Sitting_Idle_Loop' | 'Idle_Loop'; seat?: boolean; r: number }
 const AT: Record<Staff, Post> = {
-  ludis: { a: 'clinic', spot: 'ludis', ry: 0, clip: 'Sitting_Idle_Loop', seat: true, r: 2.15 }, ling: { a: 'clinic', spot: 'ling', ry: 0, clip: 'Idle_Loop', r: 2.2 },
+  ludis: { a: 'office', spot: 'ludis', ry: -90, clip: 'Sitting_Idle_Loop', seat: true, r: 2.15 }, ling: { a: 'clinic', spot: 'ling', ry: 0, clip: 'Idle_Loop', r: 2.2 },
   nanting: { a: 'agency', spot: 'nanting', ry: 180, clip: 'Sitting_Idle_Loop', seat: true, r: 1.9 }, rinco: { a: 'town', spot: 'rinco', ry: 25, clip: 'Idle_Loop', r: 1.25 },
 };
 /** 露蒂丝有时不在院长办公室，跑到事务所去了 */
@@ -27,7 +27,7 @@ export function setupGugu(w: World) {
   let post = AT.ludis; const at = (who: Staff) => who === 'ludis' ? post : AT[who];
   async function staff(who: Staff) { const s = at(who); if (away(who)) return; await w.home.guest(who); if (w.area !== s.a || away(who) || !w.S[s.spot]) return; const p = w.S[s.spot]; w.home.put(who, { a: s.a, p: [p.x, p.y, p.z], ry: s.ry, clip: s.clip, seat: s.seat }); mood(w, who, 'idle'); }
   let rinco = false; w.onEnter(id => { rinco = false; for (const who of Object.keys(AT) as Staff[]) if (at(who).a !== id && !away(who)) w.home.put(who, null);
-    if (!['gugu', 'clinic', 'lab', 'agency', 'crema'].includes(id)) post = o.met?.includes('ludis') && Math.random() < .4 ? LUDIS2 : AT.ludis;   // 离开这条街再回来，才换地方；第一次见面一定在诊所
+    if (!['gugu', 'clinic', 'office', 'lab', 'agency', 'crema'].includes(id)) post = o.met?.includes('ludis') && Math.random() < .4 ? LUDIS2 : AT.ludis;   // 离开这条街再回来，才换地方；第一次见面一定在诊所
     if (id === 'clinic') void staff('ling'); if (id === 'agency') void staff('nanting'); if (id === post.a) void staff('ludis'); });
   w.tick('town', () => { if (!rinco && w.me.y > .9 && w.me.z < -11) { rinco = true; void staff('rinco'); } });   // 爬上石阶才去加载
   for (const [who, s] of [...Object.entries(AT), ['ludis', LUDIS2]] as [Staff, Post][]) {
@@ -35,8 +35,8 @@ export function setupGugu(w: World) {
     w.inter(s.a, () => { const a = actorOf(w, who); return a?.object.visible && !away(who) && at(who) === s && w.S[s.spot] ? V(w.S[s.spot].x, w.me.y, w.S[s.spot].z) : null; }, s.r, 'heart', () => {
       const a = actorOf(w, who)!; w.face(a.object.position); if (meet(who) || !hi) { hi = true; saveOutdoor(); w.reach(); say(WORK[who].first); return; }
       const h = headPos(a), out = s === LUDIS2, d = out ? w.me.clone().sub(a.object.position).setY(0).normalize() : V(Math.sin(s.ry * D2R), 0, Math.cos(s.ry * D2R)), k = out ? -.95 : .55; w.camTo(h.clone().addScaledVector(d, out ? 1.5 : 1.7).add(V(d.z * k, .1, -d.x * k)), h.clone().add(V(out ? -d.z * .22 : 0, -.12, out ? d.x * .22 : 0)), 36, 4);
-      const rows: Row[] = [{ g: 'panda', c: C.LEMON, act: () => { end(); say(s === LUDIS2 ? LUDIS_OUT : WORK[who].talk); } }]; if (who === 'nanting') rows.push({ g: 'lens', c: C.MINT, act: () => { end(); quest(say); } }); if (!w.modal && !w.carry) rows.push({ g: 'house', c: C.CORAL, act: () => { end(); going = true; say(WORK[who].come, 2.8); w.later(3, () => { going = false; leave(who); }); } }, { g: 'close', c: '#c8c0d8', act: () => end() });
-      let close = () => {}; const end = () => { close(); w.later(1.6, () => { if (!w.modal) w.camFree(); }); }; w.cover(c => { close = c; openMenu(w.host, rows, end, s.a === 'clinic' ? 'clinic' : s.a === 'agency' ? 'lens' : 'shrine'); });
+      const rows: Row[] = [{ g: 'panda', label: '聊聊天', c: C.LEMON, act: () => { end(); say(s === LUDIS2 ? LUDIS_OUT : WORK[who].talk); } }]; if (who === 'nanting') rows.push({ g: 'lens', label: '接委托', c: C.MINT, act: () => { end(); quest(say); } }); if (!w.modal && !w.carry) rows.push({ g: 'house', label: '来我家玩', c: C.CORAL, act: () => { end(); going = true; say(WORK[who].come, 2.8); w.later(3, () => { going = false; leave(who); }); } }, { g: 'close', label: '再见', c: '#c8c0d8', act: () => end() });
+      let close = () => {}; const end = () => { close(); w.later(1.6, () => { if (!w.modal) w.camFree(); }); }; w.cover(c => { close = c; openMenu(w.host, rows, end, s.a === 'clinic' || s.a === 'office' ? 'clinic' : s.a === 'agency' ? 'lens' : 'shrine'); });
     }, () => !w.carry && !going, 1.75);
   }
   /** 答应来家里：收拾一下就出门（换一天自己回来） */
@@ -52,10 +52,16 @@ export function setupGugu(w: World) {
 
   // ======================================================== 诊所大厅
   const cyc = (a: string, spot: string, r: number, l: readonly string[], icon: 'eye' | 'paper' = 'eye', fx?: () => void) => { let i = 0; w.inter(a, spot, r, icon, () => { w.face(w.S[spot]); w.reach(); w.card(l[i++ % l.length]); fx?.(); }); };
-  cyc('clinic', 'flags', 1.2, T.flags); w.examine('clinic', 'bones', .9, T.bones); w.examine('clinic', 'chart', 1, T.chart); w.examine('clinic', 'tank', 1.1, T.tank); w.examine('clinic', 'drip', 1.1, T.drip); cyc('clinic', 'price', .9, T.price); w.examine('clinic', 'dir', .8, T.dir); w.examine('clinic', 'trophy', 1.1, T.trophy); w.examine('clinic', 'folder', .9, T.folder); cyc('clinic', 'number', .9, T.number, 'paper', () => chime([1319, 1047], .04, .18, 'sine'));
+  cyc('clinic', 'flags', 1.2, T.flags); w.examine('clinic', 'bones', .9, T.bones); w.examine('clinic', 'chart', 1, T.chart); w.examine('clinic', 'tank', 1.1, T.tank); w.examine('clinic', 'drip', 1.1, T.drip); cyc('clinic', 'price', .9, T.price); w.examine('clinic', 'dir', .8, T.dir); cyc('clinic', 'number', .9, T.number, 'paper', () => chime([1319, 1047], .04, .18, 'sine'));
+  // ======================================================== 顶层：院长办公室（电梯或者走楼梯上去）
+  const ding = () => chime([988, 784], .045, .22, 'sine');
+  w.inter('clinic', 'lift', 1.05, 'play', () => { w.face(w.S.lift.clone().add(V(-1, 0, 0))); w.reach(); ding(); void w.go('office', 'spawn', { ry: 90, g: 'clinic', door: false }); }); w.inter('office', 'exit', 1.0, 'play', () => { w.face(w.S.exit.clone().add(V(-1, 0, 0))); w.reach(); ding(); void w.go('clinic', 'liftOut', { ry: 90, g: 'clinic', door: false }); });
+  w.inter('office', 'stairs', .9, 'hand', () => w.go('clinic', 'stairOut', { ry: 90, g: 'clinic' })); w.tick('clinic', () => { if (w.me.y > 1.45 && w.me.x < -8.4 && w.me.z < -3 && !w.going2 && !w.modal) void w.go('office', 'stairOut', { ry: 0, g: 'clinic', door: false }); });
+  w.examine('office', 'trophy', 1.4, T.trophy); w.examine('office', 'folder', 1.0, T.folder); w.examine('office', 'curve', 1.0, T.curve); w.examine('office', 'model', 1.0, T.model); w.examine('office', 'globe', .9, T.globe); cyc('office', 'view', 1.4, T.view);
+  w.inter('office', 'seatIn', .8, 'seat', () => w.sit(w.S.seat.clone(), -Math.PI / 2, w.S.seatIn, {}));
   let bill = 0; w.inter('clinic', 'pay', 1.1, 'paper', () => { w.face(w.S.pay.clone().add(V(1, 0, 0))); if (!w.pay(1)) return; w.reach(); w.card(T.pay[bill % 3]); synthNoise(.5, .04, 4200, 1, .1); if (bill++ % 3 === 0) w.later(1.6, () => w.coin(1)); });
-  const MED = [['happy', 2], ['sleep', 2], ['back', 3]] as const; const picOf = (id: string) => import('./bag').then(m => m.itemPic(id));
-  const shopMenu = async (list: readonly (readonly [string, number])[], g: 'clinic' | 'flame' | 'lab', done?: (id: string) => void) => { const pics = await Promise.all(list.map(([id]) => picOf(id))); w.cover(close => openMenu(w.host, [...list.map(([id, n], i) => ({ icon: pics[i], label: String(n), c: [C.LEMON, C.MINT, '#ff9ac8', '#8ad8ff', '#ffb04a', '#c8a0ff'][i % 6], act: () => { close(); if (!w.pay(n)) return; const first = w.gain(id); chime([880, 1175, first ? 1568 : 1319], .045); void import('./bag').then(m => w.ui.pill(`${m.itemDef(id).n} ×1`, 120, 2000)); done?.(id); } })), { g: 'close' as const, c: C.CORAL, act: close }], close, g)); };
+  const MED = [['happy', 2], ['sleep', 2], ['back', 3]] as const; 
+  const shopMenu = async (list: readonly (readonly [string, number])[], g: 'clinic' | 'flame' | 'lab', done?: (id: string) => void) => { const bag = await import('./bag'); await bag.bagReady; const pics = await Promise.all(list.map(([id]) => bag.itemPic(id))); w.cover(close => openMenu(w.host, [...list.map(([id, n], i) => ({ icon: pics[i], label: `${bag.itemDef(id).n}　${n} 枚`, c: [C.LEMON, C.MINT, '#ff9ac8', '#8ad8ff', '#ffb04a', '#c8a0ff'][i % 6], act: () => { close(); if (!w.pay(n)) return; const first = w.gain(id); chime([880, 1175, first ? 1568 : 1319], .045); void import('./bag').then(m => w.ui.pill(`${m.itemDef(id).n} ×1`, 120, 2000)); done?.(id); } })), { g: 'close' as const, label: '算了', c: C.CORAL, act: close }], close, g)); };
   w.inter('clinic', 'drug', 1.15, 'hand', () => { w.face(w.S.drug.clone().add(V(1, 0, 0))); void shopMenu(MED.map(([k, n]) => ['med:' + k, n] as const), 'clinic'); });
   w.inter('clinic', 'seatIn', .8, 'seat', () => { const p = w.S.seat; w.sit(p.clone(), (w.A!.json.meta.seatRy ?? -90) * D2R, w.S.seatIn, {}); });
   let knew = false; w.inter('clinic', 'staff', .95, 'hand', () => { if (!knew) { knew = true; w.card(T.staff); w.reach(); return; } void w.go('lab', 'spawn', { ry: -90 }); }); w.inter('lab', 'exit', 1, 'hand', () => w.go('clinic', 'staff', { ry: 180 }));
@@ -77,11 +83,12 @@ export function setupGugu(w: World) {
   const lampMat = (i: number) => { const m = w.dyn('mem' + i); m?.traverse(x => { const q = x as THREE.Mesh; if (q.isMesh && !(q.userData.mb)) { q.userData.mb = true; const base = new THREE.Color(['#ff5a7a', '#ffb82a', '#4ae08a', '#4ab8ff', '#a87aff', '#ff8a3a'][i]); q.material = new THREE.MeshBasicMaterial({ color: base.clone().multiplyScalar(.34) }); q.onBeforeRender = () => {}; m.userData.lamp = (k: number) => (q.material as THREE.MeshBasicMaterial).color.copy(base).multiplyScalar(.34 + k * 2.0); } }); };
   const game = (f: (m: typeof import('./gugugames')) => void) => void import('./gugugames').then(m => { if (!w.modal && !w.going2) f(m); });
   w.inter('lab', 'squad', 1.5, 'bang', () => game(m => m.reviews(w, best))); w.inter('lab', 'mem', 1.15, 'seat', () => game(m => m.memory(w, best)));
-  w.inter('lab', 'op', 1.3, 'hand', () => { w.cover(close => { const go = (k: 'heart' | 'graft' | 'limb') => () => { close(); game(m => m.surgery(w, k, best)); }; openMenu(w.host, [{ g: 'clinic', label: '心脏摘除', c: '#ff8aa0', act: go('heart') }, { g: 'panda', label: '器官移植', c: C.MINT, act: go('graft') }, { g: 'gear', label: '截肢手术', c: C.LEMON, act: go('limb') }, { g: 'close', c: C.CORAL, act: close }], close, 'clinic'); }); });
+  w.inter('lab', 'op', 1.3, 'hand', () => { w.cover(close => { const go = (k: 'heart' | 'graft' | 'limb') => () => { close(); game(m => m.surgery(w, k, best)); }; openMenu(w.host, [{ g: 'clinic', label: '心脏摘除', c: '#ff8aa0', act: go('heart') }, { g: 'panda', label: '器官移植', c: C.MINT, act: go('graft') }, { g: 'gear', label: '截肢手术', c: C.LEMON, act: go('limb') }, { g: 'close', label: '算了', c: C.CORAL, act: close }], close, 'clinic'); }); });
 
   // ======================================================== 事务所：委托
   w.examine('agency', 'board', 1.1, T.board); w.examine('agency', 'files', .8, T.files, () => synthNoise(.2, .05, 400, 1)); w.examine('agency', 'coop', 1.1, T.coop, () => chime([330, 294, 330], .035, .2, 'sine'));
   w.inter('agency', 'seatIn', .8, 'seat', () => w.sit(w.S.seat.clone(), Math.PI / 2, w.S.seatIn, {}));
+  w.inter('agency', 'parlor', .8, 'seat', () => w.sit(w.S.parlorIn.clone(), -Math.PI / 2, w.S.parlor, { lines: T.parlor })); w.examine('agency', 'dark', 1.1, T.dark, () => synthNoise(.12, .03, 900, 1)); w.examine('agency', 'fire', .9, T.fire, () => synthNoise(.5, .03, 500, .6));
   const today = () => new Date().toDateString() + outdoor().mode;
   function quest(say: (l: readonly string[], s?: number) => void) {
     const c = o.cas; if (c?.got) { say(T.caseDone, 3); w.later(.6, () => w.coin(8)); if (((o.solved = (o.solved ?? 0) + 1)) === 1) { w.gain('badge'); w.later(2, () => w.ui.pill('侦探徽章 ×1', 120, 2200)); } c.got = false; c.i = -1; saveOutdoor(); chime([523, 659, 784, 1047]); return; }

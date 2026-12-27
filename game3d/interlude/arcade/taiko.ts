@@ -1,5 +1,6 @@
 // 太鼓：红 = 敲鼓面（F / J），蓝 = 敲鼓边（D / K）。大音符、连打、气球、良／可／不可、连段和魂槽。
 import { synthNoise, synthTone } from '../../../core/audio';
+import { keySound } from './keysnd';
 import { taikoChart, type Diff, type TNote } from './charts';
 import { beatAt, type Chart, type Song } from './songs';
 import { canvas, clamp, cover, glow, mixc, panda, poly, rgba, rr, softCover, star, TAU, text, type X2 } from './draw';
@@ -26,7 +27,7 @@ export class Taiko implements Machine {
   private judge(q: N, dt: number, t: number) { const k = Math.abs(dt) <= GOOD ? 0 : Math.abs(dt) <= OK ? 1 : 2; if (k < 2) { q.s = 1; this.cnt[k]++; this.combo++; this.best = Math.max(this.best, this.combo); const b = 1e6 / this.total * (k ? .5 : 1); this.pts += b; this.soul = Math.min(100, this.soul + 100 / (this.total * .78) * (k ? .5 : 1)); this.fly.push({ x: JX, y: LY, t, spr: this.spr[q.big ? q.k.toUpperCase() : q.k][0] }); if (q.big) { this.lastBig = { t, k: q.k }; this.flash = t; } this.cheer = this.combo > 0 && this.combo % 10 === 0 ? 1.6 : Math.max(this.cheer, .2); if (this.combo % 50 === 0) synthTone(1046, .12, 'triangle', .05, 1568); } else this.miss(q); this.pop.push({ k, t }); }
   private miss(q: N) { q.s = 2; this.cnt[2]++; this.combo = 0; this.soul = Math.max(0, this.soul - 100 / this.total * 1.6); this.sad = .7; }
   private hit(ka: boolean, right: boolean, t: number) {
-    this.hitT[(ka ? 2 : 0) + (right ? 1 : 0)] = t; if (ka) { synthTone(1150, .05, 'triangle', .1, 720); synthNoise(.035, .07, 3600, 1.4); } else { synthTone(190, .16, 'sine', .26, 78); synthNoise(.05, .08, 520, 1); }
+    this.hitT[(ka ? 2 : 0) + (right ? 1 : 0)] = t; keySound(ka ? 'ka' : 'don');
     if (t - this.lastBig.t < .07 && this.lastBig.k === (ka ? 'ka' : 'don')) { this.lastBig.t = -9; this.pts += 1500; return; }
     for (let i = this.i; i < this.n.length; i++) { const q = this.n[i]; if (q.t > t + BAD) break; if (q.s) continue;
       if (q.k === 'roll' || q.k === 'balloon') { if (t >= q.t - .02 && t <= q.end!) { if (q.k === 'balloon' && ka) return; q.n++; this.rolls++; this.pts += 300; if (q.k === 'balloon') { synthTone(300 + q.n * 40, .05, 'sine', .06); if (q.n >= q.hits!) { q.s = 1; this.pts += 5000; synthNoise(.18, .16, 1800, .7); synthTone(880, .2, 'square', .05, 1760); this.cheer = 1.2; this.flash = t; } } else this.fly.push({ x: JX, y: LY, t, spr: this.spr[ka ? 'ka' : 'don'][0] }); return; } continue; }

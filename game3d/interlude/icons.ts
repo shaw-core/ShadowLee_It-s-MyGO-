@@ -7,7 +7,7 @@ import * as THREE from 'three';
 export type IconKind = 'pot' | 'alarm' | 'window' | 'wifi' | 'paper' | 'panda' | 'orange' | 'crown' | 'hand'
   | 'eye' | 'heart' | 'note' | 'seat' | 'camera' | 'bang' | 'bed' | 'fridge' | 'cards' | 'paw'
   | 'mic' | 'light' | 'phones' | 'chair' | 'laptop' | 'spread' | 'shield' | 'magnet' | 'cat' | 'double' | 'bolt' | 'play' | 'star'
-  | 'foam' | 'whisper' | 'horn' | 'bowl' | 'scissors' | 'rewind' | 'jar' | 'coupon' | 'cup' | 'table' | 'curtain' | 'bulb' | 'slipper' | 'letter' | 'door';
+  | 'foam' | 'whisper' | 'horn' | 'bowl' | 'scissors' | 'rewind' | 'jar' | 'coupon' | 'cup' | 'table' | 'curtain' | 'bulb' | 'slipper' | 'letter' | 'door' | 'fish' | 'mask';
 
 const INK = '#4a3b33';
 function draw(c: CanvasRenderingContext2D, kind: IconKind) {
@@ -15,6 +15,11 @@ function draw(c: CanvasRenderingContext2D, kind: IconKind) {
   c.lineCap = c.lineJoin = 'round';
   c.strokeStyle = INK; c.fillStyle = INK; c.lineWidth = 7;
   switch (kind) {
+    case 'fish':
+      c.fillStyle = '#ff6a3a'; c.beginPath(); c.ellipse(54, 66, 34, 23, 0, 0, 7); c.fill(); c.beginPath(); c.moveTo(82, 66); c.quadraticCurveTo(100, 36, 118, 42); c.quadraticCurveTo(108, 66, 118, 92); c.quadraticCurveTo(98, 96, 82, 66); c.fill(); c.beginPath(); c.moveTo(42, 46); c.quadraticCurveTo(56, 26, 74, 48); c.fill(); circle(38, 60, 7, '#fffaf0'); circle(37, 60, 4);
+      c.strokeStyle = '#ffd0b0'; c.lineWidth = 4; for (const x of [58, 68]) { c.beginPath(); c.arc(x - 8, 66, 12, -.8, .8); c.stroke(); } break;
+    case 'mask':
+      circle(38, 38, 13); circle(90, 38, 13); circle(64, 68, 38, '#fffaf0'); c.lineWidth = 6; c.beginPath(); c.arc(64, 68, 38, 0, 7); c.stroke(); for (const s of [-1, 1]) { c.save(); c.translate(64 + s * 16, 64); c.rotate(s * .5); c.beginPath(); c.ellipse(0, 0, 8, 12, 0, 0, 7); c.fill(); c.restore(); } circle(64, 80, 4); break;
     case 'pot':
       c.fillStyle = '#7d8a9a'; c.beginPath(); c.roundRect(30, 60, 68, 38, 8); c.fill();
       c.fillRect(22, 56, 84, 8); c.fillRect(14, 66, 14, 6); c.fillRect(100, 66, 14, 6);

@@ -38,7 +38,7 @@ def build():
     [a.place(planter(.9, 0xd88a6a), x, 0, 2.95) for x in (-3.0, 3.1)]; a.place(plant_pot(.2, .34, 16, .6, .08, pot=0xf4b8c8), 3.35, 0, -2.75); a.add(rug(2.6, 1.8, 0xc85a6a, 0xffe4c0, True, 4), None, at=(-.1, 0, .3)); [a.place(pendant(0xffe4d0, .22, .8, 8), x, H, z) for x, z in ((.9, -1.1), (1.9, 1.5), (-.6, 1.5))]; [a.light(x, H - 1.0, z, 0xffd8a8, 60, .15) for x, z in ((.9, -1.1), (1.9, 1.5), (-.6, 1.5))]; [a.add(frame(n, .44, WALNUT), None, at=(x, 1.9, D / 2 - .012), ry=180) for n, x in (('art_dusk', 0), ('art_orange', -.75))]; [a.add(decal('jinqi' + str(i), .44), None, at=(W / 2 - .008, 2.1, 1.7 + i * .55), ry=-90) for i in range(3)]
     # 一箱等着处理的一星差评
     bx = G(); bx.b(.55, .4, .45, 'paper', 0xc99a5e, 0, 0, 0, r=.01, col=False); [bx.add(decal('review1', .34, .19), None, at=(-.1 + i * .06, .46 + i * .02, -.08 + i * .06), rx=-16, ry=i * 9 - 12, col=False) for i in range(4)]; bx.parts[0]['g'].col = cbox(.55, .4, .45, (0, 0, 0)); a.place(bx, -1.95, 0, -1.55, 70)
-    a.dyn('npc0', mascot(21, .9, True), (2.3, .45, 1.0), 180, npc=2)
+    a.dyn('npc0', mascot(21, .9, True), (2.3, .45, .82), 180, npc=2)
     a.probe(-1.6, 3.0, -1.1, .6, 0, 1.1); a.probe(-2.6, .8, 1.2, 2.4, 0, 1.1)
     for n, p in dict(spawn=(1.3, 0, 0), exit=(3.2, 0, 0), keeper=(1.0, 0, -1.2), oven=(-1.35, 0, 0), yam=(-1.05, 0, 1.5), jars=(2.7, 0, -2.5), bad=(-1.35, 0, -1.55)).items(): a.spot(n, *p)
     a.meta = dict(refl=[dict(p=(0, 1.7, 0), a=(-3.8, 0, -3.2), b=(3.8, 3.4, 3.2))], exp=dict(dusk=1.05, night=1.05, rain=1.05, festival=1.05)); return a

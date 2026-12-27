@@ -7,7 +7,7 @@ import type { Look } from './sky';
 const VS = 'varying vec2 vU; void main(){ vU = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 class Pass { mat: THREE.ShaderMaterial; constructor(fs: string, u: Record<string, THREE.IUniform>, def: Record<string, any> = {}) { this.mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms: u, defines: def, depthTest: false, depthWrite: false }); } }
 const DOWN = `varying vec2 vU; uniform sampler2D tD; uniform vec2 uPx; uniform float uFirst;
-vec3 s(vec2 o){ vec3 c = texture2D(tD, vU + o * uPx).rgb; return clamp(c, vec3(0.), vec3(40.)); } float kw(vec3 c){ return uFirst > 0. ? 1. / (1. + max(c.r, max(c.g, c.b))) : 1.; }
+vec3 s(vec2 o){ vec3 c = texture2D(tD, vU + o * uPx).rgb; if (isnan(c.r) || isnan(c.g) || isnan(c.b)) return vec3(0.); return clamp(c, vec3(0.), vec3(40.)); } float kw(vec3 c){ return uFirst > 0. ? 1. / (1. + max(c.r, max(c.g, c.b))) : 1.; }
 void main(){ vec3 a = s(vec2(-1, -1)), b = s(vec2(1, -1)), c = s(vec2(-1, 1)), d = s(vec2(1, 1)), e = s(vec2(0.)); vec3 f = s(vec2(-2, 0)), g = s(vec2(2, 0)), h = s(vec2(0, -2)), i = s(vec2(0, 2));
   float wa = kw(a), wb = kw(b), wc = kw(c), wd = kw(d), we = kw(e); vec3 r = (a * wa + b * wb + c * wc + d * wd) * .18 + (e * we) * .12 + (f * kw(f) + g * kw(g) + h * kw(h) + i * kw(i)) * .04; float w = (wa + wb + wc + wd) * .18 + we * .12 + (kw(f) + kw(g) + kw(h) + kw(i)) * .04; r /= w;
   if (uFirst > 0.) { float l = max(r.r, max(r.g, r.b)); float k = smoothstep(.85, 1.9, l); r *= mix(.045, 1., k); } gl_FragColor = vec4(r, 1.); }`;
@@ -22,7 +22,7 @@ vec3 tm(vec3 x){ // Uchimura：中间调保持原色，高光慢慢压
   const float P = 1., a = 1.02, m = .24, l = .42, c = 1.28, b = 0.; float l0 = ((P - m) * l) / a, S0 = m + l0, S1 = m + a * l0, C2 = (a * P) / (P - S1), CP = -C2 / P; vec3 w0 = 1. - smoothstep(0., m, x), w2 = step(m + l0, x), w1 = 1. - w0 - w2; vec3 T = m * pow(x / m, vec3(c)) + b, S = P - (P - S1) * exp(CP * (x - S0)), L = m + a * (x - m); return T * w0 + L * w1 + S * w2; }
 float lin(float z){ return uNear * uFar / (uFar - z * (uFar - uNear)); }
 float lm(vec3 c){ return dot(c, vec3(.299, .587, .114)); }
-vec3 src(vec2 u){ return texture2D(tC, u).rgb; }
+vec3 src(vec2 u){ vec3 c = texture2D(tC, u).rgb; return isnan(c.r) || isnan(c.g) || isnan(c.b) ? vec3(0.) : c; }
 float ink(vec2 u){ return lm(pow(tm(max(src(u) * uExp, 0.)), vec3(1. / 2.2))); }
 void main(){ vec2 P = vU; float ring = 0.;
   if (uShock.z < 1.) { vec2 d = (P - uShock.xy) * vec2(uAsp, 1.); float r = length(d); ring = smoothstep(.09, 0., abs(r - uShock.z * 1.25)) * (1. - uShock.z); P -= d / max(r, 1e-4) / vec2(uAsp, 1.) * ring * .035 * uShock.w; }

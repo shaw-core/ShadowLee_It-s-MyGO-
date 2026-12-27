@@ -122,7 +122,7 @@ im = grad(80, 96, [(0, 0x93b4d8), (.55, 0xe8c0b8), (1, 0xffd9a8)], 80); d = D(im
 # ---------- 小物 ----------
 im, d = cv(110, 110, 0xfffaf0); E(d, 55, 55, 52, fill=C(0xfffaf0)); [Ln(d, [(55 + 43 * math.sin(a), 55 - 43 * math.cos(a)), (55 + 48 * math.sin(a), 55 - 48 * math.cos(a))], 3, K_) for a in np.arange(0, 6.2, .5236)]; Ln(d, [(55, 55), (55 + 26 * math.sin(3.665), 55 - 26 * math.cos(3.665))], 5, K_); Ln(d, [(55, 55), (55, 16)], 3.5, K_); E(d, 55, 55, 4, fill=C(0xe2473a)); put('clock7', im)
 im, d = cv(100, 120, 0xffffff); cover(im, emo(36), (0, 0, 100, 54)); d = D(im); [R(d, 7 + (i % 7) * 12.6, 62 + (i // 7) * 11, 16 + (i % 7) * 12.6, 69 + (i // 7) * 11, 1.5, fill=C(0xd6dce8 if i not in (17,) else 0xff5a7a)) for i in range(31)]; put('calendar', im)
-im, d = cv(70, 60, 0, 0); P(d, [(6, 18), (35, 3), (64, 18), (64, 57), (6, 57)], fill=C(0xe2bd86)); panda(d, 35, 38, 12); put('ema0', im)
+im, d = cv(70, 60, 0, 0); P(d, [(6, 18), (35, 3), (64, 18), (64, 57), (6, 57)], fill=C(0xe2bd86)); q = C(0xc8321e); [Ln(d, a_, w_, q) for a_, w_ in (([(18, 25), (52, 25)], 3.4), ([(21, 32), (49, 32)], 2.6), ([(25, 25), (24, 52)], 3.2), ([(45, 25), (46, 52)], 3.2))]; [E(d, x, y, 1.7, fill=C(0xf0a0b0)) for x, y in ((14, 48), (55, 45), (35, 44), (51, 52), (18, 39))]; put('ema0', im)
 for i in range(1, 4): im, d = cv(70, 60, 0, 0); P(d, [(6, 18), (35, 3), (64, 18), (64, 57), (6, 57)], fill=C(0xe2bd86)); [lambda: heart(d, 35, 37, 13, C(0xd8453a)), lambda: star(d, 35, 38, 15, C(0x3f78c8)), lambda: [Ln(d, [(16, 26 + k * 8), (54 - k * 7, 26 + k * 8)], 2.4, C(0x5a4030)) for k in range(4)]][i - 1](); put(f'ema{i}', im)
 im, d = cv(64, 64, 0, 0); E(d, 32, 40, 14, 12, fill=C(0x2c2a34, 170)); [E(d, x, y, 5.6, fill=C(0x2c2a34, 170)) for x, y in ((14, 24), (25, 14), (39, 14), (50, 24))]; put('paw', im)
 im, d = cv(120, 120, 0x6a665f); [d.ellipse([(60 - q) * S, (60 - q) * S, (60 + q) * S, (60 + q) * S], outline=C(0x8c877e), width=4 * S) for q in (56, 40, 24)]; [Ln(d, [(60 + 24 * math.cos(a), 60 + 24 * math.sin(a)), (60 + 55 * math.cos(a), 60 + 55 * math.sin(a))], 3, C(0x8c877e)) for a in np.arange(0, 6.28, .5236)]; panda(d, 60, 62, 16); put('manhole', im)
@@ -203,7 +203,7 @@ im, d = cv(76, 34, 0x0f8a4a); ic(d, 'exit', 16, 17, 13, W_, C(0x0f8a4a)); T(d, '
 im, d = cv(110, 34, 0xc8202a); T(d, '手术中', 55, 16, 24, W_, 'mm'); put('cl_oping', im)
 im, d = cv(230, 110, 0x0c1218); d.rectangle([0, 0, 230 * S, 24 * S], fill=C(TE)); T(d, '叫号信息', 10, 12, 13, W_); T(d, '随机开门', 220, 12, 11, W_, 'rm'); T(d, '请  0001  号', 14, 48, 24, C(0xff5a3a)); T(d, '到  诊室  就诊', 14, 78, 18, C(0x5af08a)); T(d, '等候 0 人', 216, 78, 13, C(0xffd23a), 'rm'); T(d, '过号请重新咕一声', 14, 100, 9, C(0x9ab0b8)); put('cl_queue', im)
 im, d = cv(150, 200, 0xffffff); d.rectangle([0, 0, 150 * S, 34 * S], fill=C(TE)); T(d, '楼层索引', 12, 17, 17, W_); T(d, 'DIRECTORY', 140, 18, 9, W_, 'rm', False)                 # 楼层索引：地下一层用胶带贴掉了
-T(d, '1F', 12, 58, 26, C(TE)); [T(d, t, 54, 48 + k * 16, 11, K_) for k, t in enumerate(('导诊台', '挂号收费', '药房', '输液区', '院长办公室'))]; Ln(d, [(10, 128), (140, 128)], 1, C(0xc8d4d8)); T(d, 'B1', 12, 152, 26, C(0x8a98a0)); [T(d, t, 54, 142 + k * 16, 11, C(0x8a98a0)) for k, t in enumerate(('仓库', '（真的是仓库）'))]; P(d, [(44, 176), (146, 170), (147, 188), (45, 194)], fill=C(0xffe27a)); T(d, '闲人免进', 95, 182, 12, K_, 'mm'); put('cl_dir', im)
+T(d, '3F', 12, 50, 24, C(0x7a5ad0)); T(d, '院长办公室', 54, 50, 12.5, K_); Ln(d, [(10, 65), (140, 65)], 1, C(0xc8d4d8)); T(d, '1F', 12, 82, 24, C(TE)); [T(d, t, 54, 76 + k * 15.4, 11, K_) for k, t in enumerate(('导诊台', '挂号收费', '药房 · 输液区', '电梯 · 楼梯'))]; Ln(d, [(10, 132), (140, 132)], 1, C(0xc8d4d8)); T(d, 'B1', 12, 152, 26, C(0x8a98a0)); [T(d, t, 54, 142 + k * 16, 11, C(0x8a98a0)) for k, t in enumerate(('仓库', '（真的是仓库）'))]; P(d, [(44, 176), (146, 170), (147, 188), (45, 194)], fill=C(0xffe27a)); T(d, '闲人免进', 95, 182, 12, K_, 'mm'); put('cl_dir', im)
 im, d = cv(150, 200, 0xffffff); d.rectangle([0, 0, 150 * S, 34 * S], fill=C(0xf09a28)); T(d, '收费公示', 12, 17, 17, W_); T(d, '单位：熊猫币', 141, 18, 8, W_, 'rm', False); [(T(d, a_, 12, 54 + k * 20, 12, K_), T(d, b_, 138, 54 + k * 20, 12, C(0xd8323a), 'rm')) for k, (a_, b_) in enumerate((('挂号', '1'), ('打吊针', '2'), ('测血压（低）', '1'), ('隔夜奶茶', '0'), ('记忆套餐', '面议'), ('好评', '免费'), ('差评', '不受理')))]; put('cl_price', im)
 im = grad(150, 200, [(0, 0xe8f6f4), (1, 0xc8e4f4)]); d = D(im); d.rectangle([0, 0, 150 * S, 30 * S], fill=C(0x7a5ad0)); T(d, '医师介绍', 12, 15, 15, W_); E(d, 75, 96, 30, 33, fill=C(0xf4f0fa)); P(d, [(28, 150), (44, 124), (106, 124), (122, 150)], fill=W_); E(d, 75, 98, 20, 22, fill=C(0xffe6da)); P(d, [(53, 96), (58, 74), (92, 74), (97, 96), (84, 84), (72, 90), (62, 84)], fill=C(0xf4f0fa)); [E(d, 75 + q * 9, 101, 2.6, 3.6, fill=C(0x7a5ad0)) for q in (-1, 1)]; Ln(d, [(70, 111), (75, 113.5), (80, 111)], 1.4, C(0xc86a7a)); dove(d, 73, 58, 12, W_, C(0xffa02a)); cross(d, 104, 138, 6, C(TE)); T(d, '露蒂丝  院长', 75, 162, 15, K_, 'mm'); T(d, '良心的人类医生', 75, 178, 11, C(0x5a4a8a), 'mm'); T(d, '专治低血压 · 出诊随机', 75, 191, 8.5, C(0x5a6a74), 'mm'); put('cl_doctor', im)
 im, d = cv(150, 200, 0xffffff); d.rectangle([0, 0, 150 * S, 34 * S], fill=C(0x2f8fd8)); T(d, '七步洗手法', 12, 17, 17, W_)
@@ -215,8 +215,52 @@ im, d = cv(300, 34, 0xffc81e); [P(d, [(k * 24 - 12, 0), (k * 24, 0), (k * 24 - 3
 
 im, d = cv(120, 24, 0xffffff); T(d, 'Lovely', 60, 11, 20, C(0xff4f8a), 'mm'); put('lovely', im)
 
+# ---------- 神社：匾额、奉納、授与所、参拜的规矩（排在最后一组，前面的位置不受影响） ----------
+LATE2 = len(items)
+def FS(px): return ImageFont.truetype('/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc', round(px * S), index=2)
+def TS(d, t, x, y, px, c=K_): d.text((x * S, y * S), t, font=FS(px), fill=c, anchor='mm')
+im, d = cv(72, 128, 0x2a1a14); d.rectangle([3 * S, 3 * S, 69 * S, 125 * S], outline=C(0xe8b84a), width=2 * S); [TS(d, ch, 36, 22 + i * 28, 27, C(0xffd873)) for i, ch in enumerate('鎮守神社')]; put('sh_name', im)
+im, d = cv(170, 64, 0, 0); [TS(d, ch, 45 + i * 80, 31, 54, C(0x2a1810)) for i, ch in enumerate('奉納')]; put('sh_hono', im)
+im, d = cv(230, 44, 0xf4e4c4); d.rectangle([2 * S, 2 * S, 228 * S, 42 * S], outline=C(0x8a4a2a), width=S); TS(d, '御神籤', 64, 21, 28, C(0xb8281e)); TS(d, '御守', 176, 21, 28, C(0x2a1810)); E(d, 124, 22, 2.6, fill=C(0x8a4a2a)); put('sh_shop', im)
+im, d = cv(150, 170, 0xe8c890); d.rectangle([3 * S, 3 * S, 147 * S, 167 * S], outline=C(0x8a5a34), width=2 * S); TS(d, '参拜', 75, 25, 25, C(0xb8281e)); Ln(d, [(22, 45), (128, 45)], 1.4, C(0x8a5a34)); [TS(d, t, 75, 68 + i * 36, 27) for i, t in enumerate(('二礼', '二拍手', '一礼'))]; put('sh_rule', im)
+im, d = cv(30, 44, 0xfff8ea); [TS(d, ch, 15, 13 + i * 18, 16, C(0x2a1810)) for i, ch in enumerate('御守')]; put('sh_mamori', im)
+
+# ---------- 家里二楼三台游戏机的灯牌和待机画面（再往后排一组） ----------
+LATE3 = len(items)
+def marquee(n, t, bg, bg2, fg, ol): im = grad(256, 58, [(0, bg), (1, bg2)]); d = D(im); f = ImageFont.truetype('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', 42 * S, index=2); [P(d, [(128 + math.cos(a) * 300, 29 + math.sin(a) * 300), (128, 29), (128 + math.cos(a + .1) * 300, 29 + math.sin(a + .1) * 300)], fill=C(bg2)) for a in np.arange(0, 6.2, .2)]; d.text((128 * S, 28 * S), t, font=f, fill=C(fg), anchor='mm', stroke_width=5 * S, stroke_fill=C(ol)); put(n, im)
+marquee('mq_taiko', '咚咚太鼓', 0xffc82a, 0xffab1e, 0xe8301e, 0xffffff); marquee('mq_mai', '音乐转盘', 0xff7ac0, 0xff5aae, 0xffffff, 0x4a2a8a); marquee('mq_race', '极速赛车', 0x1c2a6a, 0x24388a, 0xffe23a, 0xd8281e)
+im = grad(240, 140, [(0, 0xffb84a), (1, 0xff6a3a)]); d = D(im); [E(d, 20 + i * 34, 20 + (i % 2) * 14, 9, fill=C([0xffffff, 0xffe08a, 0xffd0d8][i % 3])) for i in range(7)]; R(d, 0, 46, 240, 98, fill=C(0x2a2028)); R(d, 0, 49, 240, 95, fill=C(0x4a3e48)); R(d, 0, 46, 48, 98, fill=C(0xd8301e)); E(d, 72, 72, 21, fill=C(0x8a7e88)); E(d, 72, 72, 17, fill=C(0x5a4e58))
+for x, r, c in ((72, 15, 0xf04a2a), (110, 15, 0x4ab8e0), (144, 15, 0xf04a2a), (186, 21, 0xf04a2a), (228, 15, 0x4ab8e0)): E(d, x, 72, r + 2.4, fill=W_); E(d, x, 72, r, fill=C(c)); [E(d, x + q * r * .36, 70, r * .13, fill=K_) for q in (-1, 1)]; E(d, x, 72 + r * .3, r * .18, r * .13, fill=K_)
+E(d, 24, 72, 18, fill=C(0xfff2dc)); d.ellipse([6 * S, 54 * S, 42 * S, 90 * S], outline=C(0xf0a020), width=4 * S); panda(d, 60, 122, 15); panda(d, 180, 122, 15); [E(d, x, 121, 12, 14, fill=C(0xf0402a)) for x in (100, 120, 140)]; put('scr_taiko', im)
+im = Image.new('RGBA', (220 * S, 220 * S), (0, 0, 0, 0)); d = D(im); E(d, 110, 110, 109, fill=C(0x3a1a78)); E(d, 110, 110, 86, fill=C(0x6a2ab0)); E(d, 110, 110, 56, fill=C(0xa04ae0)); d.ellipse([12 * S, 12 * S, 208 * S, 208 * S], outline=W_, width=3 * S)
+for i in range(8): a = math.radians(i * 45 + 22.5); E(d, 110 + math.cos(a) * 98, 110 + math.sin(a) * 98, 6, fill=W_); r_ = (98, 62, 0, 80, 98, 0, 58, 76)[i]; x, y = 110 + math.cos(a) * r_, 110 + math.sin(a) * r_; c = [0xff5a9a, 0xffc824, 0, 0xff5a9a, 0x3ab4ff, 0, 0xffc824, 0xff5a9a][i]; (E(d, x, y, 17, fill=W_), E(d, x, y, 14.5, fill=C(c)), E(d, x, y, 6.5, fill=C(0x5a2aa0))) if r_ and i != 4 else (star(d, x, y, 21, W_), star(d, x, y, 16.5, C(c))) if r_ else None
+panda(d, 110, 114, 27); put('scr_mai', im)
+im = grad(240, 140, [(0, 0xff7a4a), (.42, 0xffd88a), (.43, 0x3a8a5a), (1, 0x2a6a4a)]); d = D(im); E(d, 176, 46, 18, fill=C(0xfff2c0)); P(d, [(0, 60), (40, 32), (84, 60)], fill=C(0x7a4a8a)); P(d, [(54, 60), (100, 40), (150, 60)], fill=C(0x5a3a7a)); P(d, [(104, 60), (136, 60), (250, 140), (-10, 140)], fill=C(0x3a3e4a)); [P(d, [(120 - w_ * .5, y0), (120 + w_ * .5, y0), (120 + w1 * .5, y1), (120 - w1 * .5, y1)], fill=W_) for y0, y1, w_, w1 in ((64, 70, 1.6, 2.4), (76, 86, 3, 5), (96, 114, 6, 9))]
+[P(d, [(120 + q * (16 + 114 * k), 60 + 80 * k), (120 + q * (18 + 126 * k), 60 + 80 * k), (120 + q * (18 + 126 * (k + .1)), 60 + 80 * (k + .1)), (120 + q * (16 + 114 * (k + .1)), 60 + 80 * (k + .1))], fill=C([0xe8301e, 0xffffff][int(k * 10) % 2])) for q in (-1, 1) for k in np.arange(0, 1, .1)]
+R(d, 82, 104, 158, 128, 7, fill=C(0xe8281e)); P(d, [(94, 105), (104, 88), (136, 88), (146, 105)], fill=C(0xc81e18)); P(d, [(100, 104), (107, 92), (133, 92), (140, 104)], fill=C(0x2a3a5a)); [R(d, x, 122, x + 15, 136, 3, fill=K_) for x in (84, 141)]; [R(d, x, 108, x + 13, 115, 2, fill=C(0xffe08a)) for x in (86, 141)]; R(d, 78, 82, 162, 87, 2, fill=C(0xffc81e)); R(d, 8, 8, 78, 26, 3, fill=C(0x1c1c2a)); P(d, [(14, 17), (24, 11), (24, 23)], fill=C(0xffe23a)); [R(d, 30 + i * 9, 12, 36 + i * 9, 22, 1, fill=C([0x5aff8a, 0x5aff8a, 0xffe23a, 0xffe23a, 0xff5a3a][i])) for i in range(5)]; put('scr_race', im)
+
+# ---------- 店铺名字、夏日祭摊位、客房门牌（再往后排一组） ----------
+LATE4 = len(items)
+def SS(px): return ImageFont.truetype('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', round(px * S), index=2)
+def shopname(n, t): im, d = cv(42 * len(t) + 8, 46, 0, 0); d.text((im.width / 2, im.height / 2 - S), t, font=SS(38), fill=W_, anchor='mm', stroke_width=round(2.6 * S), stroke_fill=C(0x241a2c)); put(n, im)
+for n_, t_ in dict(nm_ramen='拉面', nm_barber='理发店', nm_drug='药妆店', nm_toys='玩具店', nm_flower='花店', nm_books='旧书店', nm_record='唱片店', nm_cafe='咖啡店', nm_taiyaki='鲷鱼烧', nm_claw='抓娃娃', nm_zakka='杂货店', nm_metro='地铁站', nm_mall='商店街').items(): shopname(n_, t_)
+def gfish(d, x, y, r, c, fl=1, c2=0xffd0a0):
+    """金鱼：圆身子、大裙摆尾巴；fl=1 头朝左"""
+    k = lambda a, b: (x + fl * a * r, y + b * r); P(d, [k(.7, -.1), k(1.9, -1.0), k(1.65, -.25), k(2.1, .2), k(1.6, .45), k(1.75, 1.05), k(.7, .25)], fill=C(c2)); P(d, [k(.7, -.06), k(1.6, -.72), k(1.45, -.18), k(1.75, .16), k(1.4, .3), k(1.45, .74), k(.7, .2)], fill=C(c)); P(d, [k(-.2, -.6), k(.35, -1.15), k(.65, -.5)], fill=C(c)); P(d, [k(-.1, .5), k(.35, 1.0), k(.4, .42)], fill=C(c2)); E(d, x, y, r, r * .72, fill=C(c)); E(d, x - fl * r * .1, y + r * .3, r * .62, r * .34, fill=C(c2)); E(d, x - fl * r * .58, y - r * .16, r * .2, fill=W_); E(d, x - fl * r * .62, y - r * .16, r * .11, fill=K_)
+def stallsign(n, t, bg, w, fn, x): im, d = cv(w, 62, bg); d.rectangle([3 * S, 3 * S, (w - 3) * S, 59 * S], outline=C(0xfff2d0), width=2 * S); fn(d); d.text((x * S, 30 * S), t, font=SS(42), fill=C(0xfff6dc), anchor='mm', stroke_width=round(2.4 * S), stroke_fill=C(0x3a1420)); put(n, im)
+stallsign('st_fish', '捞金鱼', 0x1f7ac8, 268, lambda d: (gfish(d, 38, 31, 17, 0xff4a2a), gfish(d, 232, 31, 17, 0xff4a2a, -1)), 134)
+stallsign('st_shoot', '射击', 0xc8302a, 216, lambda d: [(E(d, x, 31, 21, fill=W_), E(d, x, 31, 15, fill=C(0xe83a2a)), E(d, x, 31, 9, fill=W_), E(d, x, 31, 4, fill=C(0xe83a2a))) for x in (32, 184)], 108)
+stallsign('st_mask', '面具', 0x2f8a5a, 216, lambda d: [panda(d, x, 34, 18) for x in (32, 184)], 108)
+def plate(n, t, c): im, d = cv(26 * len(t) + 22, 34, 0xf6e6c8); d.rectangle([S, S, im.width - S - 1, 33 * S], outline=C(0x8a5a34), width=round(1.6 * S)); E(d, 9, 17, 3.4, fill=C(c)); d.text((im.width / 2 + 5 * S, 16.4 * S), t, font=SS(22), fill=C(0x3a2418), anchor='mm'); put(n, im)
+plate('pl_kaoru', '海月薰', 0x3f9ae0); plate('pl_0', '客房 松', 0x3a8a4a); plate('pl_1', '客房 竹', 0x8aba3a); plate('pl_2', '客房 梅', 0xe8607a); plate('pl_wing', '客房', 0xf0a030)
+plate('pl_rcp', '接待处', 0x3a8a7a); plate('pl_det', '侦探办公室', 0xc88a2a); plate('pl_arc', '档案室', 0x5a7ab0); plate('pl_par', '会客室', 0xc8603a); plate('pl_drk', '暗房', 0xd83a3a)
+plate('pl_lift', '电梯', 0x22a89a); plate('pl_stair', '楼梯', 0x3a8a4a)
+im, d = cv(170, 34, 0x3a2418); d.rectangle([S, S, im.width - S - 1, 33 * S], outline=C(0xf0c860), width=round(1.6 * S)); d.text((im.width / 2, 16.4 * S), '院长  露蒂丝', font=SS(22), fill=C(0xffdf8a), anchor='mm'); put('pl_boss', im)      # 桌上的名牌
+def led(n, t): im, d = cv(56, 34, 0x14161e); d.text((im.width / 2, 16.4 * S), t, font=SS(24), fill=C(0xffb04a), anchor='mm'); put(n, im)
+led('led_1', '1F'); led('led_3', '3F')
+
 def main():
-    pad = 3; L = list(items.items()); o = sorted(L[:LATE], key=lambda t: -t[1].height) + [None] + sorted(L[LATE:], key=lambda t: -t[1].height); sheet = Image.new('RGBA', (A, A), (0, 0, 0, 0)); x = y = pad; sh = 0; J = {}
+    pad = 3; L = list(items.items()); o = sorted(L[:LATE], key=lambda t: -t[1].height) + [None] + sorted(L[LATE:LATE2], key=lambda t: -t[1].height) + [None] + sorted(L[LATE2:LATE3], key=lambda t: -t[1].height) + [None] + sorted(L[LATE3:LATE4], key=lambda t: -t[1].height) + [None] + sorted(L[LATE4:], key=lambda t: -t[1].height); sheet = Image.new('RGBA', (A, A), (0, 0, 0, 0)); x = y = pad; sh = 0; J = {}
     for q in o:
         if q is None: x = pad; y += sh + pad * 2; sh = 0; continue
         n, im = q

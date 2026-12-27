@@ -1,9 +1,9 @@
 // ============================================================
 // 打牌的 3D 桌面。第一人称坐在桌子前面，平视对面的人：
 //   · 屋里的灯压下去，只剩头顶一盏吊灯和一根蜡烛；桌上铺一块绒布
-//   · 自己的牌拿在眼前；对面的人把牌竖在手里，摸牌、出牌都真的伸手（动作在 tablecast.ts）
+//   · 自己的牌拿在眼前；对面的人把牌竖在手里，手留在桌边（动作在 tablecast.ts）
 //   · 名牌、木牌按钮、小黑板（tableui.ts）、筹码、心、规则卡都是桌上的东西
-//   · 鼠标往哪边移，头就往哪边偏一点；W 抬头，S 低头看桌面；轮到谁、谁伸手，目光会跟过去
+//   · 鼠标往哪边移，头就往哪边偏一点；W 抬头，S 低头看桌面；轮到谁、谁出牌，目光会跟过去
 // 规则和对手怎么打都在各个游戏文件里，这里只管画和点。
 // ============================================================
 import * as THREE from 'three';
@@ -22,7 +22,7 @@ export interface TableHost {
   /** 每个对手的头 */ heads: THREE.Vector3[]; /** 每个对手坐的方向：从正对面往右数的角度 */ angs: number[];
   colors: Record<V, string>; emote: Record<V, string>; icons: Record<V, string>; counts: Record<V, number>;
   tip(v: V | null): void;
-  /** 第 k 个人伸手（at 是世界坐标） */ act?(k: number, kind: ActKind, at: THREE.Vector3): void; /** 手里有几张牌 */ holding?(k: number, n: number): void; /** 出局 / 回来 */ out?(k: number, on: boolean): void; /** 轮到谁 */ turn?(k: number): void;
+  /** 第 k 个人摸牌 / 出牌 / 敲桌子（at 是世界坐标） */ act?(k: number, kind: ActKind, at: THREE.Vector3): void; /** 手里有几张牌 */ holding?(k: number, n: number): void; /** 出局 / 回来 */ out?(k: number, on: boolean): void; /** 轮到谁 */ turn?(k: number): void;
 }
 
 const CW = 0.085, CH = 0.123;               // 牌的大小（米）

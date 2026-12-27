@@ -7,7 +7,7 @@ import { COMMON, ENV_FRAG, ENV_VERT } from './glsl';
 
 export const BASE = import.meta.env.BASE_URL + 'interlude/';
 export type Tier = 'high' | 'medium' | 'low';
-const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+export const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const V3 = THREE.Vector3;
 
 const dummyDepth = () => { const t = new THREE.DepthTexture(1, 1); t.compareFunction = THREE.LessEqualCompare; t.minFilter = t.magFilter = THREE.LinearFilter; return t; };
@@ -21,7 +21,7 @@ export const U: Record<string, THREE.IUniform> = {
   uShadowC: { value: dummyDepth() }, uShadowCM: { value: new THREE.Matrix4() }, uShadowCK: { value: 0 },
   uPool: { value: new THREE.Vector4(0, 2, 0, 1) }, uPoolC: { value: new THREE.Color(1, .74, .46) }, uPoolK: { value: 0 },
   uBlob: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) },
-  uEnv: { value: dummyCube() }, uBoxA: { value: new V3() }, uBoxB: { value: new V3() }, uBoxP: { value: new V3() }, uBoxK: { value: 0 }, uSpecAA: { value: 1 },
+  uEnv: { value: dummyCube() }, uBoxA: { value: new V3() }, uBoxB: { value: new V3() }, uBoxP: { value: new V3() }, uBoxK: { value: 0 }, /** 换探头时的上一张，淡出用 */ uEnv2: { value: dummyCube() }, uBoxA2: { value: new V3() }, uBoxB2: { value: new V3() }, uBoxP2: { value: new V3() }, uBoxK2: { value: 0 }, uEnvMix: { value: 0 }, uSpecAA: { value: 1 },
 };
 
 // ---------- 贴图 ----------

@@ -30,6 +30,8 @@ export interface OutdoorSave {
   emas?: { n: number; art: number }[];                // 亲手挂在老树上的绘马
   songs?: Record<string, { s: number; r: string }>;   // 音游：机台:曲:难度 → 最高分和评级
   songOff?: number;                                   // 音游对拍（毫秒）
+  keySnd?: number;                                    // 音游按键音：0 关 1 小 2 中 3 大
+  maiKeys?: 'esx' | 'wedc';                           // 圆屏机的键位
   race?: Record<string, number>;                      // 赛车：赛道 → 最快一圈（毫秒）
   bili?: { fav: { id: string; t: string }[]; rec: { id: string; t: string }[] };
   eggs?: string[];                                    // 神社里看过的小东西
@@ -40,6 +42,7 @@ export interface OutdoorSave {
   tableMe?: string; tableOpp?: string[];              // 桌游：自己和对手
   cas?: { i: number; c: number; got: boolean; day: string }; solved?: number;   // 侦探委托：丢了什么、在哪、找到没有
   gugu?: Record<string, number>;                      // 咕咕街小游戏最好成绩
+  tank?: number[]; fishK?: number[];                  // 鱼缸里的金鱼（花色）；背包里还没放进去的那些是什么花色
   synth?: Record<string, any>;                        // 合成器自己存的音色
 }
 const KEY = 'shadowlee.interlude.outdoor';

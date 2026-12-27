@@ -243,7 +243,11 @@ def glb(area, A):
 def run(id, fast=False, nobake=False):
     t = time.time(); m = importlib.import_module(id); a = m.build(); A = assemble(a.parts); print(f'[{id}] verts {len(A["P"])} tris {len(A["F"])} mats {A["mats"]}')
     pack(A, a.lm); glb(a, A)
-    if nobake: return
+    if nobake:      # 只改了不进光照贴图的东西：光照贴图和探针照旧，互动点、灯、可动部件表更新
+        f = os.path.join(OUT, id + '.json')
+        if os.path.exists(f):
+            j = json.load(open(f)); write(a, A, {}, None, [], None); n = json.load(open(f)); n['passes'] = j['passes']; n['probes'] = j['probes']; json.dump(n, open(f, 'w'), separators=(',', ':'), ensure_ascii=False)
+        return
     res, pres, grids, pp = bake(a, A, fast); write(a, A, res, pres, grids, pp); print(f'[{id}] done {time.time() - t:.0f}s', flush=True)
 
 

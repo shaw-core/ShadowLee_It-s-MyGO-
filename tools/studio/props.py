@@ -40,7 +40,7 @@ def curtain(w, h, c=0x9fc4e6, folds=None, amp=.045, tie=False):
 def bed(w=1.5, d=2.05, c=0x86b8e8, c2=0xfdf6ea, fr=WOOD):
     g = G(); g.b(w + .12, .24, d + .08, 'wood', fr, 0, .08, 0, r=.03); g.b(w + .16, .92, .08, 'wood', fr, 0, 0, -d / 2 - .04, r=.035, s=2); [g.b(w * .29, .5, .03, 'fabric', shade(c, .9), (i - 1) * w * .32, .36, -d / 2 + .02, r=.03, col=False) for i in range(3)]
     g.b(w, .2, d, 'fabric', c2, 0, .3, 0, r=.06, s=3)
-    def duv(u, v): x = (u - .5) * (w + .16); e = np.clip((np.abs(x) - w / 2 + .06) / .14, 0, 1); z = -d / 2 + .62 + v * (d - .6); e2 = np.clip((z - d / 2 + .1) / .14, 0, 1); return (x, .565 - .2 * e ** 2 - .16 * e2 ** 2 + .022 * np.sin(x * 9 + z * 5) + .018 * np.sin(z * 11 - x * 4), z)
+    def duv(u, v): x = (u - .5) * (w + .16); e = np.clip((np.abs(x) - w / 2 + .06) / .14, 0, 1); z = -d / 2 + .62 + v * (d - .54); e2 = np.clip((z - d / 2 + .03) / .11, 0, 1); return (x, .578 - .22 * e ** 2 - .18 * e2 ** 2 + .022 * np.sin(x * 9 + z * 5) + .018 * np.sin(z * 11 - x * 4), z)
     g.add(grid(duv, 26, 26, w, d, two=True), 'fabric', c, dens=.8); g.b(w + .1, .05, .3, 'fabric', c2, 0, .55, -d / 2 + .72, r=.022, s=2, col=False)
     [g.add(box(w * .43, .13, .42, .055, 3, .05, col=False), 'fabric', c2, (s * w * .24, .58, -d / 2 + .3), rx=-14) for s in (-1, 1)]; return g
 # ---------- Kimo 熊 ----------

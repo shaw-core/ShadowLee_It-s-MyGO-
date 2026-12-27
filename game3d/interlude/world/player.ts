@@ -3,25 +3,28 @@ import * as THREE from 'three';
 import type { World } from './main';
 
 const R = .24, HEAD = 1.55, STEP = .33;
+const FEET = [[.13, 0], [-.13, 0], [0, .13], [0, -.13]] as const;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const DOWN = new THREE.Vector3(0, -1, 0);
 export class Player {
-  /** 物理位置；画出来的人在竖直方向上会稍微滞后一点，上下台阶才不会一格一格跳 */ at = new THREE.Vector3(); private vy = 0; ground = true; v = 0; heading = 0; moving = false; running = false; goal: THREE.Vector3 | null = null; private stuck = 0; private stepT = 0;
+  /** 物理位置；画出来的人在竖直方向上会稍微滞后一点，上下台阶才不会一格一格跳 */ at = new THREE.Vector3(); private vy = 0; private safe = new THREE.Vector3(); ground = true; v = 0; heading = 0; moving = false; running = false; goal: THREE.Vector3 | null = null; private stuck = 0; private stepT = 0;
   yaw = 0; pitch = .3; dist = 3.1; private cur = 3.1; look = new THREE.Vector3(); private idleLook = 9; private lift = 0; private snapCam = true; near = false; fov = 46;
   over: { pos: THREE.Vector3; look: THREE.Vector3; fov: number; k: number } | null = null;
   private seg = new THREE.Line3(); private box = new THREE.Box3(); private a = new THREE.Vector3(); private b = new THREE.Vector3(); private ray = new THREE.Ray(); private dir = new THREE.Vector3(); private t = new THREE.Vector3();
   /** 别的会动的东西（路人、公交车）：圆柱，推开玩家 */ pushers: { x: number; y: number; z: number; r: number }[] = [];
   constructor(private w: World) {}
 
-  place(p: THREE.Vector3, ry: number, camYaw = ry + Math.PI) { const o = this.w.dousha.object; this.at.copy(p); const g = this.surface(p.x, p.z, p.y + .6); if (g > p.y - .6) this.at.y = g; this.vy = 0; this.v = 0; this.goal = null; this.ground = true; o.position.copy(this.at); o.rotation.set(0, ry, 0); this.heading = ry; this.w.dousha.settle(); this.yaw = camYaw; this.pitch = .24; this.cut(); }
+  place(p: THREE.Vector3, ry: number, camYaw = ry + Math.PI) { const o = this.w.dousha.object; this.at.copy(p); const g = this.surface(p.x, p.z, p.y + .6); if (g > p.y - .6) this.at.y = g; this.safe.copy(this.at); this.vy = 0; this.v = 0; this.goal = null; this.ground = true; o.position.copy(this.at); o.rotation.set(0, ry, 0); this.heading = ry; this.w.dousha.settle(); this.yaw = camYaw; this.pitch = .24; this.cut(); }
   /** 镜头直接到位，不要滑过去 */
   cut() { this.snapCam = true; }
   drag(dx: number, dy: number) { this.yaw -= dx * .006; this.pitch = THREE.MathUtils.clamp(this.pitch + dy * .0042, -.18, 1.25); this.idleLook = 0; }
   zoom(d: number) { this.dist = THREE.MathUtils.clamp(this.dist + d * .003, 1.7, 6.5); }
 
   surface(x: number, z: number, from: number, far = 60) { const b = this.w.A?.bvh; if (!b) return -1e9; this.ray.origin.set(x, from, z); this.ray.direction.copy(DOWN); const h = b.raycastFirst(this.ray, THREE.DoubleSide); return h && h.distance < far ? from - h.distance : -1e9; }
-  /** 脚下什么都没有：场景边缘，不让走过去 */
-  private void(x: number, z: number, y: number) { const f = y - 4; return this.surface(x, z, y + STEP) < f && this.surface(x + .14, z, y + STEP) < f && this.surface(x - .14, z, y + STEP) < f && this.surface(x, z + .14, y + STEP) < f && this.surface(x, z - .14, y + STEP) < f; }
+  /** 脚踩得到的高度：中心和四周几个点里最高的那块（不高过一级台阶） */
+  private feet(x: number, z: number, y: number) { let g = this.surface(x, z, y + STEP); for (const [a, b] of FEET) g = Math.max(g, this.surface(x + a, z + b, y + STEP)); return g; }
+  /** 脚下什么都没有：场景边缘，不让走过去。和落脚用的是同一组点，走得过去的地方就一定踩得住 */
+  private void(x: number, z: number, y: number) { return this.feet(x, z, y) < y - 4; }
   /** 把人从墙和家具里水平推出来 */
   private push(p: THREE.Vector3) {
     const bvh = this.w.A?.bvh; if (!bvh) return; const s = this.seg;
@@ -40,10 +43,10 @@ export class Player {
     if (want > .12) { const t = Math.atan2(dir.x, dir.z); this.heading += wrap(t - this.heading) * (1 - Math.exp(-dt * 13)); }
     const p = this.at, x0 = p.x, z0 = p.z, n = Math.max(1, Math.ceil(this.v * dt / .12)); for (let i = 0; i < n; i++) { const s = this.v * dt / n, bx = p.x, bz = p.z; if (want > .12) { p.x += dir.x * s; p.z += dir.z * s; } else { p.x += Math.sin(this.heading) * s; p.z += Math.cos(this.heading) * s; } this.push(p); if (this.ground && this.void(p.x, p.z, p.y)) { if (!this.void(p.x, bz, p.y)) p.z = bz; else if (!this.void(bx, p.z, p.y)) p.x = bx; else { p.x = bx; p.z = bz; } } }
     const went = Math.hypot(p.x - x0, p.z - z0); this.stuck = this.goal && went < this.v * dt * .25 ? this.stuck + dt : 0;
-    // 脚下：中心和四周几个点里最高的那块（不高过一级台阶）
-    let g = this.surface(p.x, p.z, p.y + STEP); for (const [a, b] of [[.13, 0], [-.13, 0], [0, .13], [0, -.13]]) g = Math.max(g, this.surface(p.x + a, p.z + b, p.y + STEP));
+    const g = this.feet(p.x, p.z, p.y);
     if (this.ground && g > p.y - .4) p.y = g; else { this.vy = Math.max(-18, this.vy - 18 * dt); p.y += this.vy * dt; this.ground = false; if (p.y <= g) { p.y = g; this.vy = 0; this.ground = true; } }
-    if (p.y < -9) { const s = w.A!.spots.spawn; if (s) this.place(s, this.heading); }
+    // 记住最后站稳的地方；万一脚下还是空的，马上放回去，不往下掉
+    if (this.ground) this.safe.copy(p); else if (g < -1e8) { p.copy(this.safe); this.vy = 0; this.ground = true; }
     o.position.x = p.x; o.position.z = p.z; const dy = p.y - o.position.y; o.position.y = Math.abs(dy) > .5 ? p.y : o.position.y + dy * (1 - Math.exp(-dt * 17)); o.rotation.y += wrap(this.heading - o.rotation.y) * (1 - Math.exp(-dt * 16));
     this.moving = this.v > .1; if (w.busy <= 0) { if (this.moving) d.play(carry ? 'Walk_Carry_Loop' : this.v > 2.5 ? 'Jog_Fwd_Loop' : 'Walk_Loop', { fade: .18, speed: carry ? 1.3 : this.v > 2.5 ? 1.12 : 1.2 }); else d.play(carry ? 'Walk_Carry_Loop' : 'Idle_Loop', { fade: .22, speed: carry ? 0 : 1 }); }
     if (this.moving && this.ground) { this.stepT -= dt * this.v; if (this.stepT <= 0) { this.stepT = this.v > 2.5 ? 1.05 : .72; w.foot(this.v > 2.5); } }

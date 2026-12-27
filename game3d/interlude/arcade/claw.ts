@@ -4,20 +4,28 @@ import * as THREE from 'three';
 import { V, D2R, type World } from '../world/main';
 import { el, C } from '../world/ui';
 import { probeLit } from '../gfx/env';
+import { TOYS } from '../world/bag';
+import { toy } from '../world/toys';
 import { synthNoise, synthTone } from '../../../core/audio';
 
 const FL = .87, TOP = 1.72, HX = .455, HZ = .425, CX = -.165, CZ = .14, GLASS = 1.07;
-const NAMES = ['熊猫玩偶', '企鹅玩偶', '猫猫玩偶', '橘子抱枕'];
 /** 每种娃娃的骨架：[x,y,z,半径] ×4（身、头、左手、右手） */
 const RIG: number[][][] = [
-  [[0, .062, .006, .06], [0, .155, .006, .056], [-.058, .088, .016, .027], [.058, .088, .016, .027]],
-  [[0, .06, .004, .058], [0, .142, .006, .052], [-.05, .072, .012, .026], [.05, .072, .012, .026]],
-  [[0, .06, .004, .058], [0, .142, .006, .052], [-.05, .072, .012, .026], [.05, .072, .012, .026]],
+  [[0, .062, 0, .06], [0, .078, 0, .058], [-.03, .06, 0, .056], [.03, .06, 0, .056]],
+  [[0, .06, 0, .058], [0, .07, 0, .056], [-.042, .058, 0, .056], [.042, .058, 0, .056]],
+  [[0, .07, 0, .068], [0, .085, 0, .066], [-.03, .07, 0, .066], [.03, .07, 0, .066]],
   [[0, .074, 0, .07], [0, .092, 0, .068], [-.022, .08, .01, .066], [.022, .08, .01, .066]],
 ];
 const PRONG = [[0, 0, 0], [0, -.05, .13], [0, -.12, .15], [0, -.185, .035]].map(a => V(a[0], a[1], a[2]));
 interface Toy { k: number; p: THREE.Vector3[]; q: THREE.Vector3[]; v: THREE.Vector3[]; g: THREE.Group; got: number; sleep: number }
 
+/** 没人玩的时候机器里也摆着娃娃；开玩就从这个摆法开始，玩完重新摆一次 */
+interface Lay { k: number; x: number; z: number; ry: number } const lays = new Map<string, Lay[]>();
+function layout(w: World, i: number, fresh = false) { const id = w.area + i; let L = lays.get(id); if (!L || fresh) { const cell: [number, number][] = []; for (const x of [-.33, -.1, .125, .345]) for (const z of [-.31, -.1, .115, .32]) if (!(x < -.05 && z > .0)) cell.push([x, z]); cell.sort(() => Math.random() - .5); L = [0, 1, 2, 3, 0, 1, 2, 0, 3, 1].map((k, n) => ({ k, x: cell[n][0] + Math.random() * .03 - .015, z: cell[n][1] + Math.random() * .03 - .015, ry: Math.random() * 1.7 - .85 })); lays.set(id, L); } return L; }
+export function idleClaws(w: World, fresh = -1) {
+  const root = w.A!.root; for (const c of [...root.children]) if (c.userData.claw !== undefined) c.removeFromParent();
+  (w.A!.json.meta.claws as { p: number[]; ry: number }[] | undefined)?.forEach((m, i) => { const S = new THREE.Group(); S.position.set(m.p[0], m.p[1], m.p[2]); S.rotation.y = m.ry * D2R; S.userData.claw = i; for (const l of layout(w, i, i === fresh)) { const g = toy('toy' + l.k, () => w.A); g.position.set(l.x, FL, l.z); g.rotation.y = l.ry; S.add(g); } root.add(S); });
+}
 export function openClaw(w: World, i: number) {
   const meta = w.A?.json.meta.claws?.[i] as { p: number[]; ry: number } | undefined, arm = w.dyn('arm' + i), tpl = w.dyn('prong'); if (!meta || !arm || !tpl || w.modal) return; if (!w.pay(2)) return;
   const S = new THREE.Group(); S.position.set(meta.p[0], meta.p[1], meta.p[2]); S.rotation.y = meta.ry * D2R; w.A!.root.add(S); S.updateMatrixWorld(true); const back = w.me.clone(), yaw0 = w.player.yaw, head0 = w.player.heading, ap = arm.position.clone(), ar = arm.quaternion.clone(); S.attach(arm); arm.position.set(0, TOP, 0); arm.rotation.set(0, 0, 0);
@@ -26,8 +34,8 @@ export function openClaw(w: World, i: number) {
   const steel = new THREE.MeshLambertMaterial({ color: 0xc8ccd8 }), bar = new THREE.Mesh(new THREE.BoxGeometry(.03, .02, .84), steel), rail = [-1, 1].map(s => { const m = new THREE.Mesh(new THREE.BoxGeometry(.9, .02, .02), steel); m.position.set(0, 1.93, s * .41); S.add(m); return m; }), car = new THREE.Mesh(new THREE.BoxGeometry(.11, .04, .11), new THREE.MeshLambertMaterial({ color: 0xff5a7a })), rope = new THREE.Mesh(new THREE.CylinderGeometry(.006, .006, 1, 8), new THREE.MeshLambertMaterial({ color: 0x3a3440 })); void rail; bar.position.y = 1.915; car.position.y = 1.885; S.add(bar, car, rope);
   const prongs = [0, 1, 2].map(k => { const h = new THREE.Group(); h.rotation.y = k * 120 * D2R; const j = new THREE.Group(); j.position.set(0, .004, .03); j.add(copy(tpl)); h.add(j); arm.add(h); return j; });
   // ---- 娃娃
-  const toys: Toy[] = []; const R = Math.random; const mk = (k: number, x: number, y: number, z: number) => { const t = w.dyn('toy' + k); if (!t) return; const g = new THREE.Group(); g.add(copy(t)); S.add(g); const e = new THREE.Euler(R() * .8 - .4, R() * 6.3, R() * .8 - .4), p = RIG[k].map(a => V(a[0], a[1], a[2]).applyEuler(e).add(V(x, y, z))); toys.push({ k, p, q: p.map(a => a.clone()), v: p.map(() => V(0, 0, 0)), g, got: 0, sleep: 0 }); };
-  const order = [0, 1, 2, 3, 0, 1, 2, 0, 3, 0]; order.forEach((k, n) => { let x = 0, z = 0; do { x = R() * .74 - .34; z = R() * .72 - .36; } while (x < -.08 && z > .04); mk(k, x, FL + .06 + n * .07, z); });
+  const toys: Toy[] = []; const R = Math.random; const mk = (k: number, x: number, y: number, z: number, ry: number) => { const g = new THREE.Group(); g.add(toy('toy' + k, () => w.A)); S.add(g); const e = new THREE.Euler(0, ry, 0), p = RIG[k].map(a => V(a[0], a[1], a[2]).applyEuler(e).add(V(x, y, z))); toys.push({ k, p, q: p.map(a => a.clone()), v: p.map(() => V(0, 0, 0)), g, got: 0, sleep: 0 }); };
+  for (const l of layout(w, i)) mk(l.k, l.x, FL + .004, l.z, l.ry); w.A!.root.children.forEach(c => { if (c.userData.claw === i) c.visible = false; });
   const rest = RIG.map(r => { const o: [number, number, number][] = []; for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) o.push([a, b, Math.hypot(r[a][0] - r[b][0], r[a][1] - r[b][1], r[a][2] - r[b][2])]); return o; }); const mid = RIG.map(r => r.reduce((a, b) => a.add(V(b[0], b[1], b[2])), V(0, 0, 0)).multiplyScalar(.25));
   // ---- 爪子
   let cx = -.3, cz = .275, cy = TOP, vx = 0, vz = 0, sx = 0, sz = 0, wx = 0, wz = 0; const ang = [.62, .62, .62], press = [0, 0, 0]; let want = .62, lim = .012; const segNow: THREE.Vector3[][] = [0, 1, 2].map(() => PRONG.map(() => V(0, 0, 0))), segOld = segNow.map(a => a.map(b => b.clone())); const hp = V(0, 0, 0);
@@ -37,7 +45,7 @@ export function openClaw(w: World, i: number) {
   const hit = (p: THREE.Vector3, q: THREE.Vector3, nx: number, ny: number, nz: number, dep: number, mu: number, surf?: THREE.Vector3) => { p.x += nx * dep; p.y += ny * dep; p.z += nz * dep; d.copy(p).sub(q); if (surf) d.sub(surf); const dn = d.x * nx + d.y * ny + d.z * nz; d.x -= nx * dn; d.y -= ny * dn; d.z -= nz * dn; const l = d.length(); if (l > 1e-7) p.addScaledVector(d, -Math.min(1, mu * dep / l + (l < mu * .0004 ? 1 : 0))); };
   function sub(h: number) {
     press.fill(0); topHit = false;
-    for (const t of toys) { if (t.got > 2) continue; const r = RIG[t.k]; for (let j = 0; j < 4; j++) { t.v[j].y -= 7 * h; t.v[j].multiplyScalar(1 - .5 * h); t.q[j].copy(t.p[j]); t.p[j].addScaledVector(t.v[j], h); }
+    for (const t of toys) { if (t.got > 2) continue; const r = RIG[t.k]; for (let j = 0; j < 4; j++) { t.v[j].y -= (j === 0 ? 17 : j === 1 ? -3 : 7) * h; /* 底下重、头上轻：像真娃娃一样会自己坐正 */ t.v[j].multiplyScalar(1 - .5 * h); t.q[j].copy(t.p[j]); t.p[j].addScaledVector(t.v[j], h); }
       for (let it = 0; it < 3; it++) { for (const [a, b, l] of rest[t.k]) { d.copy(t.p[b]).sub(t.p[a]); const c = d.length() || 1e-6; d.multiplyScalar((c - l) / c * .5); t.p[a].add(d); t.p[b].sub(d); }
         for (let j = 0; j < 4; j++) { const p = t.p[j], q = t.q[j], R0 = r[j][3]; const hole = p.x < CX && p.z > CZ;
           if (hole) { if (p.y - R0 < .3) hit(p, q, 0, 1, 0, .3 + R0 - p.y, .5); } else if (p.y - R0 < FL) { if (q.y > FL - .02) hit(p, q, 0, 1, 0, FL + R0 - p.y, .7); }
@@ -76,10 +84,10 @@ export function openClaw(w: World, i: number) {
         else if (ph === 'end' && pt > (won >= 0 ? 1.0 : .3)) return fin(); }
       const h = Math.min(.034, dt) / 8, G = 9.8; for (let s = 0; s < 8; s++) { const L = Math.max(.2, 1.88 - cy); wx += (-G / L * sx - 1.6 * wx) * h; wz += (-G / L * sz - 1.6 * wz) * h; sx = Math.max(-.3, Math.min(.3, sx + wx * h)); sz = Math.max(-.3, Math.min(.3, sz + wz * h)); pose(); sub(h); } show();
       for (const t of toys) { if (t.p[0].y < .74 && !t.got) { t.got = .01; won = t.k; for (const a of [660, 880, 1175, 1568]) synthTone(a, .16, 'square', .04, undefined, (a - 660) / 4200); w.flash('#ffd21f', .4); } else if (t.got) t.got += dt; } },
-    end: () => { hud.remove(); w.A!.root.attach(arm); arm.position.copy(ap); arm.quaternion.copy(ar); prongs.forEach(p => p.parent!.removeFromParent()); S.removeFromParent(); for (const m of [bar, car, rope, ...rail]) m.geometry.dispose(); w.player.place(back, head0, yaw0); } });
+    end: () => { hud.remove(); w.A!.root.attach(arm); arm.position.copy(ap); arm.quaternion.copy(ar); prongs.forEach(p => p.parent!.removeFromParent()); S.removeFromParent(); for (const m of [bar, car, rope, ...rail]) m.geometry.dispose(); w.player.place(back, head0, yaw0); if (w.A?.json.meta.claws) idleClaws(w, i); } });
   w.modalCam = (c, dt) => { camK = Math.min(1, camK + dt * 1.7); sideK += (side - sideK) * Math.min(1, dt * 6); const e = camK * camK * (3 - 2 * camK), th = sideK * 78 * D2R, asp = c.aspect, D = asp < 1 ? 2.1 : 1.5, low = ph === 'end' && won >= 0; cp.set(Math.sin(th) * D * .82, 1.6 - (low ? .14 : 0), Math.cos(th) * D).applyMatrix4(inv()); cl.set(0, low ? 1.16 : 1.27, 0).applyMatrix4(inv()); mm.lookAt(cp, cl, V(0, 1, 0)); tq.setFromRotationMatrix(mm); c.position.lerpVectors(from, cp, e); c.quaternion.slerpQuaternions(fq, tq, e); c.fov = ff + (50 - ff) * e; c.near = .05; c.updateProjectionMatrix(); c.updateMatrixWorld(); }; void tm;
   if (import.meta.env.DEV) (window as any).__claw = { toys, get ph() { return ph; }, get c() { return [cx, cy, cz]; }, set: (x: number, z: number) => { cx = x; cz = z; }, drop };
-  function fin() { const k = won; w.endModal(); if (k >= 0) { const first = w.gain('toy:' + NAMES[k]); w.coin(first ? 6 : 3); w.card(`抓到了${NAMES[k]}！`); } else w.card('爪子松了一下……就差一点。'); }
+  function fin() { const k = won; w.endModal(); if (k >= 0) { const first = w.gain('toy:' + TOYS[k][0]); w.coin(first ? 6 : 3); w.card(`抓到了${TOYS[k][1]}！`); } else w.card('爪子松了一下……就差一点。'); }
 }
 
 // ======================================================== 推币机
