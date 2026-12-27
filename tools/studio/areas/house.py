@@ -74,7 +74,7 @@ def shell(a):
     a.add(window(1.0, 1.0, 0xffffff, 1, 2), None, at=(1.24, 1.45, 0))
     # 东墙（山墙）、西侧隔墙、北墙
     g = wall(9.12, EAVE, HW, [(1.0, .9, 2.3, 2.15), (3.2, .9, 4.4, 2.15), (1.3, 3.85, 3.1, 5.2), (5.9, 3.85, 7.5, 5.2), (3.5, 6.0, 5.6, 7.1), (4.21, LY, 5.11, LY + 2.02)]); a.add(g, W, CREAMW, (W1, 0, .06), ry=90)
-    tri = [(-4.56, 0), (4.56, 0), (0, RIDGE - EAVE + .04)]; [a.add(prism(tri, HW, col=False), W, CREAMW, (x, EAVE, -4.5), ry=90, col=False) for x in (W1, W0)]
+    tri = [(-4.56, 0), (4.56, 0), (0, RIDGE - EAVE + .04)]; [a.add(prism(tri, HW, col=False), W, CREAMW, (x, EAVE, -4.5), ry=90, col=False) for x in (W1, W0)]; [a.block(HW, RIDGE - EAVE, 9.0, x, EAVE, -4.5) for x in (W1, W0)]   # 山墙尖：不给碰撞的话镜头会从这儿钻出去
     for z, w_ in ((-1.59, 1.3), (-3.74, 1.2)): a.add(window(w_, 1.25, 0xffffff, 2, 1), None, at=(W1, 1.525, z), ry=90)
     [a.add(window(w_, h_, 0xffffff, 2, 1), None, at=(W1, y, .06 - xx), ry=90) for w_, h_, y, xx in ((1.8, 1.35, 4.525, 2.2), (1.6, 1.35, 4.525, 6.7), (2.1, 1.1, 6.55, 4.55))]
     a.add(wall(9.12, EAVE, .1, [(3.5, 0, 4.45, 2.08), (5.3, 0, 6.25, 2.08), (5.5, LY, 6.4, LY + 2.02)]), W, CREAMW, (W0, 0, .06), ry=90)
