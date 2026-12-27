@@ -86,7 +86,7 @@ def build():
     [a.add(decal(n, .62, glow=1.1), None, at=(X - .015, 1.6, z), ry=-90) for n, z in (('po_idol', .2), ('po_wink', .95), ('po_witch', -.55), ('po_cake', 6.2))]
     for i, (k, x, z, r) in enumerate(((13, 3.05, -.7, 90), (23, -8.4, -.1, -90), (22, 1.75, -.4, -90), (5, -5.75, -.7, 90), (16, -2.75, -5.56, 180), (1, 5.35, -5.5, 180))): a.dyn(f'npc{i}', mascot(k, 1.25), (x, 0, z), r, npc=2)
     a.probe(-9.0, 9.0, -6.2, 7.2, 0, 1.4)
-    for n, p in dict(spawn=(0, 0, 6.2), exit=(0, 0, 7.2), taiko=(-7.6, 0, -5.45), mai=(-4.5, 0, -5.75), chuni=(3.1, 0, -5.7), race=(6.6, 0, -4.6), raceSeat=(7.1, .28, -4.6), pusher=(0, 0, 1.3), claw=(-8.35, 0, -2.6), claw2=(-8.35, 0, -1.35), puri=(-7.1, 0, 5.0), counter=(7.3, 0, 3.6)).items(): a.spot(n, *p)
+    for n, p in dict(spawn=(0, 0, 6.2), exit=(0, 0, 7.2), taiko=(-7.6, 0, -5.45), mai=(-4.5, 0, -5.75), chuni=(3.1, 0, -5.7), race=(6.6, 0, -4.6), raceSeat=(7.1, .28, -4.6), pusher=(0, 0, 1.3), claw=(-8.35, 0, -2.6), claw2=(-8.35, 0, -1.35), puri=(-7.1, 0, 5.0), puriBox=(-7.9, 1.2, 6.4), counter=(7.3, 0, 3.6)).items(): a.spot(n, *p)
     a.meta = dict(screens=dict(mai=dict(p=(-4.5, 1.32, -7.134), r=.575, ry=0), chuni=dict(p=(3.1, 1.74, -7.348), w=1.66, h=1.0, ry=0), taiko=dict(p=(-7.6, 2.025, -7.034), w=1.5, h=.95, ry=0), race=dict(p=(8.53, 1.36, -4.6), w=1.0, h=.6, ry=-90)), claws=[dict(p=(-9.4, 0, -2.6), ry=90), dict(p=(-9.4, 0, -1.35), ry=90)],
         refl=[dict(p=(0, 1.7, .5), a=(-10, 0, -8), b=(10, 3.7, 8))], exp=dict(dusk=1.25, night=1.25, rain=1.25, festival=1.25), neon=1); return a
 def critter_head_neon():

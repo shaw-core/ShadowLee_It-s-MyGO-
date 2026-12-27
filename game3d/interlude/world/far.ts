@@ -3,11 +3,13 @@ import { PRICE } from './eco';
 import { GOOD } from './texts';
 import * as THREE from 'three';
 import { V, D2R, pick, type World } from './main';
-import { NEW } from './texts';
+import { GOOD_PURI, NEW } from './texts';
+import { cast, portrait } from './actors';
+import { NAME, WHO_COL, type Who } from '../people';
 import { STOP_NAME } from './labels';
 import { Sign, board as boardSign, lineMap, meshOf, planeUv, station, way } from './signs';
 import { outdoor, saveOutdoor } from '../outdoor/state';
-import { openLine, C, el } from './ui';
+import { openLine, openMenu, C, el } from './ui';
 import { glyphImg, type Glyph } from './glyph';
 import { setupLive, type LiveCtl } from './live';
 import { openInstrument, type Kind } from './instruments';
@@ -99,7 +101,8 @@ export function setupFar(w: World): FarCtl {
 
   // ======================================================== 电玩城
   w.inter('arcade', 'exit', 1.2, 'play', () => home('arcade')); for (const [s, k] of [['taiko', 'taiko'], ['mai', 'maimai'], ['chuni', 'chuni']] as const) w.inter('arcade', s, 1.15, 'note', () => void import('../arcade/rhythm').then(m => m.openRhythm(w, k, false))); w.inter('arcade', 'race', 1.1, 'play', () => void import('../arcade/racer').then(m => m.openRacer(w, false))); w.inter('arcade', 'claw', .7, 'hand', () => claw(0)); w.inter('arcade', 'claw2', .7, 'hand', () => claw(1)); w.inter('arcade', 'pusher', 1.1, 'star', () => void import('../arcade/claw').then(m => m.openPusher(w)));
-  w.inter('arcade', 'puri', 1.3, 'camera', () => { if (!w.pay(PRICE.puri)) return; const p = w.S.puri; w.player.place(p, -Math.PI / 2); w.camTo(V(p.x - 1.25, 1.42, p.z + .18), V(p.x, 1.28, p.z), 34, 8, true); w.dousha.play('Yes', { loop: false }); let n = 3; const tk = () => { if (n > 0) { w.ui.pill(String(n), 240, 700); synthTone(880, .07, 'square', .05); n--; w.later(.75, tk); return; } w.town.snap('大头贴机里，豆沙对着镜头比了个耶。'); w.later(.4, () => w.endModal()); }; w.setModal({ hud: false, music: undefined, esc: () => {}, end: () => { w.camFree(true); w.dousha.play('Idle_Loop'); } }); w.later(.6, tk); });
+  w.inter('arcade', 'puri', 1.3, 'camera', () => { const m = w.S.puriBox ?? V(-7.9, 1.2, 6.4); w.face(m); w.cover(close => { const go = (who: Who | null) => () => { close(); if (!w.pay(PRICE.puri)) return; synthNoise(.3, .05, 900, .8); void w.fade('album', async () => { const P = await import('./puri'); await P.openPuri(w, who, url => { if (!url) { w.card(GOOD_PURI.left); return; } P.keepPhoto(url); w.later(.35, () => void w.town.polaroid(url).then(() => w.card(GOOD_PURI.done))); }); }); };
+    openMenu(w.host, [{ g: 'album', label: `${GOOD_PURI.alone}　${PRICE.puri} 枚`, c: C.LEMON, act: go(null) }, ...cast().filter(k => k !== 'dousha').map(k => ({ icon: portrait(w, k), label: `和${NAME[k]}`, c: WHO_COL[k], act: go(k) })), { g: 'close' as const, label: '算了', c: '#c8c0d8', act: close }], close, 'album'); }); });
 
   // ======================================================== Livehouse
   w.inter('backstage', 'exit', 1.2, 'play', () => home('backstage')); w.examine('backstage', 'mirror', 1.2, '化妆镜一圈灯泡亮得晃眼。镜子里的人看起来有点紧张。'); w.examine('backstage', 'rack', 1, '衣架上挂着演出服，宝蓝色那件是豆沙的尺码。'); w.inter('backstage', 'sofa', 1.2, 'seat', () => w.sit(V(w.S.sofaIn.x, .46, w.S.sofaIn.z), Math.PI, w.S.sofa, { lines: ['休息室的沙发塌下去一块。', '桌上留着上一组乐队喝剩的水。', '……深呼吸。没事的。'], cam: { pos: V(.6, 1.7, 2.7), look: V(-1.8, .9, 5.2), fov: 44 } }));

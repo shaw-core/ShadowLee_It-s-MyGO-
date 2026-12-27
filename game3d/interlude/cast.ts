@@ -59,7 +59,7 @@ for (const s of ['l', 'r'] as const) {
 // ---------- 演员 ----------
 export type Clip = 'Idle_Loop' | 'Idle_Talking_Loop' | 'Walk_Loop' | 'Jog_Fwd_Loop' | 'Interact' | 'PickUp_Table' | 'Sitting_Enter'
   | 'Sitting_Idle_Loop' | 'Sitting_Exit' | 'Sitting_Talking_Loop' | 'Seiza_Loop' | 'Lie_Loop' | 'Hammock_Loop' | 'Fixing_Kneeling' | 'Dance_Loop' | 'Crouch_Idle_Loop'
-  | 'Walk_Carry_Loop' | 'Yes' | 'Idle_No_Loop' | 'Chest_Open' | 'Idle_FoldArms_Loop' | 'Consume' | 'Wave' | 'Bow' | 'Cheer';
+  | 'Walk_Carry_Loop' | 'Yes' | 'Idle_No_Loop' | 'Chest_Open' | 'Idle_FoldArms_Loop' | 'Consume' | 'Wave' | 'Bow' | 'Cheer' | 'Pose_Peace' | 'Pose_Peace2' | 'Pose_Paws' | 'Pose_Cheek' | 'Pose_Heart' | 'Pose_Point';
 
 const _q = new THREE.Quaternion();
 /** 每个人的仪态：豆沙蹦蹦跳跳、小室文静、薰活泼爱背着手 */

@@ -20,12 +20,12 @@ export interface Style {
   /** 身前交叠时手离身体多远 */ front: number; /** 坐着时手放腿上的高度微调 */ lap?: number; lapz?: number; back?: number; /** 走路摆臂幅度 */ swing?: number; /** 会做哪些小动作（见 fidget） */ fid?: number[];
 }
 /** 一只手臂：手腕相对肩膀的位置（单位 = 整条手臂长，x 朝外）、手肘朝向、手指方向、弯手指 */
-interface Arm { p: THREE.Vector3; e: THREE.Vector3; h: THREE.Vector3; c: number; /** 掌心转多少（弧度） */ t: number }
+interface Arm { p: THREE.Vector3; e: THREE.Vector3; h: THREE.Vector3; c: number; /** 掌心转多少（弧度） */ t: number; /** 剪刀手：食指中指伸直分开，别的收起来 */ v: number }
 interface Leg { /** 脚踝目标，角色坐标 */ p: THREE.Vector3; /** 脚掌俯仰（踮脚为正） */ pit: number; yaw: number; knee: number }
 class Pose {
-  hip = v3(); hipR = v3(); sp = v3(); hd = v3(); sh = [0, 0]; arm: Arm[] = [0, 1].map(() => ({ p: v3(.1, -.95, .1), e: v3(.3, 0, -1), h: v3(0, -1, .1), c: .35, t: 0 })); leg: Leg[] = [0, 1].map(() => ({ p: v3(), pit: 0, yaw: 0, knee: 0 }));
+  hip = v3(); hipR = v3(); sp = v3(); hd = v3(); sh = [0, 0]; arm: Arm[] = [0, 1].map(() => ({ p: v3(.1, -.95, .1), e: v3(.3, 0, -1), h: v3(0, -1, .1), c: .35, t: 0, v: 0 })); leg: Leg[] = [0, 1].map(() => ({ p: v3(), pit: 0, yaw: 0, knee: 0 }));
   copy(o: Pose) { return this.mix(o, 1); }
-  mix(o: Pose, k: number) { this.hip.lerp(o.hip, k); this.hipR.lerp(o.hipR, k); this.sp.lerp(o.sp, k); this.hd.lerp(o.hd, k); for (const i of [0, 1]) { this.sh[i] += (o.sh[i] - this.sh[i]) * k; const a = this.arm[i], b = o.arm[i]; a.p.lerp(b.p, k); a.e.lerp(b.e, k); a.h.lerp(b.h, k); a.c += (b.c - a.c) * k; a.t += (b.t - a.t) * k; const l = this.leg[i], m = o.leg[i]; l.p.lerp(m.p, k); l.pit += (m.pit - l.pit) * k; l.yaw += (m.yaw - l.yaw) * k; l.knee += (m.knee - l.knee) * k; } return this; }
+  mix(o: Pose, k: number) { this.hip.lerp(o.hip, k); this.hipR.lerp(o.hipR, k); this.sp.lerp(o.sp, k); this.hd.lerp(o.hd, k); for (const i of [0, 1]) { this.sh[i] += (o.sh[i] - this.sh[i]) * k; const a = this.arm[i], b = o.arm[i]; a.p.lerp(b.p, k); a.e.lerp(b.e, k); a.h.lerp(b.h, k); a.c += (b.c - a.c) * k; a.t += (b.t - a.t) * k; a.v += (b.v - a.v) * k; const l = this.leg[i], m = o.leg[i]; l.p.lerp(m.p, k); l.pit += (m.pit - l.pit) * k; l.yaw += (m.yaw - l.yaw) * k; l.knee += (m.knee - l.knee) * k; } return this; }
 }
 interface B { o: THREE.Object3D; q: THREE.Quaternion; p: THREE.Vector3; pq: THREE.Quaternion; par: string | null; D: THREE.Quaternion; w: THREE.Vector3 }
 const SP = ['spine_01', 'spine_02', 'spine_03'], SIDE = ['l', 'r'] as const;
@@ -34,7 +34,7 @@ const DUR: Record<string, number> = { Interact: .75, PickUp_Table: .9, Chest_Ope
 const SITS = /^Sitting_(Idle|Talking)_Loop$|^Sitting_Enter$/, SQUAT = /Crouch|Kneeling/;
 
 export class Motion {
-  private b: Record<string, B> = {}; private order: string[] = []; private hipPar = new THREE.Matrix4(); private fingers: { o: THREE.Object3D; r: THREE.Quaternion; ax: THREE.Vector3; s: number; k: number }[] = [];
+  private b: Record<string, B> = {}; private order: string[] = []; private hipPar = new THREE.Matrix4(); private fingers: { o: THREE.Object3D; r: THREE.Quaternion; ax: THREE.Vector3; s: number; k: number; /** 剪刀手时弯多少 */ vk: number; /** 分开的转轴和角度（只有根节） */ sx: THREE.Vector3; sa: number }[] = [];
   private La = 1; private Lu = 1; private Lt = 1; private Ls = 1; ankle = .09; private foot = .1; private hipY = .9; private legX = .07;
   private cur = new Pose(); private want = new Pose(); private tmp = new Pose(); private t = Math.random() * 50; private ph = 0; private v = 0; private last = v3(1e9); private wLoco = 0; private wRun = 0;
   clip = 'Idle_Loop'; private one = ''; private oneT = 0; private done: (() => void) | null = null; private hold = false; private fade = 0; private fadeT = 0; private from = new Pose(); private fresh = true;
@@ -49,7 +49,7 @@ export class Motion {
     for (const [o, k] of [...names].sort((a, b) => depth(a[0]) - depth(b[0]))) { let par: string | null = null; for (let p = o.parent; p; p = p.parent) { const n = names.get(p); if (n) { par = n; break; } } this.b[k] = { o, q: oq.clone().multiply(o.getWorldQuaternion(qt())), p: o.getWorldPosition(v3()).applyMatrix4(inv), pq: oq.clone().multiply(o.parent!.getWorldQuaternion(qt())), par, D: qt(), w: v3() }; if (!/thumb|index|middle|ring|pinky/.test(k)) this.order.push(k); }
     const b = this.b, d = (a: string, c: string) => b[a].p.distanceTo(b[c].p); this.Lu = d('upperarm_l', 'lowerarm_l'); this.La = this.Lu + d('lowerarm_l', 'hand_l'); this.Lt = d('thigh_l', 'calf_l'); this.Ls = d('calf_l', 'foot_l'); this.ankle = b.foot_l.p.y; this.foot = Math.max(.06, b.ball_l ? b.ball_l.p.z - b.foot_l.p.z : .09); this.hipY = b.pelvis.p.y; this.legX = b.thigh_l.p.x; this.hipPar.copy(inv).multiply(b.pelvis.o.parent!.matrixWorld).invert();
     // 手指：往掌心方向弯。rest 时掌心朝下
-    for (const s of SIDE) for (const f of ['thumb', 'index', 'middle', 'ring', 'pinky']) for (let i = 1; i <= 3; i++) { const e = b[`${f}_0${i}_${s}`]; if (!e) continue; const nx = b[`${f}_0${i + 1}_${s}`] ?? null, pv = b[`${f}_0${i - 1}_${s}`] ?? null; const dir = (nx ? nx.p.clone().sub(e.p) : pv ? e.p.clone().sub(pv.p) : v3(s === 'l' ? 1 : -1, -.5, 0)).normalize(); const palm = f === 'thumb' ? v3(0, -.5, -.9).normalize() : v3(0, -1, 0); const ax = dir.clone().cross(palm).normalize().applyQuaternion(e.pq.clone().invert()); this.fingers.push({ o: e.o, r: e.o.quaternion.clone(), ax, s: s === 'l' ? 0 : 1, k: f === 'thumb' ? .35 : f === 'pinky' ? 1.15 : f === 'index' ? .85 : 1 }); }
+    for (const s of SIDE) for (const f of ['thumb', 'index', 'middle', 'ring', 'pinky']) for (let i = 1; i <= 3; i++) { const e = b[`${f}_0${i}_${s}`]; if (!e) continue; const nx = b[`${f}_0${i + 1}_${s}`] ?? null, pv = b[`${f}_0${i - 1}_${s}`] ?? null; const dir = (nx ? nx.p.clone().sub(e.p) : pv ? e.p.clone().sub(pv.p) : v3(s === 'l' ? 1 : -1, -.5, 0)).normalize(); const palm = f === 'thumb' ? v3(0, -.5, -.9).normalize() : v3(0, -1, 0); const ax = dir.clone().cross(palm).normalize().applyQuaternion(e.pq.clone().invert()); this.fingers.push({ o: e.o, r: e.o.quaternion.clone(), ax, s: s === 'l' ? 0 : 1, k: f === 'thumb' ? .35 : f === 'pinky' ? 1.15 : f === 'index' ? .85 : 1, vk: f === 'index' || f === 'middle' ? .02 : f === 'thumb' ? .8 : 1.45, sx: palm.clone().applyQuaternion(e.pq.clone().invert()), sa: i > 1 ? 0 : (f === 'index' ? 1 : f === 'middle' ? -1 : 0) * (s === 'l' ? 1 : -1) * .2 }); }
     this.stance = Math.floor(Math.random() * st.rest.length);
   }
 
@@ -72,7 +72,7 @@ export class Motion {
   // ======================================================== 各种姿势
   private arms(w: Pose, kind: string, t: number) {
     const s = this.st, La = this.La, b = this.b, op = s.open * D2R; const at = (i: number, x: number, y: number, z: number) => { const sh = b['upperarm_' + SIDE[i]].p; w.arm[i].p.set((x - Math.abs(sh.x)) / La, (y - sh.y) / La, (z - sh.z) / La); };
-    for (const i of [0, 1]) { const a = w.arm[i], q = wob(t * .6, i * 3 + 1); a.p.set(Math.sin(op) * .97 + .01 * q, -Math.cos(op) * .955, .13 + .02 * q); a.e.set(.55, 0, -1); a.h.set(-.1, -1, .22); a.c = .42 + .05 * q; a.t = .15; }
+    for (const i of [0, 1]) { const a = w.arm[i], q = wob(t * .6, i * 3 + 1); a.v = 0; a.p.set(Math.sin(op) * .97 + .01 * q, -Math.cos(op) * .955, .13 + .02 * q); a.e.set(.55, 0, -1); a.h.set(-.1, -1, .22); a.c = .42 + .05 * q; a.t = .15; }
     const hy = this.hipY, fz = s.front; if (kind === 'front') { for (const i of [0, 1]) { at(i, i ? .012 : .03, hy - .035 + (i ? .012 : -.012), fz + (i ? .034 : 0)); const a = w.arm[i]; a.e.set(1, -.15, -.35); a.h.set(-.86, -.5, .1); a.c = .3; a.t = .5; } }
     else if (kind === 'back') { for (const i of [0, 1]) { at(i, .035, hy + .07 + (i ? .02 : 0), -(s.back ?? .16) - (i ? .03 : 0)); const a = w.arm[i]; a.e.set(1, 0, -.5); a.h.set(-.8, -.5, .1); a.c = .4; a.t = -.6; } }
     else if (kind === 'hold') { at(0, .13, hy - .06, .09); w.arm[0].h.set(-.12, -1, .2); at(1, -.06, hy + .17, fz + .005); const a = w.arm[1]; a.e.set(.8, -.6, -.2); a.h.set(-1, .05, .1); a.c = .45; a.t = .3; }
@@ -94,13 +94,14 @@ export class Motion {
     this.stand(w, dt);
     // 手：几种放法之间慢慢换
     const kind = /FoldArms/.test(c) ? 'hold' : /Talking|Carry/.test(c) ? 'side' : s.rest[this.stance]; this.arms(this.tmp, kind, t); if (!this.armOn) { this.armOn = true; for (const i of [0, 1]) this.setArm(this.armK, this.tmp, i, 1); } for (const i of [0, 1]) { this.setArm(this.armK, this.tmp, i, 1 - Math.exp(-dt * 3.2)); this.setArm(w, this.armK, i, 1); }
+    if (c.startsWith('Pose_')) { this.snapPose(w, c); this.wLoco = 0; return; }
     if (/Idle_Talking/.test(c)) this.talk(w, t); else if (c === 'Idle_Loop') this.fidget(w, dt);
     // 走和跑
     const v = this.v, on = clamp((v - .12) / .7, 0, 1); this.wLoco += (on - this.wLoco) * Math.min(1, dt * 12); const rk = clamp((v - 2.05) / .8, 0, 1); this.wRun += (rk - this.wRun) * Math.min(1, dt * 8); if (this.wLoco > .004) { const g = this.gait; g.copy(w); this.walk(g, dt, Math.max(v, .35)); w.mix(g, sm(this.wLoco)); }
     if (/Carry/.test(c)) for (const i of [0, 1]) { const a = w.arm[i], sg = i ? 1 : -1; a.p.set(-.13, -.44 + sg * .004, .56); a.e.set(.9, -.8, -.3); a.h.set(-.55, .05, .9); a.c = .35; a.t = .9; }
   }
   private gait = new Pose();
-  private setArm(d: Pose, s: Pose, i: number, k: number) { const a = d.arm[i], b = s.arm[i]; a.p.lerp(b.p, k); a.e.lerp(b.e, k); a.h.lerp(b.h, k); a.c += (b.c - a.c) * k; a.t += (b.t - a.t) * k; }
+  private setArm(d: Pose, s: Pose, i: number, k: number) { const a = d.arm[i], b = s.arm[i]; a.p.lerp(b.p, k); a.e.lerp(b.e, k); a.h.lerp(b.h, k); a.c += (b.c - a.c) * k; a.t += (b.t - a.t) * k; a.v += (b.v - a.v) * k; }
   private walk(w: Pose, dt: number, v: number) {
     const s = this.st, L = this.Lt + this.Ls, r = this.wRun, step = L * (.31 + .17 * Math.min(v, 1.8) + r * .26), duty = .6 - r * .2; this.ph = (this.ph + dt * v / (2 * step)) % 1; const P = this.ph, w2 = P * Math.PI * 2, bob = Math.cos(w2 * 2 + .3);
     w.hip.set(Math.sin(w2 + .25) * -.012 * (1 - r * .5), -L * (.022 + r * .045) - bob * (.009 + r * .02) * s.bounce, r * .02); w.hipR.set(r * 5 * D2R, Math.cos(w2) * (5 + r * 3) * D2R, Math.sin(w2 + .2) * (2.6 - r) * D2R); w.sp.set((1.5 + r * 5) * D2R, -Math.cos(w2) * (8 + r * 5) * D2R, -Math.sin(w2 + .2) * 2.8 * D2R); w.hd.set((-1.5 - r * 6) * D2R + bob * .8 * D2R, Math.cos(w2) * 3 * D2R, Math.sin(w2) * 1.2 * D2R); w.sh[0] = w.sh[1] = r * .01;
@@ -121,6 +122,17 @@ export class Motion {
     else if (this.fid === 1) { const q = sm(clamp(u * 3, 0, 1)) - 2 * sm(clamp((u - .45) * 4, 0, 1)) + sm(clamp((u - .78) * 5, 0, 1)); w.hd.y += q * 26 * D2R; w.sp.y += q * 6 * D2R; w.hd.z += q * 4 * D2R; }
     else if (this.fid === 2) { const q = Math.abs(Math.sin(u * Math.PI * 2)) * sm((1 - u) * 5); for (const l of w.leg) { l.pit = q * 24 * D2R; l.p.y = this.ankle + Math.sin(l.pit) * this.foot; l.p.z = 0; } w.hip.y += Math.sin(q * 24 * D2R) * this.foot; w.sh[0] += q * .008; w.sh[1] += q * .008; }
     else { w.hd.x += 17 * D2R * e; w.sp.x += 3 * D2R * e; for (const j of [0, 1]) { const m = w.arm[j]; const y = -.72 - .04 * Math.sin(u * 22 + j); m.p.lerp(_a.set(-.03, y, .27), e); m.h.lerp(_b.set(-.6, -.75, .15), e); m.c += .3 * e; } }
+  }
+  /** 拍照姿势（大头贴、合照）：都是站着，只动上半身 */
+  private snapPose(w: Pose, c: string) {
+    const [A, B] = w.arm, at = (a: Arm, i: number, x: number, y: number, z: number, hx: number, hy: number, hz: number, cu: number, tw: number, v = 0) => { this.reachHead(a, i, 1, x, y, z); a.h.set(hx, hy, hz); a.c = cu; a.t = tw; a.v = v; }, t = this.t;
+    w.hd.y = wob(t * .3, 9) * 2 * D2R;
+    if (c === 'Pose_Peace') { at(A, 0, .232, -.1, .13, .16, 1, .05, .3, 1.35, 1); w.hd.z = -9 * D2R; w.sp.z = -3 * D2R; }
+    else if (c === 'Pose_Peace2') { for (const i of [0, 1]) at(w.arm[i], i, .165, -.03, .12, -.35, 1, .05, .3, 1.35, 1); w.hd.x = 2 * D2R; }
+    else if (c === 'Pose_Paws') { for (const i of [0, 1]) { at(w.arm[i], i, .135, -.15 + (i ? .035 : 0) + Math.sin(t * 3 + i * 3) * .006, .16, -.1, .75, .7, 1.25, 1.2); w.arm[i].e.set(.7, -1, .1); } w.hd.z = 10 * D2R; w.sp.z = 3 * D2R; }
+    else if (c === 'Pose_Cheek') { for (const i of [0, 1]) { at(w.arm[i], i, .118, -.175, .075, -.12, 1, -.12, .45, .7); w.arm[i].e.set(.7, -1, .3); } w.hd.x = 3 * D2R; }
+    else if (c === 'Pose_Heart') { for (const i of [0, 1]) { at(w.arm[i], i, .062, -.265, .2, -.72, .55, .3, .95, .9); w.arm[i].e.set(1, -.35, -.1); } w.hd.z = 5 * D2R; w.hd.x = 3 * D2R; }
+    else if (c === 'Pose_Point') { at(A, 0, .1, -.2, .24, -.1, .5, 1, .9, 1.2); B.p.set(.34, -.62, .02); B.e.set(1, .1, -.4); B.h.set(-.85, -.4, .1); B.c = .6; w.sp.x = 6 * D2R; w.hd.z = 7 * D2R; }
   }
   /** 手抬到头边（相对头骨的外、上、前） */
   private reachHead(a: Arm, i: number, k: number, x: number, y: number, z: number) { const h = this.b.Head.p, s = this.b['upperarm_' + SIDE[i]].p, L = this.La; a.p.lerp(_a.set((x - Math.abs(s.x)) / L, (h.y + .07 + y - s.y) / L, (h.z + z - s.z) / L), k); a.e.lerp(_b.set(.9, -.75, .25), k); a.h.lerp(_c.set(-.35, .85, -.1), k); a.c += (.38 - a.c) * k; a.t += (.2 - a.t) * k; }
@@ -171,7 +183,7 @@ export class Motion {
       // 角色坐标 → 骨头自己的局部旋转
       const pq = _q.copy(e.par ? b[e.par].D : _id).multiply(e.pq).invert(); e.o.quaternion.copy(pq).multiply(e.D).multiply(e.q); }
     b.pelvis.o.position.copy(b.pelvis.w).applyMatrix4(this.hipPar);
-    for (const f of this.fingers) { const g = this.goal?.[f.s], c0 = P.arm[f.s].c, c = g ? c0 + (g.c - c0) * g.k : c0; f.o.quaternion.copy(_q.setFromAxisAngle(f.ax, c * f.k)).multiply(f.r); }
+    for (const f of this.fingers) { const g = this.goal?.[f.s], c0 = P.arm[f.s].c, c = g ? c0 + (g.c - c0) * g.k : c0; const vv = P.arm[f.s].v; f.o.quaternion.copy(_q.setFromAxisAngle(f.ax, c * f.k * (1 - vv) + f.vk * vv)); if (vv > .01 && f.sa) f.o.quaternion.multiply(_q.setFromAxisAngle(f.sx, f.sa * vv)); f.o.quaternion.multiply(f.r); }
   }
   private sol = [0, 1].map(() => ({ l: qt(), h: qt() })); private lol = [0, 1].map(() => ({ l: qt(), h: qt() }));
   private arm(P: Pose, i: number) {
