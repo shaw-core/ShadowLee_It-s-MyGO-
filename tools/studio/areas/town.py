@@ -190,7 +190,7 @@ def gap():
     return g
 def touhou(a, Y):
     F = Y + .62; a.dyn('orb', yinyang(.19), (-24.75, Y + 2.05, -24.2)); 
-    a.add(broom(), None, at=(-17.35, Y, -25.2), rz=15); a.add(witch_hat(), None, at=(-18.05, F, -26.1), ry=60); m = G(); [m.add(mushroom(r_, c), None, at=(x, 0, z), rz=rnd(-9, 9)) for x, z, r_, c in ((0, 0, .075, 0xe0483a), (.13, .06, .05, 0xf0a030), (-.1, .09, .045, 0x9a5fe0), (.05, .14, .036, 0xe0483a), (-.05, -.1, .05, 0x5a9ae0))]; b = G(); b.add(lathe([(0, 0), (.17, 0), (.21, .1), (.195, .1), (.16, .015), (0, .015)], 22), 'wood', 0xc89058, uvs=2, col=False); b.add(m, None, at=(0, .015, -.02)); a.add(b, None, at=(-18.02, F, -27.45)); a.add(gourd(), None, at=(-26.4, F, -27.3))
+    a.add(broom(), None, at=(-17.35, Y, -25.2), rz=15); a.add(witch_hat(), None, at=(-18.05, F, -26.1), ry=60); m = G(); [m.add(mushroom(r_, c), None, at=(x, 0, z), rz=rnd(-9, 9)) for x, z, r_, c in ((0, 0, .075, 0xe0483a), (.13, .06, .05, 0xf0a030), (-.1, .09, .045, 0x9a5fe0), (.05, .14, .036, 0xe0483a), (-.05, -.1, .05, 0x5a9ae0))]; b = G(); b.add(lathe([(0, 0), (.17, 0), (.21, .1), (.195, .1), (.16, .015), (0, .015)], 22), 'wood', 0xc89058, uvs=2, col=False); b.add(m, None, at=(0, .015, -.02)); a.add(b, None, at=(-18.06, F, -26.98)); a.add(gourd(), None, at=(-26.4, F, -27.3))
     [a.add(mushroom(r_, c), None, at=(-28.4 + dx, Y, -22.4 + dz)) for dx, dz, r_, c in ((.85, .5, .09, 0xe0483a), (1.02, .34, .06, 0xf0a030), (.74, .72, .05, 0xe0483a), (-.6, .8, .07, 0x9a5fe0))]
     a.add(ice_nine(), None, at=(-29.6, Y, -18.4), ry=62); a.light(-29.1, Y + .5, -18.1, 0xa0e0ff, 8, .1)
     a.dyn('gap', gap(), (-14.1, Y + 1.25, -29.2), -32)
