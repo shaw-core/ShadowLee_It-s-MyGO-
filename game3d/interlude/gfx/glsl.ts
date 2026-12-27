@@ -107,7 +107,7 @@ void main(){
   vec3 ng = vN * inversesqrt(max(dot(vN, vN), 1e-6)); vec3 V = normalize(cameraPosition - vW);
 #ifdef WATER
   { vec2 w = vW.xz * WSCALE; vec2 a = texture2D(uNrm, w * .5 + uTime * vec2(.03, .018)).rg * 2. - 1., b = texture2D(uNrm, w * 1.13 - uTime * vec2(.021, -.027)).rg * 2. - 1.; vec2 m = (a + b) * WAMP; vec3 n = normalize(vec3(m.x, 1., m.y)); float nv = sat(dot(n, V)); float fr = .03 + .97 * pow(1. - nv, 5.); float sh = shadowStatic(vW, vec3(0, 1, 0), 2.);
-    vec3 er = envRefl(vW, reflect(-V, n), .02); vec3 body = vC.rgb * vC.rgb * (ambCube(vec3(0, 1, 0)) + uSunCol * sh * .35); vec3 col = mix(body, er, fr) + uSunCol * sh * ggx(n, V, uSunDir, .1) * .25; gl_FragColor = safe(fogged(col, vW), mix(.72, 1., fr)); return; }
+    vec3 er = envRefl(vW, reflect(-V, n), .02); vec3 body = vC.rgb * vC.rgb * (ambCube(vec3(0, 1, 0)) + uSunCol * sh * .35); vec3 col = mix(body, er, fr) + uSunCol * sh * ggx(n, V, uSunDir, .1) * .25; gl_FragColor = safe(fogged(col, vW), max(mix(.72, 1., fr), smoothstep(6., 15., distance(vW.xz, cameraPosition.xz)))); return; }
 #endif
 #ifndef LEAF
   if (!gl_FrontFacing) ng = -ng;
