@@ -65,7 +65,7 @@ def build():
         a.add(tube([(XP + .08 + (X - XP - .1) * t, 2.22 - .12 * math.sin(math.pi * t), z) for t in np.linspace(0, 1, 13)], .006, 5), 'fabric', 0xf4e8d8, col=False)
         for i in range(7): t = (i + .7 + .2 * j) / 7.8; x = XP + .08 + (X - XP - .1) * t; y = 2.22 - .12 * math.sin(math.pi * t); a.add(G().b(.22, .28, .004, 'paper', 0xfffaf4, 0, -.29, 0, col=False).add(decal(['photo_1', 'photo_2', 'po_wink', 'art_dusk'][(i + j) % 4], .18), None, at=(0, -.14, -.004), ry=180).add(box(.02, .05, .02, col=False), 'wood', OAK, (0, 0, 0), col=False), None, at=(x, y, z), ry=rnd(-8, 8), rx=rnd(-3, 3))
     a.add(cyl(.1, .16, 16, bev=.03), 'emit', 0xff3a2a, (4.8, 2.72, 3.5), em=5, col=False); a.light(4.8, 2.5, 3.5, 0xff5a44, 150, .16, halo=.5); a.light(4.8, 1.8, Z - .5, 0xff8a6a, 40, .2); a.place(shelf(1.2, 1.7, .28, 5, 0x6a5a78), X - .16, 0, 3.4, -90); a.place(stool(OAK, .5, .17), 4.2, 0, 4.1); a.place(cabinet(.8, .84, .45, 0x6a5a78, 1), 3.05, 0, 2.6, 90); [a.c(.045, .2, 'plain', c, 3.02, .84, 2.4 + i * .13, a=.3, col=False) for i, c in enumerate((0x8a4a2a, 0x3a5a8a, 0x5a8a4a))]
-    a.dyn('npc2', mascot(12, 1.1), (3.3, 0, 3.8), 60, npc=2)
+    a.dyn('npc2', mascot(12, 1.1), (3.37, 0, 3.78), 60, npc=2)
     # ---- 顶灯
     for x, z, p_ in ((-4.6, -2.6, 130), (-1.9, -3.4, 80), (3.0, -2.5, 140), (5.6, -3.4, 70)): a.place(pendant(0x2f5a4a if x < 0 else 0x6a2a34, .22, .5, 10), x, H, z); a.light(x, H - .7, z, 0xffe0b0, p_, .14)
     a.probe(-6.4, -1.0, -4.6, -.2, 0, 1.1); a.probe(0, 6.6, -4.6, -.2, 0, 1.1); a.probe(-6.5, 6.2, .7, 1.5, 0, 1.0); a.probe(-6.2, -3.2, 2.3, 4.7, 0, 1.0); a.probe(-2.2, 2.2, 2.3, 4.8, 0, 1.0); a.probe(3.0, 6.6, 2.3, 4.7, 0, 1.0)
