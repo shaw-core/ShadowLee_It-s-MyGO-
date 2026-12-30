@@ -1,5 +1,5 @@
 // 厕所大战里要「停下来看」的几块界面：Boss 战前后的立绘对话、节点地图、信、结局。样式沿用 dkui.ts。
-import { C } from './world/ui';
+import { C, isTouch } from './world/ui';
 import { synthTone } from '../../core/audio';
 import { iconURL, IconKind } from './icons';
 import { NODE_INFO, MapNode, STAGES } from './danmakuData';
@@ -34,7 +34,7 @@ const CSS = `
 .dm-n>b{position:absolute;left:-33px;top:-30px;width:66px;height:60px;display:grid;place-items:center;background:var(--c);clip-path:polygon(9px 0,100% 3px,calc(100% - 9px) 100%,0 calc(100% - 3px));transition:transform .13s}
 .dm-n>b>img{width:40px;filter:drop-shadow(2px 2px 0 rgba(28,21,48,.35))}
 .dm-n>span{position:absolute;left:-70px;width:140px;top:34px;text-align:center;font:900 13px/1.2 "Klee One",system-ui;text-shadow:0 1px 3px #000,0 0 2px #000}
-.dm-n.off{opacity:.68}.dm-n.off>b{background:#8a80b8}.dm-n.was>b{background:${C.LEMON}}.dm-n.at>b{outline:4px solid ${C.CREAM}}
+.dm-n.off{opacity:.68}.dm-n.off>b{background:#8a80b8}.dm-n.was>b{background:${C.LEMON}}.dm-n.at>b{outline:4px solid ${C.CREAM}}.dm-n.sel>b{transform:scale(1.18) rotate(-4deg);animation:none!important}
 .dm-n.go{cursor:pointer;z-index:2}.dm-n.go>b{animation:dmGo 1s infinite alternate}.dm-n.go:hover>b{transform:scale(1.18) rotate(-4deg);animation:none}
 .dm-n.boss>b{left:-46px;top:-43px;width:92px;height:86px}.dm-n.boss>b>img{width:58px}.dm-n.boss>span{top:48px;font-size:15px}
 @keyframes dmGo{0%{transform:scale(1);filter:drop-shadow(0 0 0 #fff0)}100%{transform:scale(1.1);filter:drop-shadow(0 0 9px #fff9)}}
@@ -87,11 +87,13 @@ export function mapView(parent: HTMLElement, map: MapNode[][], at: [number, numb
   const d = mk(parent, 'dm'), n = map.length, X = (c: number) => 6 + c / (n - 1) * 87, Y = (c: number, r: number) => { const m = map[c].length; return m === 1 ? 46 : 46 + (r - (m - 1) / 2) * (m === 2 ? 44 : 35) + Math.sin(c * 2.3 + r * 1.7) * 3; };
   const open = at[0] < 0 ? map[0].map((_, r) => r) : map[at[0]][at[1]].next; let svg = '<svg viewBox="0 0 100 100" preserveAspectRatio="none">';
   map.forEach((col, c) => col.forEach((q, r) => q.next.forEach(t => { const was = trail[c] === r && trail[c + 1] === t, can = c === at[0] && r === at[1], x0 = X(c), x1 = X(c + 1), m = (x0 + x1) / 2; svg += `<path d="M${x0} ${Y(c, r)}C${m} ${Y(c, r)} ${m} ${Y(c + 1, t)} ${x1} ${Y(c + 1, t)}" fill="none" vector-effect="non-scaling-stroke" stroke="${was ? C.LEMON : can ? C.CREAM : 'rgba(255,246,230,.3)'}" stroke-width="${was || can ? 5 : 3}" ${was ? '' : 'stroke-dasharray="9 7"'}/>`; })));
-  d.innerHTML = svg + '</svg>'; const base = '沿着线往右走。把鼠标放在格子上看说明。'; info.textContent = base;
+  d.innerHTML = svg + '</svg>'; const tp = isTouch(), base = tp ? '沿着线往右走。点一下看说明，再点一下就出发。' : '沿着线往右走。把鼠标放在格子上看说明。'; let sel: HTMLElement | null = null; info.textContent = base;
   map.forEach((col, c) => col.forEach((q, r) => {
     const I = NODE_INFO[q.k], st = q.stage ? STAGES[q.stage] : null, can = c === at[0] + 1 && open.includes(r), was = trail[c] === r, e = mk(d, `dm-n ${can ? 'go' : was ? 'was' : 'off'}${q.k === 'boss' ? ' boss' : ''}${at[0] === c && at[1] === r ? ' at' : ''}`, `<b><img src="${iconURL(I.icon, 'none')}"/></b><span>${q.k === 'boss' ? bossName : st?.name ?? I.name}</span>`);
     e.style.left = X(c) + '%'; e.style.top = Y(c, r) + '%'; e.style.setProperty('--c', I.color); if (q.k === 'boss') e.style.opacity = '1';
-    e.addEventListener('mouseenter', () => { info.innerHTML = `<b>${q.k === 'boss' ? bossName : st?.name ?? I.name}</b>　${st ? st.text + '打完挑一个道具。' : I.text}`; if (can) synthTone(1200, .03, 'triangle', .02); }); e.addEventListener('mouseleave', () => { info.textContent = base; }); if (can) e.addEventListener('click', () => go(r));
+    const tell = (more = '') => { info.innerHTML = `<b>${q.k === 'boss' ? bossName : st?.name ?? I.name}</b>　${st ? st.text + '打完挑一个道具。' : I.text}${more}`; if (can) synthTone(1200, .03, 'triangle', .02); };
+    if (tp) e.addEventListener('click', () => { if (sel === e && can) { go(r); return; } sel?.classList.remove('sel'); sel = e; e.classList.add('sel'); tell(can ? '　再点一下就出发。' : ''); }); // 手指没有「放在上面」：先点出说明
+    else { e.addEventListener('mouseenter', () => tell()); e.addEventListener('mouseleave', () => { info.textContent = base; }); if (can) e.addEventListener('click', () => go(r)); }
   }));
   return d;
 }
