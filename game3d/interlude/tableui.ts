@@ -14,7 +14,7 @@ const CSS = `
 .tu-help.type{animation:tuType .5s steps(22) both}
 .tu-help.tut{font-weight:700;font-size:clamp(14px,1.35vw,19px);text-align:left;letter-spacing:0;background:rgba(10,5,12,.78);padding:12px 26px;border-left:3px solid #d9a55a}
 .tu-tip{position:absolute;left:3%;top:50%;transform:translateY(-50%);max-width:min(40vw,300px);display:none;padding:14px 18px;background:#e9d9b6 linear-gradient(100deg,rgba(120,80,30,.24),transparent 30% 70%,rgba(120,80,30,.26));color:#35241c;font:700 15px/1.55 ${FONT};box-shadow:0 10px 30px rgba(0,0,0,.6);rotate:-1.2deg}
-.tu-ic{position:absolute;top:14px;width:40px;height:40px;display:grid;place-items:center;cursor:pointer;pointer-events:auto;font:900 20px ${FONT};color:#f6e7cf;opacity:.5;transition:opacity .15s,scale .15s;filter:drop-shadow(0 1px 3px #000)}.tu-ic:hover{opacity:1;scale:1.15}
+.tu-ic{position:absolute;top:14px;width:40px;height:40px;display:grid;place-items:center;cursor:pointer;pointer-events:auto;font:900 24px ${FONT};color:#f6e7cf;opacity:.85;transition:opacity .15s,scale .15s;filter:drop-shadow(0 1px 3px #000)}.tu-ic:hover{opacity:1;scale:1.15}
 .tu-bub{position:absolute;display:flex;align-items:center;gap:8px;font:900 clamp(18px,2vw,28px) ${FONT};color:#fff0d2;text-shadow:0 0 10px #000,0 2px 3px #000;z-index:8;animation:tuPop .26s both;transform:translate(-50%,-50%);padding:10px 26px;background:radial-gradient(ellipse at center,rgba(8,4,10,.8),transparent 72%)}
 .tu-mask{position:absolute;inset:0;z-index:20;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;background:radial-gradient(ellipse at 50% 46%,rgba(6,3,9,.42),rgba(4,2,7,.94) 72%);animation:tuFade .5s}
 .tu-mask h3{margin:0;font:900 clamp(34px,5.4vw,76px)/1.1 ${FONT};color:#ffe7b8;letter-spacing:.14em;text-shadow:0 0 34px rgba(255,150,60,.55),0 3px 6px #000;animation:tuRise .7s both}
@@ -27,7 +27,6 @@ const CSS = `
 export const mk = (p: HTMLElement, cls: string, html = '', style = '') => { const d = document.createElement('div'); if (cls) d.className = cls; if (html) d.innerHTML = html; if (style) d.style.cssText = style; p.appendChild(d); return d; };
 export const HEART = (on: boolean, w = 19) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}"><path d="M12 21C3 15 2 9 6 6c3-2 5 0 6 2 1-2 3-4 6-2 4 3 3 9-6 15z" fill="${on ? '#ff4f6d' : 'rgba(150,140,170,.45)'}"/></svg>`;
 export const CHIP = (w = 17) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}"><circle cx="12" cy="12" r="11" fill="#ffd21f"/><circle cx="12" cy="12" r="6.4" fill="none" stroke="#1c1530" stroke-width="2"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="#1c1530" stroke-width="3"/></svg>`;
-const X = '<svg viewBox="0 0 20 20" width="19" height="19"><path d="M4 4l12 12M16 4L4 16" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';
 
 /** 名牌上写什么 */
 export interface PlateState { big?: string; note?: string; col?: string; icon?: 'chip' | null; pips?: [number, number, string] | null; on?: boolean; out?: boolean; prot?: boolean; tag?: string }
@@ -53,13 +52,14 @@ function wood(x: CanvasRenderingContext2D, w: number, h: number, base: string, d
 const heart = (x: CanvasRenderingContext2D, cx: number, cy: number, r: number) => { x.beginPath(); x.moveTo(cx, cy + r); x.bezierCurveTo(cx - r * 1.7, cy - r * .2, cx - r * .8, cy - r * 1.4, cx, cy - r * .45); x.bezierCurveTo(cx + r * .8, cy - r * 1.4, cx + r * 1.7, cy - r * .2, cx, cy + r); x.fill(); };
 
 export class TableUi {
-  readonly root: HTMLDivElement; private help: HTMLDivElement; readonly tip: HTMLDivElement; private off: (() => void)[] = []; private g = new THREE.Group(); private plates: Sign[] = []; private st: PlateState[] = []; private tiles: { s: Sign; off(): void; f(): void }[] = []; private slate: Sign | null = null; private hot = 0; private zoom: number;
+  readonly root: HTMLDivElement; private help: HTMLDivElement; readonly tip: HTMLDivElement; private off: (() => void)[] = []; private g = new THREE.Group(); private plates: Sign[] = []; private st: PlateState[] = []; private tiles: { s: Sign; off(): void; f(): void }[] = []; private slate: Sign | null = null; private hot = 0; private zoom: number; /** 木牌按钮放大多少：太大会挡住名牌和筹码 */ private tile = 1;
   constructor(host: HTMLElement, readonly ps: Player[], readonly table: CardTable, o: { exit(): void; rules?: () => string }) {
     if (!document.getElementById('tu-css')) { const s = document.createElement('style'); s.id = 'tu-css'; s.textContent = CSS; document.head.appendChild(s); }
     this.root = mk(host, 'tu'); table.root.add(this.g); this.zoom = Math.max(1, Math.min(1.45, 660 / (host.clientHeight || innerHeight)));
-    ps.forEach((_, k) => { const s = new Sign(.2, .05, 604, 0x6a4526); s.g.scale.setScalar((k ? 1.2 : .9) * this.zoom); table.standAt(s.g, k); this.g.add(s.g); this.plates[k] = s; this.st[k] = {}; this.paint(k); });
+    table.big = (this.zoom - 1) / .45; const Z = this.zoom, zk = Math.min(Z, ps.length > 4 ? 1.28 : ps.length > 3 ? 1.38 : 1.45); this.tile = Math.min(Z, 1.22);
+    ps.forEach((_, k) => { const s = new Sign(.2, .05, 604, 0x6a4526); s.g.scale.setScalar(k ? 1.2 * zk : .9 * Z * (ps.length > 2 ? 1 - table.big * .2 : 1)); table.standAt(s.g, k); this.g.add(s.g); this.plates[k] = s; this.st[k] = {}; this.paint(k); });
     this.help = mk(this.root, 'tu-help'); this.help.style.display = 'none'; this.tip = mk(this.root, 'tu-tip');
-    const ex = mk(this.root, 'tu-ic', X, 'right:104px'); ex.onclick = () => o.exit();   // 右边依次是随身听（Interlude.tsx）和菜单键，别叠上去
+    // 退出：右上角那个大的「退出」（world/ui.ts），按了等于按 Esc
     const esc = (e: KeyboardEvent) => { if (e.code !== 'Escape' || e.repeat) return; e.preventDefault(); if (this.sheetEl) this.sheet(''); else o.exit(); }; addEventListener('keydown', esc); this.off.push(() => removeEventListener('keydown', esc));
     if (o.rules) { const r = mk(this.root, 'tu-ic', '?', 'left:16px'), rules = o.rules; r.onclick = () => this.sheet(rules()); const kd = (e: KeyboardEvent) => { if (e.code === 'KeyR') this.sheet(rules()); }; addEventListener('keydown', kd); this.off.push(() => removeEventListener('keydown', kd)); }
     const kd = (e: KeyboardEvent) => { if (!this.tiles.length || this.sheetEl || (e.repeat && !e.code.startsWith('Arrow'))) return; const d = /^(?:Digit|Numpad)(\d)$/.exec(e.code); if (d) this.press(+d[1] - 1); else if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); this.press(this.hot); } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') { this.hot = (this.hot + (e.code === 'ArrowLeft' ? -1 : 1) + this.tiles.length) % this.tiles.length; this.lit(); } }; addEventListener('keydown', kd); this.off.push(() => removeEventListener('keydown', kd));
@@ -89,7 +89,7 @@ export class TableUi {
   // ---------------- 木牌按钮 ----------------
   buttons(list: [string, () => void][], hot = 0) {
     for (const t of this.tiles) { t.off(); t.s.dispose(); } this.tiles = []; this.hot = Math.min(hot, Math.max(0, list.length - 1)); const n = list.length; if (!n) return; synthNoise(.05, .035, 900, 1);
-    list.forEach(([l, f], i) => { const w = Math.max(.1, .036 + l.length * .03), s = new Sign(w, .05, Math.round(w * 2600), 0x7a4c28, .014); s.draw(l, (x, W, H) => { wood(x, W, H, '#d8a868', '#b07a40'); x.fillStyle = '#2c160a'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `900 ${H * .6}px ${FONT}`; x.fillText(l, W / 2, H * .54); }); s.g.scale.setScalar(this.zoom); this.table.tileAt(s.g, i, n, w * this.zoom); this.g.add(s.g);
+    list.forEach(([l, f], i) => { const w = Math.max(.1, .036 + l.length * .03), s = new Sign(w, .05, Math.round(w * 2600), 0x7a4c28, .014); s.draw(l, (x, W, H) => { wood(x, W, H, '#d8a868', '#b07a40'); x.fillStyle = '#2c160a'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `900 ${H * .6}px ${FONT}`; x.fillText(l, W / 2, H * .54); }); s.g.scale.setScalar(this.tile); this.table.tileAt(s.g, i, n, w * this.tile); this.g.add(s.g);
       const y = s.g.position.y; this.tiles.push({ s, f, off: this.table.addHot(s.g, { over: () => { this.hot = i; this.lit(); synthTone(1200, .03, 'triangle', .02); }, tick: (dt, on) => { s.g.position.y += (y + (on || this.hot === i ? .012 : 0) - s.g.position.y) * Math.min(1, dt * 14); }, click: () => this.press(i) }) }); }); this.lit();
   }
   private lit() { this.tiles.forEach((t, i) => t.s.tint(i === this.hot ? 0xfff0cc : 0xc4ab88, i === this.hot ? 0xe0a040 : 0x6a4020, i === this.hot ? .3 : 0)); }

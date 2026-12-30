@@ -19,7 +19,7 @@ export class TableCast {
     this.s = actors.map((a, k) => { if (!a) return null; const s: Seat = { a, g: [goal(), goal()], hold: 0, holdK: 0, on: 0, chin: 0, mood: 'idle', reach: null, out: false, outK: 0, yaw: 0, pit: 0, glance: 0, gt: 2 + k, seed: k * 3.7, springs: null, scale: null }; table.lift[k] = a.object.userData.lift || 0; a.motion.goal = s.g; a.motion.extra = p => { p.sp.x += (s.outK * 34 + (k ? 4 : 0)) * D2R; p.hd.x += (s.outK * 26) * D2R; }; return s; });
   }
   /** 第一人称：把自己的头收起来 */
-  hideHead(on: boolean) { const s = this.s[0], h = s?.a.headBone; if (!s || !h) return; if (on && !s.scale) { s.scale = h.scale.clone(); s.springs = s.a.springs; s.a.springs = null; h.scale.setScalar(1e-4); } else if (!on && s.scale) { h.scale.copy(s.scale); s.scale = null; s.a.springs = s.springs; s.a.settle(); } }
+  hideHead(on: boolean) { const s = this.s[0], h = s?.a.headBone; if (!s || !h) return; if (on && !s.scale) { s.scale = h.scale.clone(); h.userData.full = s.scale.clone(); s.springs = s.a.springs; s.a.springs = null; h.scale.setScalar(1e-4); } else if (!on && s.scale) { h.scale.copy(s.scale); s.scale = null; delete h.userData.full; s.a.springs = s.springs; s.a.settle(); } }
   act(k: number, kind: ActKind, at: THREE.Vector3) { const s = this.s[k]; if (s && !s.out) s.reach = { at: at.clone().sub(this.o), t: 0, kind }; this.eyeOn = { at: at.clone(), t: 1.1, k }; }
   holding(k: number, n: number) { const s = this.s[k]; if (s) s.hold = n; }
   out(k: number, on: boolean) { const s = this.s[k]; if (s) s.out = on && k > 0; }

@@ -99,13 +99,13 @@ export class CardTable {
     const hs = new THREE.Shape(); hs.moveTo(0, -0.5); hs.bezierCurveTo(-0.9, 0.1, -0.4, 0.8, 0, 0.3); hs.bezierCurveTo(0.4, 0.8, 0.9, 0.1, 0, -0.5);
     const hg = new THREE.ExtrudeGeometry(hs, { depth: 0.18, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 2 }); hg.rotateX(-Math.PI / 2); hg.scale(0.035, 0.035, 0.035);
     for (let k = 0; k < this.n; k++) {
-      const list: THREE.Mesh[] = []; for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(hg, new THREE.MeshLambertMaterial({ color: 0x7a5a48 })); m.position.copy(k === 0 ? V3(0.2 + i * 0.052, 0.006, this.far ? .36 : .24) : this.at(k, 0.15 + i * 0.045, 0.006, 0.42)); m.rotation.y = this.yaw(k); m.scale.setScalar(.82); this.root.add(m); list.push(m); } this.tokens.push(list);
+      const list: THREE.Mesh[] = []; for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(hg, new THREE.MeshLambertMaterial({ color: 0x7a5a48 })); m.position.copy(k === 0 ? this.mine('heart').add(V3(i * .052, 0, 0)) : this.at(k, 0.15 + i * 0.045, 0.006, 0.42)); m.rotation.y = this.yaw(k); m.scale.setScalar(.82); this.root.add(m); list.push(m); } this.tokens.push(list);
       const ring = new THREE.Mesh(new THREE.TorusGeometry(.115, .0032, 8, 56), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.3, 1.1, 2.4), transparent: true, opacity: 0.9, toneMapped: false })); ring.rotation.x = -Math.PI / 2; ring.position.copy(this.at(k, 0, 0.004, k ? .43 : .22)); ring.visible = false; this.root.add(ring); this.shields.push(ring);
       const body = new THREE.Mesh(new THREE.CapsuleGeometry(.19, .3, 4, 10), new THREE.MeshBasicMaterial()); body.visible = false; body.position.copy(this.at(k, 0, .3, .88)); this.root.add(body); this.bodies.push(body);
     }
     // 输入
     const mm = (e: PointerEvent) => { const r = h.dom.getBoundingClientRect(); this.mouse.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); this.lookM.copy(this.mouse); this.mouseY01 = (e.clientY - r.top) / r.height; };
-    const md = (e: PointerEvent) => { if (e.target instanceof Element && e.target.closest('.tu-ic,.tu-mask')) return; mm(e); if (this.cam) { this.ray.setFromCamera(this.mouse, this.cam); if (e.button === 0) { const q = this.hitHot(); if (q) { q.click(); return; } } if (this.ext) { this.ext.click(this.ray, e.button); return; } } if (e.button !== 0) return; if (e.pointerType === 'touch') this.hover = this.cam ? this.hit() : null; this.click(); };
+    const md = (e: PointerEvent) => { if (e.target instanceof Element && e.target.closest('.tu-ic,.tu-mask,.iw-ex')) return; mm(e); if (this.cam) { this.ray.setFromCamera(this.mouse, this.cam); if (e.button === 0) { const q = this.hitHot(); if (q) { q.click(); return; } } if (this.ext) { this.ext.click(this.ray, e.button); return; } } if (e.button !== 0) return; if (e.pointerType === 'touch') this.hover = this.cam ? this.hit() : null; this.click(); };
     const key = (d: boolean) => (e: KeyboardEvent) => { if (e.code === 'KeyW' || e.code === 'ArrowUp') this.keysUp = d; if (e.code === 'KeyS' || e.code === 'ArrowDown') this.keysDown = d; }, kd = key(true), ku = key(false);
     const cm = (e: Event) => e.preventDefault();   // 右键是取消，别弹浏览器菜单
     window.addEventListener('contextmenu', cm); window.addEventListener('pointermove', mm); window.addEventListener('pointerdown', md); window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
@@ -113,7 +113,7 @@ export class CardTable {
   }
   private candleG: THREE.Group;
   /** 换一个游戏：桌布、坐姿高低 */
-  private props() { const n = this.n, P = (a: number, r: number): [number, number, number] => [Math.sin(a * D2R) * r, 0, -Math.cos(a * D2R) * r]; return this.pitch > 20 ? { c: [-.48, 0, -.2], k: [0, 0, 0] } : n < 3 ? { c: [-.36, 0, -.32], k: [.37, 0, -.32] } : n === 3 ? { c: P(-4, .45), k: P(76, .47) } : n === 4 ? { c: P(-26, .47), k: P(26, .47) } : { c: P(-101, .5), k: P(0, .47) }; }
+  private props() { const n = this.n, P = (a: number, r: number): [number, number, number] => [Math.sin(a * D2R) * r, 0, -Math.cos(a * D2R) * r]; return this.pitch > 20 ? { c: [-.48, 0, -.2], k: [0, 0, 0] } : n < 3 ? { c: [-.36, 0, -.32], k: [.37, 0, -.32] } : n === 3 ? { c: P(-4, .45), k: P(76, .47) } : n === 4 ? { c: P(-26, .47), k: P(26, .47) } : { c: P(-101, .5), k: P(0, .6) }; }
   setView(f: Feel) { const board = f === 'hanami' || f === 'carve'; this.pitch = board ? 25 : this.far ? 16 : 14.5; this.rest.y = board ? .64 : this.far ? .56 : .50; this.rest.z = board ? .80 : this.far ? .98 : .86; this.rest.p = this.pitch * D2R; if (this.cloth) (this.cloth.material as THREE.MeshLambertMaterial).map = this.clothOf(f); if (this.candleG) { const c = this.props().c; this.candleG.position.set(c[0], c[1], c[2]); } }
   private clothOf(f: Feel) {
     const had = this.clothTex.get(f); if (had) return had; const N = 1024, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d')!, [a, b, gold] = CLOTH[f], m = N / 2; const g = x.createRadialGradient(m, m, 0, m, m, m); g.addColorStop(0, a); g.addColorStop(1, b); x.fillStyle = g; x.fillRect(0, 0, N, N);
@@ -127,13 +127,16 @@ export class CardTable {
 
   // ---------------- 桌上摆东西的位置 ----------------
   /** 名牌：立在第 k 个人面前，冲着自己的眼睛 */
-  standAt(o: THREE.Object3D, k: number) { o.visible = k > 0 || this.pitch < 20; const p = k ? this.at(k, 0, .036, .455) : V3(this.far ? -.38 : -.33, .03, this.far ? .3 : .15); o.position.copy(p); o.rotation.set(0, 0, 0); o.rotation.order = 'YXZ'; o.rotation.y = Math.atan2(-p.x, this.rest.z - p.z) * (k ? .8 : .5); o.rotation.x = k ? -.32 : -.75; }
+  standAt(o: THREE.Object3D, k: number) { o.visible = k > 0 || this.pitch < 20; const p = k ? this.at(k, 0, .036, this.far ? .5 : .455) : V3((this.far ? -.38 : -.33) - this.big * .04, .03, this.far ? .27 : .15 - this.big * .11); o.position.copy(p); o.rotation.set(0, 0, 0); o.rotation.order = 'YXZ'; o.rotation.y = Math.atan2(-p.x, this.rest.z - p.z) * (k ? .8 : .5); o.rotation.x = k ? -.32 : -.75; }
   standBoard(o: THREE.Object3D, h: number) { const p = this.pitch > 20 ? V3(.46, h / 2 + .006, -.26) : V3(this.far ? .42 : .38, h / 2 + .006, this.far ? .16 : 0); o.position.copy(p); o.rotation.order = 'YXZ'; o.rotation.y = Math.atan2(-p.x, this.rest.z - p.z) * .85; o.rotation.x = -.28; }
+  /** 小屏幕上牌子放大了多少（tableui.ts 定）：0 = 没放大，1 = 放到最大 */ big = 0;
+  /** 自己的筹码、心码在哪 */
+  mine(kind: 'chip' | 'heart') { return kind === 'chip' ? V3((this.far ? .345 : .3) + this.big * .06, 0, this.far ? .27 : .13) : V3(.25, .006, this.far ? .25 : .12); }
   private rowW: number[] = [];
   /** 自己面前那排木牌 */
   tileAt(o: THREE.Object3D, i: number, n: number, w: number) { if (!i) this.rowW = []; this.rowW[i] = w; const step = n === 2 ? Math.max(.34, w + .2) : w + .034; o.position.set((i - (n - 1) / 2) * step, .026, this.far ? .33 : .17); if (this.pitch > 20) o.position.set(.41, .03, .13); o.rotation.set(-.62, 0, 0); }
   /** 手里第 i 张牌（一共 n 张）：在眼前摊成扇形。side 往一边挪 */
-  inHand(i: number, n: number, o: { up?: number; size?: number; side?: number } = {}) { const r = this.rest, d = .47, half = Math.tan(r.fov * D2R / 2) * d, asp = this.cam?.aspect ?? 1.7, sz = (o.size ?? 1) * 1.02, R = .62, da = Math.min(.135, Math.min(.62, half * asp * 1.25 / R) / Math.max(1, n - 1)), th = (i - (n - 1) / 2) * da; return this.frame(Math.sin(th) * R + (o.side ?? 0), (Math.cos(th) - 1) * R - half + CH * sz * .47 + (o.up ?? 0), d - i * .0024, -th, sz); }
+  inHand(i: number, n: number, o: { up?: number; size?: number; side?: number } = {}) { const r = this.rest, d = .47, half = Math.tan(r.fov * D2R / 2) * d, asp = this.cam?.aspect ?? 1.7, sz = (o.size ?? 1) * 1.02, R = n > 4 ? 1.25 : .62 /* 牌多的时候摊平一点，两头的名字才露得出来 */, da = Math.min(.0837 / R, Math.min(.3844 / R, half * asp * 1.25 / R) / Math.max(1, n - 1)), th = (i - (n - 1) / 2) * da, up = (o.up ?? 0) + (n > 4 ? (1 - Math.cos(da * (n - 1) / 2)) * R * .5 + .02 : 0); return this.frame(Math.sin(th) * R + (o.side ?? 0), (Math.cos(th) - 1) * R - half + CH * sz * .47 + up, d - i * .0024, -th, sz); }
   /** 浮在眼前中间一排（挑牌、赠予、亮出来比） */
   inFront(i: number, n: number, o: { gap?: number; y?: number; d?: number; size?: number } = {}) { const d = o.d ?? .62, asp = this.cam?.aspect ?? 1.7, half = Math.tan(this.rest.fov * D2R / 2) * d * asp, gap = Math.min(o.gap ?? .1, half * 1.7 / Math.max(1, n)), x = (i - (n - 1) / 2) * gap; return this.frame(x, (o.y ?? .02) - x * x * .25, d - i * .001, -x * .35, (o.size ?? 1) * Math.min(1, gap / ((o.gap ?? .1) * .8))); }
   /** 相对休息视线的一个位置：右 x、上 y、前 d；牌面正对眼睛 */

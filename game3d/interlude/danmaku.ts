@@ -21,7 +21,7 @@ import { KIMO_FANS, fanAvatar } from './kimoFans';
 import type { Api } from './danmakuData';
 import { WEAPONS, WeaponId, ITEMS, ITEM, ItemDef, SETS, Tag, EVENTS, EventDef, C, BossDef, FoeType, EventId, NodeKind, MapNode, Stage, STAGES, Chapter, CHAPTERS, AFTER, RIVALS, LETTERS_NEED, NOTES_NEED, NOISE_MAX, makeFloor, DIFFS, DiffId, rivalBoss } from './danmakuData';
 import { Line, PROLOGUE, INTRO, TALK, ENDINGS, LOSE, VISITS, VISIT_ALT, LETTERS, PILOT, HANDOVER } from './danmakuTalk';
-import { isTouch } from './world/ui';
+import { EXIT, isTouch } from './world/ui';
 import { sceneStyles, talk, Say, Face, mapView, noiseBar, letterView, endingView, endPic, talkPic, hdPic, small } from './dkscene';
 
 export const W = 1100, H = 900;              // 场地变大：Kimo熊 在上面，豆沙在下面，中间留出走位空间
@@ -252,8 +252,7 @@ export class StreamRun {
     this.hud.spell = div(r, 'display:none'); this.hud.spell.className = 'dk-spell';
     this.hud.banner = div(r, 'position:absolute;inset:0;z-index:6;display:none;pointer-events:none');
     this.tip = div(r, TIP_CSS);
-    const ex = div(r, 'position:absolute;right:12px;top:10px;width:40px;height:40px;background:#1c1530;clip-path:polygon(6px 0,100% 3px,calc(100% - 5px) 100%,0 calc(100% - 4px));display:grid;place-items:center;cursor:pointer;z-index:13;pointer-events:auto',   // 压在选择面板（10、12）上面、对话（15）下面
-      '<svg viewBox="0 0 20 20" width="16" height="16"><path d="M4 4l12 12M16 4L4 16" stroke="#fff6e6" stroke-width="3.2" stroke-linecap="round"/></svg>');
+    const ex = div(r, 'z-index:13', EXIT()); ex.className = 'iw-ex';   // 压在选择面板（10、12）上面、对话（15）下面
     ex.addEventListener('click', () => { this.quit = true; this.finish(false); });
     if (this.touch) this.buildTouch();
   }
@@ -1266,14 +1265,16 @@ export function openTitle(host: HTMLElement, meta: Meta, hk: TitleHooks) {
     const again = div(body, 'padding:6px 16px;border-radius:999px;background:#e8e4ff;cursor:pointer;font:700 14px system-ui', '下次开播重新看教学');
     again.addEventListener('click', () => { meta.tut = false; saveMeta(meta); again.textContent = '好的，下次开播会先教学'; });
   });
-  btn('离开', false, () => { cleanup(); hk.exit(); });
+  const leave = () => { cleanup(); hk.exit(); }; btn('离开', false, leave); const ex = div(root, 'z-index:4', EXIT()); ex.className = 'iw-ex'; ex.addEventListener('click', leave);
+  // 矮屏幕（横着的手机）：整列缩到放得下，最上面的「开播」别跑出屏幕，也别钻到右上角的退出键底下
+  const fitMenu = () => { const H = root.clientHeight, k = Math.min(1, (H * .95 - 62) / Math.max(1, menu.offsetHeight)); menu.style.zoom = '1'; menu.style.bottom = k < 1 ? '5%' : ''; menu.style.transformOrigin = 'right bottom'; menu.style.transform = k < 1 ? `scale(${k.toFixed(3)})` : ''; }; fitMenu(); addEventListener('resize', fitMenu);
   const kd = (e: KeyboardEvent) => {
     if (picking || e.repeat) return;
     if (e.code === 'Enter' && !pan) { e.stopPropagation(); start(); }
     if (e.code === 'Escape') { e.stopPropagation(); if (pan) closePanel(); else { cleanup(); hk.exit(); } }
   };
   window.addEventListener('keydown', kd, true);
-  const cleanup = () => { window.removeEventListener('keydown', kd, true); root.remove(); };
+  const cleanup = () => { window.removeEventListener('keydown', kd, true); removeEventListener('resize', fitMenu); root.remove(); };
   return cleanup;
 }
 

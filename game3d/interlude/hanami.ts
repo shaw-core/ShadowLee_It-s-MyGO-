@@ -76,24 +76,25 @@ export class HanamiGame {
     x.fillStyle = '#f3d9a8'; x.beginPath(); x.moveTo(64, 120); x.bezierCurveTo(30, 96, 40, 70, 64, 84); x.bezierCurveTo(88, 70, 98, 96, 64, 120); x.fill();
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   }
-  private cardTex(v: number) {
-    if (this.tex.has(v)) return this.tex.get(v)!;
+  /** hand = 拿在手里的：牌叠着牌，名字靠左写才露得全 */
+  private cardTex(v: number, hand = false) {
+    const key = hand ? v + 100 : v; if (this.tex.has(key)) return this.tex.get(key)!;
     const it = ITEMS[v];
     const c = document.createElement('canvas'); c.width = 128; c.height = 188; const x = c.getContext('2d')!;
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     const paint = (img?: HTMLImageElement) => {
       x.fillStyle = it.color; x.fillRect(0, 0, 128, 188); x.fillStyle = '#fffaf0'; x.beginPath(); x.roundRect(8, 8, 112, 172, 10); x.fill();
       if (img) x.drawImage(img, 22, 34, 84, 84);
-      x.fillStyle = it.color; x.font = '900 26px "Klee One",system-ui'; x.textAlign = 'center'; x.fillText(it.name, 64, 150);
+      x.fillStyle = it.color; x.font = `900 ${hand && it.name.length > 2 ? 22 : 26}px "Klee One",system-ui`; x.textAlign = hand ? 'left' : 'center'; x.fillText(it.name, hand ? 14 : 64, 150); x.textAlign = 'center';
       x.beginPath(); x.arc(24, 24, 15, 0, 7); x.fill(); x.fillStyle = '#fff'; x.font = '900 20px system-ui'; x.textBaseline = 'middle'; x.fillText(String(it.val), 24, 25); x.textBaseline = 'alphabetic';
       t.needsUpdate = true;
     };
     paint(); const img = new Image(); img.onload = () => paint(img); img.src = iconURL(it.icon, 'none');
-    this.tex.set(v, t); return t;
+    this.tex.set(key, t); return t;
   }
   private makeCard(v: number): THREE.Group {
     const g = new THREE.Group();
-    const front = new THREE.MeshBasicMaterial({ map: this.cardTex(v), color: PAPER }), edge = new THREE.MeshBasicMaterial({ color: 0xa8957c });
+    const front = new THREE.MeshBasicMaterial({ map: this.cardTex(v, true), color: PAPER }), edge = new THREE.MeshBasicMaterial({ color: 0xa8957c });
     const m = new THREE.Mesh(this.geo, [edge, edge, front, this.backMat, edge, edge]); m.name = 'card'; (m as any).v = v;
     g.add(m); g.position.set(-0.42, 0.03, 0); this.g.add(g); this.table.shade(g, CW, CH); return g;
   }
@@ -117,7 +118,7 @@ export class HanamiGame {
       const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace;
       const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.01, 28), [new THREE.MeshLambertMaterial({ color: 0x7a3a4a }), new THREE.MeshBasicMaterial({ map: tx, color: PAPER }), new THREE.MeshLambertMaterial({ color: 0x555555 })]);
       disc.name = 'act'; (disc as any).act = a; grp.add(disc);
-      disc.rotation.y = Math.PI / 2; grp.position.set(-0.475 + (a % 2) * 0.082, 0.006, 0.13 + (a >> 1) * 0.082); this.g.add(grp); this.actionObjs.push(grp);
+      disc.rotation.y = Math.PI / 2; grp.position.fromArray([[-.557, .006, .045], [-.475, .006, .045], [-.557, .006, .127], [-.393, .006, .045]][a]); this.g.add(grp); this.actionObjs.push(grp);
     }
   }
   private blank(): Side { return { hand: [], placed: [[], [], [], [], [], [], []], secret: null, discard: [], used: [false, false, false, false] }; }
