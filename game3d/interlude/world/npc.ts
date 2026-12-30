@@ -25,7 +25,7 @@ export class Npcs {
   }
   tick(dt: number) {
     if ((this.hourT -= dt) < 0) { this.hourT = 2.5; this.hours(); }
-    const me = this.w.me, t = this.w.t, P = this.w.player.pushers; P.length = 0;
+    const me = this.w.me, t = this.w.t, P = this.w.player.pushers;
     for (const n of this.list) {
       if (!n.g.visible) continue; if (this.held.has(n.g.name)) continue; const dx = me.x - n.x, dz = me.z - n.z, d = Math.hypot(dx, dz), same = Math.abs(me.y - n.y) < 1;
       if (n.walk) {

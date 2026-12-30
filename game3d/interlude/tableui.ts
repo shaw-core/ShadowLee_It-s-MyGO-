@@ -59,9 +59,10 @@ export class TableUi {
     this.root = mk(host, 'tu'); table.root.add(this.g); this.zoom = Math.max(1, Math.min(1.45, 660 / (host.clientHeight || innerHeight)));
     ps.forEach((_, k) => { const s = new Sign(.2, .05, 604, 0x6a4526); s.g.scale.setScalar((k ? 1.2 : .9) * this.zoom); table.standAt(s.g, k); this.g.add(s.g); this.plates[k] = s; this.st[k] = {}; this.paint(k); });
     this.help = mk(this.root, 'tu-help'); this.help.style.display = 'none'; this.tip = mk(this.root, 'tu-tip');
-    const ex = mk(this.root, 'tu-ic', X, 'right:66px'); ex.onclick = () => o.exit();
+    const ex = mk(this.root, 'tu-ic', X, 'right:104px'); ex.onclick = () => o.exit();   // 右边依次是随身听（Interlude.tsx）和菜单键，别叠上去
+    const esc = (e: KeyboardEvent) => { if (e.code !== 'Escape' || e.repeat) return; e.preventDefault(); if (this.sheetEl) this.sheet(''); else o.exit(); }; addEventListener('keydown', esc); this.off.push(() => removeEventListener('keydown', esc));
     if (o.rules) { const r = mk(this.root, 'tu-ic', '?', 'left:16px'), rules = o.rules; r.onclick = () => this.sheet(rules()); const kd = (e: KeyboardEvent) => { if (e.code === 'KeyR') this.sheet(rules()); }; addEventListener('keydown', kd); this.off.push(() => removeEventListener('keydown', kd)); }
-    const kd = (e: KeyboardEvent) => { if (!this.tiles.length || this.sheetEl) return; const d = /^(?:Digit|Numpad)(\d)$/.exec(e.code); if (d) this.press(+d[1] - 1); else if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); this.press(this.hot); } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') { this.hot = (this.hot + (e.code === 'ArrowLeft' ? -1 : 1) + this.tiles.length) % this.tiles.length; this.lit(); } }; addEventListener('keydown', kd); this.off.push(() => removeEventListener('keydown', kd));
+    const kd = (e: KeyboardEvent) => { if (!this.tiles.length || this.sheetEl || (e.repeat && !e.code.startsWith('Arrow'))) return; const d = /^(?:Digit|Numpad)(\d)$/.exec(e.code); if (d) this.press(+d[1] - 1); else if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); this.press(this.hot); } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') { this.hot = (this.hot + (e.code === 'ArrowLeft' ? -1 : 1) + this.tiles.length) % this.tiles.length; this.lit(); } }; addEventListener('keydown', kd); this.off.push(() => removeEventListener('keydown', kd));
   }
   // ---------------- 名牌 ----------------
   private paint(k: number) {
@@ -75,7 +76,8 @@ export class TableUi {
       if (o.prot) { x.strokeStyle = '#b7a6ff'; x.lineWidth = 14; x.strokeRect(7, 7, w - 14, h - 14); }
     }); s.tint(o.out ? 0x3c3430 : o.on ? 0xffffff : 0xb9a286, o.on ? 0xe8b050 : 0x6a4526, o.on ? .35 : 0);
   }
-  state(k: number, o: PlateState) { if (!this.plates[k]) return; Object.assign(this.st[k], o); this.paint(k); if (o.out !== undefined) this.table.out(k, o.out); if (o.on) this.table.turnTo(k); }
+  private gone = false;
+  state(k: number, o: PlateState) { if (this.gone || !this.plates[k]) return; Object.assign(this.st[k], o); this.paint(k); if (o.out !== undefined) this.table.out(k, o.out); if (o.on) this.table.turnTo(k); }
   // ---------------- 小黑板 ----------------
   /** 桌上支着的一块小黑板；传 null 收起来 */
   board(key: string | null, f?: Draw, w = .15, h = .125) { if (key === null) { if (this.slate) this.slate.g.visible = false; return; } if (!this.slate) { this.slate = new Sign(w, h, 384, 0x7a5030); this.slate.g.scale.setScalar(this.zoom); this.table.standBoard(this.slate.g, h * this.zoom); this.g.add(this.slate.g); } this.slate.g.visible = true; this.slate.tint(0xf0e6d6, 0x7a5030); this.slate.draw(key, (x, W, H) => { x.fillStyle = '#1d2a26'; x.fillRect(0, 0, W, H); x.globalAlpha = .07; x.fillStyle = '#fff'; for (let i = 0; i < 9; i++) { x.save(); x.translate(((i * 97) % 384), ((i * 61) % 300)); x.rotate(.5); x.fillRect(-90, -9, 180, 18); x.restore(); } x.globalAlpha = 1; f!(x, W, H); }); }
@@ -102,5 +104,5 @@ export class TableUi {
   /** 等一下点击（继续下一局） */
   next(): Promise<void> { return new Promise(r => this.buttons([['下一局', () => { this.buttons([]); r(); }]])); }
   result(title: string, line: (k: number) => string, rank: number[]) { this.buttons([]); this.say(null); const m = mk(this.root, 'tu-mask', `<h3>${title}</h3>`), row = mk(m, 'tu-rank'); rank.forEach((k, i) => { const p = this.ps[k], d = mk(row, 'tu-r' + (i ? '' : ' w'), `<div class="pic" style="background-image:url('${p.pic}')"></div><span>${p.name}</span><div class="st">${line(k)}</div>`, `animation-delay:${.25 + i * .12}s`); d.style.setProperty('--c', p.color); }); }
-  dispose() { for (const f of this.off) f(); for (const t of this.tiles) { t.off(); t.s.dispose(); } this.tiles = []; for (const p of this.plates) p.dispose(); this.slate?.dispose(); this.g.removeFromParent(); this.root.remove(); }
+  dispose() { this.gone = true; for (const f of this.off) f(); for (const t of this.tiles) { t.off(); t.s.dispose(); } this.tiles = []; for (const p of this.plates) p.dispose(); this.slate?.dispose(); this.g.removeFromParent(); this.root.remove(); this.table.tidy(); }
 }

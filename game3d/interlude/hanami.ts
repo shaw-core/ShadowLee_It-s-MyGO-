@@ -58,11 +58,11 @@ export class HanamiGame {
   private hover: THREE.Object3D | null = null;
   private ended = false; private busy = false;
 
-  constructor(private host: HTMLElement, private table: CardTable, private onEnd: (won: boolean, me: number, her: number) => void, private ps: Player[], private mood: (k: number, m: TableMood) => void = () => {}) {
+  constructor(private host: HTMLElement, private table: CardTable, private onEnd: (won: boolean, me: number, her: number, quit?: boolean) => void, private ps: Player[], private mood: (k: number, m: TableMood) => void = () => {}) {
     table.setView('hanami'); table.letterProps(false); table.plush.position.set(-0.36, 0.062, -0.4);
     table.root.add(this.g); this.g.position.z = -.1;
     this.backMat = new THREE.MeshBasicMaterial({ map: this.backTex(), color: 0xa8957c });
-    this.tu = new TableUi(host, ps, table, { exit: () => this.finish(false), rules: () => this.rules() }); this.ui = this.tu.root;
+    this.tu = new TableUi(host, ps, table, { exit: () => this.finish(false, true), rules: () => this.rules() }); this.ui = this.tu.root;
     this.tip = this.tu.tip;
     this.buildBoard();
     table.ext = { click: (ray, b) => this.click(ray, b), update: (dt, ray) => this.update(dt, ray) };
@@ -124,6 +124,7 @@ export class HanamiGame {
 
   // ---------------- 布局 ----------------
   private layout() {
+    if (this.ended) return;
     const set = (c: CardObj, p: THREE.Vector3, rx: number, faceDown = false, s = 1) => { c.obj.userData.tp = p; c.obj.userData.tq = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, faceDown ? Math.PI : 0)); c.obj.userData.ts = s; };
     const n = this.me.hand.length;
     const T = this.table, lp = (r: { p: THREE.Vector3; q: THREE.Quaternion; s?: number }, c: CardObj, s = 1) => { c.obj.userData.tp = r.p.sub(this.g.position); c.obj.userData.tq = r.q; c.obj.userData.ts = (r.s ?? 1) * s; };
@@ -168,7 +169,7 @@ export class HanamiGame {
     if (side.used.every(Boolean)) { this.turn = (1 - this.turn) as 0 | 1; return this.beginTurn(); }
     this.draw(side); this.layout();
     if (this.turn === 0) { this.mood(1, 'idle'); this.setHelp('轮到你：点左手边一个还没用过的行动'); }
-    else { this.table.act(1, 'draw', V3(.44, 0, -.08)); this.mood(1, 'think'); this.setHelp(`${this.ps[1].name}在想……`); await wait(1100); await this.aiTurn(); }
+    else { this.table.act(1, 'draw', V3(.44, 0, -.08)); this.mood(1, 'think'); this.setHelp(`${this.ps[1].name}在想……`); await wait(1100); if (this.ended) return; await this.aiTurn(); }
   }
   private setHelp(t: string) { this.tu.say(t); }
   private next() { this.turn = (1 - this.turn) as 0 | 1; this.layout(); setTimeout(() => this.beginTurn(), 500); }
@@ -212,13 +213,13 @@ export class HanamiGame {
     else if (m.act === 1) this.me.discard.push(...cards);
     else if (m.act === 2) {
       // 赠予：小室挑一张
-      this.showOffer([[cards[0]], [cards[1]], [cards[2]]]); this.setHelp(`${this.ps[1].name}在挑……`); await wait(1200);
+      this.showOffer([[cards[0]], [cards[1]], [cards[2]]]); this.setHelp(`${this.ps[1].name}在挑……`); await wait(1200); if (this.ended) return;
       const k = this.aiPickOffer([[cards[0].v], [cards[1].v], [cards[2].v]]);
       this.hideOffer();
       cards.forEach((c, i) => this.place(i === k ? this.her : this.me, c));
     } else {
       const groups = [[cards[0], cards[1]], [cards[2], cards[3]]];
-      this.showOffer(groups); this.setHelp(`${this.ps[1].name}在挑……`); await wait(1300);
+      this.showOffer(groups); this.setHelp(`${this.ps[1].name}在挑……`); await wait(1300); if (this.ended) return;
       const k = this.aiPickOffer(groups.map(g => g.map(c => c.v)));
       this.hideOffer();
       groups.forEach((g, i) => g.forEach(c => this.place(i === k ? this.her : this.me, c)));
@@ -235,9 +236,9 @@ export class HanamiGame {
   private hideOffer() { this.offerObjs = []; }
 
   // ---------------- 小室 ----------------
-  /** 小室眼里一张牌放到她那边值多少：越能帮她拿下这样东西越值钱 */
+  /** 小室眼里一张牌放到她那边值多少：越能帮她拿下这样东西越值钱。她只知道自己扣着的密约，看不到你的 */
   private valFor(side: Side, other: Side, v: number) {
-    const mine = side.placed[v].length + (side.secret?.v === v ? 1 : 0), theirs = other.placed[v].length;
+    const mine = side.placed[v].length + (side === this.her && side.secret?.v === v ? 1 : 0), theirs = other.placed[v].length;
     const need = Math.ceil((ITEMS[v].val + 0.5) / 2);   // 过半就稳了
     const lead = mine - theirs;
     let w = ITEMS[v].val;
@@ -290,7 +291,7 @@ export class HanamiGame {
   private async endRound() {
     this.setHelp('亮出密约的牌，看看每样东西归谁');
     for (const s of [this.me, this.her]) if (s.secret) { this.place(s, s.secret); s.secret = null; }
-    this.layout(); await wait(1200);
+    this.layout(); await wait(1200); if (this.ended) return;
     for (let i = 0; i < 7; i++) {
       const a = this.me.placed[i].length, b = this.her.placed[i].length;
       if (a > b) this.markers[i] = 1; else if (b > a) this.markers[i] = -1;
@@ -300,7 +301,7 @@ export class HanamiGame {
     const win = (side: 1 | -1) => this.score(side) >= 11 || this.markers.filter(m => m === side).length >= 4;
     const mw = win(1), hw = win(-1);
     if (mw || hw) { const meWins = mw && hw ? this.score(1) >= this.score(-1) : mw; this.finish(meWins); return; }
-    this.setHelp('都还没到，再来一局（标记保留）'); await wait(1200);
+    this.setHelp('都还没到，再来一局（标记保留）'); await wait(1200); if (this.ended) return;
     this.newRound();
   }
 
@@ -333,14 +334,14 @@ export class HanamiGame {
       ${ACTIONS.map(a => `<b>${a.name}</b>：${a.text}`).join('<br>')}<br>
       两人都用完 4 个行动后，每样东西看谁那边牌多，标记就移过去（一样多不动，标记跨局保留）。<br>
       先拿到 <b>11 分</b> 或 <b>4 样东西</b> 的人赢。`; }
-  private finish(won: boolean) {
+  private finish(won: boolean, quit = false) {
     if (this.ended) return;
     this.ended = true;
     this.mood(1, won ? 'sad' : 'happy');
     (won ? [523, 659, 784, 1046] : [392, 349, 330]).forEach((f, i) => synthTone(f, 0.25, 'triangle', 0.07, undefined, i * 0.1));
     this.tu.result(won ? '心意都归你了！' : `${this.ps[1].name}赢了`, k => `<b style="font-size:22px">${this.score(k ? -1 : 1)}</b>`, won ? [0, 1] : [1, 0]);
-    setTimeout(() => this.close(won), 2400);
+    setTimeout(() => this.close(won, quit), 2400);
   }
-  private close(won: boolean) { this.dispose(); this.onEnd(won, this.score(1), this.score(-1)); }
+  private close(won: boolean, quit: boolean) { this.dispose(); this.onEnd(won, this.score(1), this.score(-1), quit); }
   dispose() { this.ended = true; this.table.ext = null; this.table.letterProps(true); this.table.plushHome(); this.table.root.remove(this.g); this.tu.dispose(); }
 }

@@ -15,7 +15,9 @@ const absUrl = (u: string) => { try { return new URL(u, location.href).href; } c
 export const visibleTracks = (): BgmTrack[] => [...BGM_TRACKS, ...EXTRA_TRACKS.filter(t => !t.unlockFlag || hasFlag(t.unlockFlag))];
 class Walkman {
   private el: HTMLAudioElement | null = null;
-  private suppressed = false;
+  /** 谁在要求静音（终端结局、大屏幕、每一首正在放的歌）。都松手了才恢复 */
+  private hush = new Set<unknown>();
+  private get suppressed() { return this.hush.size > 0; }
   private listeners = new Set<Listener>();
   private snap = { playing: false, idx: 0, mode: 'seq' as PlayerState['mode'], t: 0, dur: 0 };
   started = false;
@@ -49,9 +51,9 @@ class Walkman {
     a.onplay = () => { score.duckFor(true); this.emit(); this.fireActive(); };
     a.onpause = () => { score.duckFor(false); this.emit(); this.fireActive(); };
     a.onerror = () => {
-      // 追加曲（悠亚的歌）加载失败：提示一次，停下随身听，回到场景配乐
-      const tr = this.tracks[this.st().idx];
-      if (tr && EXTRA_TRACKS.includes(tr)) { notices.push(UAUA_TEXT.missing); this.set({ on: false }); this.emit(); this.fireActive(); }
+      // 歌读不出来：停下随身听，回到场景配乐，提示一次（追加曲是悠亚的歌，多半是没装音源）
+      const tr = this.tracks[this.st().idx], extra = !!tr && EXTRA_TRACKS.includes(tr); if (!extra && a.paused && !this.st().on) return;   // 只是预先读一下，没在放
+      notices.push(extra ? UAUA_TEXT.missing : '这首歌没有读出来，换一首试试。'); this.set({ on: false }); a.pause(); score.duckFor(false); this.emit(); this.fireActive();
     };
     a.ontimeupdate = () => this.emit();
     a.onloadedmetadata = () => this.emit();
@@ -64,7 +66,7 @@ class Walkman {
     const a = this.el!;
     const list = this.tracks; const n = list.length;
     const i = ((idx % n) + n) % n;
-    if (a.src !== absUrl(list[i].url)) a.src = list[i].url;
+    if (a.src !== absUrl(list[i].url)) a.src = list[i].url; else if (a.error) a.load();   // 上次没读出来：再点一次就重新读
     if (i !== this.st().idx) this.set({ idx: i });
   }
   applyVolume() {
@@ -82,7 +84,7 @@ class Walkman {
   }
   play(idx?: number) {
     const a = this.ensure();
-    if (idx !== undefined) this.load(idx);
+    if (idx !== undefined || a.error) this.load(idx ?? this.st().idx);
     this.set({ on: true });
     if (!this.suppressed) a.play().catch(() => {});
     this.emit();
@@ -99,12 +101,12 @@ class Walkman {
   prev() { const a = this.ensure(); if (a.currentTime > 3) { a.currentTime = 0; return; } this.play(this.st().idx - 1); }
   seek(frac: number) { const a = this.ensure(); if (isFinite(a.duration)) a.currentTime = a.duration * frac; }
   setMode(mode: PlayerState['mode']) { this.set({ mode }); this.emit(); }
-  /** 演出期间（终端结局 / 异常警告）暂时静音，结束后按原状态恢复 */
-  suppress(on: boolean) {
-    this.suppressed = on;
+  /** 演出期间（终端结局 / 异常警告）暂时静音，结束后按原状态恢复。who：谁要求的，各松各的 */
+  suppress(on: boolean, who: unknown = 'app') {
+    if (on) this.hush.add(who); else this.hush.delete(who);
     if (!this.el) return;
     if (on) { this.el.pause(); this.set({ on: this.st().on }); }
-    else if (this.started && this.st().on) this.el.play().catch(() => {});
+    else if (!this.suppressed && this.started && this.st().on) this.el.play().catch(() => {});
     this.fireActive();
   }
 }

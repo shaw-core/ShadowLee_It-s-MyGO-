@@ -12,8 +12,8 @@ export const GOODS: readonly (readonly [string, number])[] = [['tank:bubble', 12
 
 /** 「今天」按游戏里的日子算 */
 const book = () => { const o = outdoor(), t = dayKey(); if (o.daily?.d !== t) o.daily = { d: t, n: {} }; return o.daily!.n; };
-/** 街上的小活（踢罐、荡秋千、送快递……）：一天里前几次给全额，之后只给三分之一，免得一直刷同一件 */
-export function chore(key: string, n: number, full = 3) { if (n <= 0) return 0; const b = book(), k = (b[key] = (b[key] ?? 0) + 1); saveOutdoor(); return k <= full ? n : Math.max(1, Math.round(n / 3)); }
+/** 街上的小活（踢罐、荡秋千、送快递……）：一天里前几次给全额，之后只给三分之一，免得一直刷同一件。max：一天最多给几次，再多就不给了 */
+export function chore(key: string, n: number, full = 3, max = Infinity) { if (n <= 0) return 0; const b = book(), k = (b[key] = (b[key] ?? 0) + 1); saveOutdoor(); return k > max ? 0 : k <= full ? n : Math.max(1, Math.round(n / 3)); }
 /** 每天第一次赢：多给一份。返回多给几枚（不是第一次就是 0） */
 export function firstWin(key: 'table' | 'rhythm' | 'race' | 'stream' | 'case') { const b = book(), k = 'win:' + key; if (b[k]) return 0; b[k] = 1; saveOutdoor(); return 8; }
 
@@ -32,4 +32,8 @@ export const EARN = {
   toy: (first: boolean) => first ? 5 : 1,
   can: (pts: number) => Math.max(1, Math.min(6, Math.floor(pts / 15))), courier: 5, konbini: 5, sand: 2, swing: (d: number) => Math.max(1, Math.round(d / 1.8)), skip: (n: number) => Math.min(8, Math.ceil(n / 2)), eggs: 15, case: 12, fish: (n: number) => Math.min(6, n), shoot: (hits: number) => hits,
   jam: (groove: number) => Math.min(6, Math.floor(groove / 10)),
+  /** 咕咕街：差评清零按分数，艾宾浩斯套餐按记住几轮，手术按剩几条命 */
+  reviews: (score: number) => Math.min(6, Math.floor(score / 5)), memory: (rounds: number) => Math.min(6, Math.ceil(rounds * .8)), op: (lives: number) => lives > 0 ? 2 + lives : 0,
+  /** 街头钢琴：弹够 8 个音才算弹过 */
+  piano: (notes: number) => notes >= 8 ? 2 : 0,
 };

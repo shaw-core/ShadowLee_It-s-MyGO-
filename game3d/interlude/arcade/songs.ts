@@ -24,7 +24,7 @@ export const volume = () => { const s = getSave().settings; return Math.min(1, s
 /** 一首歌从加载到放完 */
 export class SongPlayer {
   chart!: Chart; private src: AudioBufferSourceNode | null = null; private g: GainNode; private lp: BiquadFilterNode; private t0 = 0; private from = 0; private held = 0; private skew: number | null = null; private at = 0; buf: AudioBuffer | null = null; playing = false; ended = false; private lvl = 1;
-  constructor(public song: Song) { const c = audioCtx(); this.g = c.createGain(); this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 20000; this.g.connect(this.lp); this.lp.connect(c.destination); this.g.gain.value = 0; walkman.suppress(true); }
+  constructor(public song: Song) { const c = audioCtx(); this.g = c.createGain(); this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 20000; this.g.connect(this.lp); this.lp.connect(c.destination); this.g.gain.value = 0; walkman.suppress(true, this); }
   async load() { [this.chart, this.buf] = await Promise.all([chartOf(this.song.id), load(this.song)]); return this; }
   /** 从第 from 秒放起；lead 秒以后才出声（倒数用） */
   play(from = 0, lead = 0) { if (!this.buf) return; const c = audioCtx(); this.stopSrc(); const s = c.createBufferSource(); s.buffer = this.buf; s.connect(this.g); this.t0 = c.currentTime + .05 + lead; this.from = from; s.start(this.t0, from); s.onended = () => { if (this.src === s) { this.playing = false; this.ended = true; } }; this.src = s; this.playing = true; this.ended = false; this.skew = null; this.level(this.lvl, .02); }
@@ -38,5 +38,5 @@ export class SongPlayer {
   level(k: number, sec = .3, cut = 20000) { this.lvl = k; const c = audioCtx(); this.g.gain.setTargetAtTime(k * volume(), c.currentTime, sec / 3); this.lp.frequency.setTargetAtTime(cut, c.currentTime, sec / 3); }
   pause() { if (!this.playing) return; this.held = this.time; this.playing = false; this.stopSrc(); } resume(lead = 0) { if (!this.playing && !this.ended) this.play(Math.max(0, this.held), lead); }
   private stopSrc() { const s = this.src; this.src = null; if (s) { s.onended = null; try { s.stop(); } catch { /* 还没开始 */ } s.disconnect(); } }
-  stop(fade = .4) { this.playing = false; const s = this.src, g = this.g, lp = this.lp; this.src = null; const c = audioCtx(); g.gain.setTargetAtTime(0, c.currentTime, fade / 3); setTimeout(() => { try { s?.stop(); } catch { /* 没放过 */ } s?.disconnect(); g.disconnect(); lp.disconnect(); }, fade * 1000 + 100); walkman.suppress(false); }
+  stop(fade = .4) { this.playing = false; const s = this.src, g = this.g, lp = this.lp; this.src = null; const c = audioCtx(); g.gain.setTargetAtTime(0, c.currentTime, fade / 3); setTimeout(() => { try { s?.stop(); } catch { /* 没放过 */ } s?.disconnect(); g.disconnect(); lp.disconnect(); }, fade * 1000 + 100); walkman.suppress(false, this); }
 }

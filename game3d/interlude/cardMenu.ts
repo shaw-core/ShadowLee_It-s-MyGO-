@@ -3,7 +3,7 @@
 // ============================================================
 import { synthTone } from '../../core/audio';
 import { iconURL, type IconKind } from './icons';
-import { C, el } from './world/ui';
+import { C, el, held } from './world/ui';
 import { NAME, type Who } from './people';
 
 export interface TableGame { id: string; name: string; sub: string; /** 一共几个人玩 */ min: number; max: number; icon: IconKind; c: string }
@@ -50,6 +50,6 @@ export function openCardMenu(host: HTMLElement, hk: { pick(g: TableGame): void; 
   btn('战绩', () => { const all = rec.matches; let k = 0; for (let i = all.length - 1; i >= 0 && all[i].won; i--) k++; const d = (t: number) => { const x = new Date(t); return `${x.getMonth() + 1}/${x.getDate()} ${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`; };
     sheet = el('cm-r', `<div><div style="font:900 24px 'Klee One',system-ui">战绩</div><div style="display:flex;gap:18px;font:900 15px system-ui;margin:6px 0 10px"><span>一共 ${all.length} 场</span><span style="color:${C.CORAL}">赢 ${all.filter(x => x.won).length}</span><span>输 ${all.filter(x => !x.won).length}</span><span>当前连胜 ${k}</span></div>${all.length ? `<table style="border-collapse:collapse;font:14px system-ui"><tr style="opacity:.6;font-size:12px"><th>时间</th><th>游戏</th><th>对手</th><th>比分</th><th>结果</th></tr>${all.slice(-15).reverse().map(m => `<tr><td style="opacity:.7">${d(m.date)}</td><td>${TABLE_GAMES.find(g => g.id === m.game)?.name ?? m.game}</td><td>${(m.opp ?? ['shitsu'] as Who[]).map(x => NAME[x] ?? x).join('、')}</td><td>${m.me} : ${m.her}</td><td style="font-weight:900;color:${m.won ? C.CORAL : '#6a7a8a'}">${m.won ? '赢' : '输'}</td></tr>`).join('')}</table>` : '还没有记录。'}</div>`); sheet.onclick = shut; root.appendChild(sheet); });
   btn('离开桌子', () => { off(); hk.exit(); });
-  const kd = (e: KeyboardEvent) => { const c = e.code; if (sheet) { if (/Escape|Enter|Space|KeyE/.test(c)) { e.preventDefault(); e.stopPropagation(); shut(); } return; } if (c === 'Escape') { off(); hk.exit(); } else if (/ArrowUp|KeyW/.test(c)) { foc = (foc + items.length - 1) % items.length; synthTone(1200, .03, 'triangle', .02); draw(); } else if (/ArrowDown|KeyS/.test(c)) { foc = (foc + 1) % items.length; synthTone(1200, .03, 'triangle', .02); draw(); } else if (/Enter|Space|KeyE/.test(c)) items[foc].click(); else return; e.preventDefault(); e.stopPropagation(); };
+  const kd = (e: KeyboardEvent) => { const c = e.code; if (held(e)) { e.preventDefault(); e.stopPropagation(); return; } if (sheet) { if (/Escape|Enter|Space|KeyE/.test(c)) { e.preventDefault(); e.stopPropagation(); shut(); } return; } if (c === 'Escape') { off(); hk.exit(); } else if (/ArrowUp|KeyW/.test(c)) { foc = (foc + items.length - 1) % items.length; synthTone(1200, .03, 'triangle', .02); draw(); } else if (/ArrowDown|KeyS/.test(c)) { foc = (foc + 1) % items.length; synthTone(1200, .03, 'triangle', .02); draw(); } else if (/Enter|Space|KeyE/.test(c)) items[foc].click(); else return; e.preventDefault(); e.stopPropagation(); };
   const off = () => { removeEventListener('keydown', kd, true); root.remove(); }; addEventListener('keydown', kd, true); return off;
 }

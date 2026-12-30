@@ -102,11 +102,11 @@ export class CarveGame {
   private bambooObj!: THREE.Group;
   private ended = false;
 
-  constructor(private host: HTMLElement, private table: CardTable, private onEnd: (won: boolean, me: number, her: number) => void, private ps: Player[], private mood: (k: number, m: TableMood) => void = () => {}) {
+  constructor(private host: HTMLElement, private table: CardTable, private onEnd: (won: boolean, me: number, her: number, quit?: boolean) => void, private ps: Player[], private mood: (k: number, m: TableMood) => void = () => {}) {
     table.setView('carve'); table.letterProps(false); table.plush.position.set(0.36, 0.062, -0.42);
     table.root.add(this.g); this.g.position.z = -.09;
     this.backMat = new THREE.MeshBasicMaterial({ map: this.backTex(), color: 0xa8957c });
-    this.tu = new TableUi(host, ps, table, { exit: () => this.finish(false), rules: () => this.rules() }); this.ui = this.tu.root;
+    this.tu = new TableUi(host, ps, table, { exit: () => this.finish(false, true), rules: () => this.rules() }); this.ui = this.tu.root;
     this.tip = this.tu.tip;
     this.buildTable();
     table.ext = { click: (ray, b) => this.click(ray, b), update: (dt, ray) => this.update(dt, ray) };
@@ -306,17 +306,18 @@ export class CarveGame {
   private flashHelp(t: string) { const old = this.helpT; this.setHelp(t); synthTone(200, 0.12, 'square', 0.04); setTimeout(() => { if (this.helpT === t) this.setHelp(old); }, 1600); }
   private cancel() { this.clearMarks(); this.selected = -1; this.sacrifices = []; this.layout(); if (this.phase === 'play') this.setHelp('点手牌打出去；打完摇右边的铃结束回合'); }
   private clearMarks() { for (const u of this.me) if (u) u.obj.userData.marked = false; }
+  /** 这一格放得下吗：空着，或者那张牌马上要献祭掉（「多命」的牌献祭了也不走） */
+  private open(lane: number) { const u = this.me[lane]; return !u || this.sacrifices.includes(lane) && !u.def.sigils.includes('lives'); }
   private async tryPlace(lane: number) {
     const h = this.hand[this.selected]; const def = h.def;
     if (this.sacrifices.length < def.blood) { this.flashHelp('先献祭够数'); return; }
-    if (this.me[lane] && !this.sacrifices.includes(lane)) { this.flashHelp('这格有牌了'); return; }
+    if (!this.open(lane)) { this.flashHelp('这格有牌了'); return; }   // 先看清格子再献祭
     // 付费
     for (const i of this.sacrifices) {
       const u = this.me[i]!;
       if (u.def.sigils.includes('lives')) { u.obj.userData.marked = false; continue; }
       this.killUnit(u, true); this.me[i] = null;
     }
-    if (this.me[lane]) { this.flashHelp('这格有牌了'); return; }
     this.bamboo -= def.bamboo;
     this.hand.splice(this.selected, 1); this.selected = -1; this.sacrifices = [];
     const u: Unit = { def, hp: def.hp, atk: def.atk, obj: h.obj, mine: true };
@@ -337,14 +338,14 @@ export class CarveGame {
   private shownAtk(u: Unit) { const row = u.mine ? this.me : this.her, i = row.indexOf(u); return i < 0 ? u.atk : this.attackOf(row, i); }
   private attackOf(row: (Unit | null)[], i: number) { const u = row[i]!; let a = u.atk; for (const j of [i - 1, i + 1]) if (row[j]?.def.sigils.includes('lead')) a++; return a; }
   private async strike(attRow: (Unit | null)[], defRow: (Unit | null)[], i: number, sign: 1 | -1) {
-    const u = attRow[i]; if (!u) return;
+    const u = attRow[i]; if (!u || this.ended) return;
     const atk = this.attackOf(attRow, i); if (atk <= 0) return;
     const targets = u.def.sigils.includes('fork') ? [i - 1, i + 1].filter(j => j >= 0 && j < LANES) : [i];
     for (const tl of targets) {
       if (!attRow[i]) return;
       // 冲过去
       u.obj.userData.lunge = { t: 0, dz: sign === 1 ? -0.06 : 0.06, dx: (tl - i) * 0.05 };
-      await wait(180);
+      await wait(180); if (this.ended) return;
       const t = defRow[tl];
       const flies = u.def.sigils.includes('fly') && !(t && t.def.sigils.includes('leap'));
       if (!t || flies) {
@@ -365,10 +366,10 @@ export class CarveGame {
     if (this.phase !== 'play') return;
     this.cancel(); this.phase = 'fight'; this.setHelp('……'); this.table.act(0, 'tap', V3(.42, .06, .15)); this.tags();
     this.bell.userData.ring = 0.5; synthTone(1568, 0.5, 'sine', 0.06); synthTone(2093, 0.4, 'sine', 0.03, undefined, 0.02);
-    await wait(400);
+    await wait(400);   // 中途走了：strike 和 checkEnd 会停在这里
     for (let i = 0; i < LANES; i++) { await this.strike(this.me, this.her, i, 1); if (this.checkEnd()) return; }
     this.mood(1, 'think');
-    await wait(400);
+    await wait(400); if (this.ended) return;
     // 小室：排队区往前补，然后她的牌反击
     this.advanceQueue(); this.layout(); await wait(450);
     for (let i = 0; i < LANES; i++) { await this.strike(this.her, this.me, i, -1); if (this.checkEnd()) return; }
@@ -394,6 +395,7 @@ export class CarveGame {
     }
   }
   private checkEnd() {
+    if (this.ended) return true;
     if (this.scale >= 5) { this.finish(true); return true; }
     if (this.scale <= -5) { this.finish(false); return true; }
     return false;
@@ -428,7 +430,7 @@ export class CarveGame {
     // 可以放的格子亮起来
     const def = this.selected >= 0 ? this.hand[this.selected]?.def : null;
     const ready = def && this.sacrifices.length >= def.blood;
-    this.slots.forEach((s, i) => { const m = s.material as THREE.MeshBasicMaterial; m.color.set(ready && (!this.me[i] || this.sacrifices.includes(i)) ? 0xffd25a : 0xffffff); });
+    this.slots.forEach((s, i) => { const m = s.material as THREE.MeshBasicMaterial; m.color.set(ready && this.open(i) ? 0xffd25a : 0xffffff); });
     // 悬停说明
     if (ray) {
       const hit = ray.intersectObjects(this.pickables(), false)[0]?.object ?? null;
@@ -458,18 +460,18 @@ export class CarveGame {
       ④ 天平压到一边 <b>5 格</b>，谁就赢。<br><br>
       ${Object.values(SIGIL).map(s => `<b>${s.name}</b>：${s.text}`).join('<br>')}`; }
 
-  private finish(won: boolean) {
+  private finish(won: boolean, quit = false) {
     if (this.ended) return;
     this.ended = true; this.phase = 'over';
     this.mood(1, won ? 'sad' : 'happy');
     (won ? [523, 659, 784, 1046] : [392, 349, 330]).forEach((f, i) => synthTone(f, 0.25, 'triangle', 0.07, undefined, i * 0.1));
     this.tu.result(won ? `天平压向${this.ps[1].name}——你赢了！` : `天平压向你——${this.ps[1].name}赢了`, () => '', won ? [0, 1] : [1, 0]);
-    setTimeout(() => this.close(won), 2400);
+    setTimeout(() => this.close(won, quit), 2400);
   }
-  private close(won: boolean) {
+  private close(won: boolean, quit: boolean) {
     this.table.ext = null; this.table.letterProps(true); this.table.plushHome(); this.table.root.remove(this.g);
     this.tu.dispose();
-    this.onEnd(won, won ? 1 : 0, won ? 0 : 1);
+    this.onEnd(won, won ? 1 : 0, won ? 0 : 1, quit);
   }
   dispose() { this.ended = true; this.table.ext = null; this.table.letterProps(true); this.table.plushHome(); this.table.root.remove(this.g); this.tu.dispose(); }
 }

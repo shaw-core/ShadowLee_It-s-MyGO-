@@ -6,8 +6,9 @@ import { AreaScene, PL, U, loadArea, lightVersion, setTier, layerK, type Tier } 
 import { Sky, LOOKS, lookAt, type Look, type LookKey } from './sky';
 import { Post } from './post';
 import { Fx, TOP } from './fx';
+import { freeShared, share } from './free';
 
-const depthMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
+const depthMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }); share(() => [depthMat]);
 const OFF_SUN = new THREE.Color(0, 0, 0), OFF_FOG = new THREE.Vector4(0, 0, 0, 1);
 /** 没有窗户的地方：几点进去都是同一套灯光 */
 const SEALED = new Set(['subway', 'arcade', 'backstage', 'base', 'cell', 'lab', 'terminus']);
@@ -20,14 +21,17 @@ export class Stage {
   private noCube = U.uEnv.value; private refl: { p: number[]; a?: number[]; b?: number[] }[] = []; private reflI = -1; private B = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
   constructor(public host: HTMLElement, public tier: Tier) {
     setTier(tier); const r = this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false, depth: false }); r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.setPixelRatio(1); r.autoClear = true; r.info.autoReset = false;
-    host.appendChild(r.domElement); Object.assign(r.domElement.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'none' });
+    r.domElement.addEventListener('webglcontextrestored', () => this.redraw()); host.appendChild(r.domElement); Object.assign(r.domElement.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'none' });
     this.post = new Post(r, tier); const n = tier === 'high' ? 4096 : tier === 'medium' ? 2048 : 1024; this.sunRT = this.depthRT(n); this.charRT = this.depthRT(tier === 'low' ? 512 : 1024); U.uShadow.value = this.sunRT.depthTexture; U.uShadowTx.value = 1 / n; U.uShadowC.value = this.charRT.depthTexture;
     this.cubes = [0, 1].map(() => new THREE.WebGLCubeRenderTarget(tier === 'high' ? 256 : 128, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })); this.cubeCam = new THREE.CubeCamera(.05, 300, this.cubes[0]); U.uEnvK.value = U.uEnvMix.value = 0;
-    for (const t of [this.sunRT, this.charRT]) { r.setRenderTarget(t); r.clear(); } r.setRenderTarget(null);
-    this.topRT = new THREE.WebGLRenderTarget(1024, 1024, { generateMipmaps: false }); this.topRT.depthTexture = new THREE.DepthTexture(1024, 1024, THREE.UnsignedIntType); this.topRT.depthTexture.minFilter = this.topRT.depthTexture.magFilter = THREE.NearestFilter; r.setRenderTarget(this.topRT); r.clear(); r.setRenderTarget(null); TOP.uTop.value = this.topRT.depthTexture;
+    this.wipe(this.sunRT, this.charRT);
+    this.topRT = new THREE.WebGLRenderTarget(1024, 1024, { generateMipmaps: false }); this.topRT.depthTexture = new THREE.DepthTexture(1024, 1024, THREE.UnsignedIntType); this.topRT.depthTexture.minFilter = this.topRT.depthTexture.magFilter = THREE.NearestFilter; this.wipe(this.topRT); TOP.uTop.value = this.topRT.depthTexture;
     this.fx = new Fx(tier); this.sky.bakeClouds(r, tier === 'low' ? 1024 : 2048); this.scene.add(this.sky.mesh, this.fx.root, this.hemi, this.key, this.key.target); this.resize();
   }
   private depthRT(n: number) { const t = new THREE.WebGLRenderTarget(n, n, { depthBuffer: true, generateMipmaps: false }); const d = new THREE.DepthTexture(n, n, THREE.UnsignedIntType); d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; t.depthTexture = d; return t; }
+  private wipe(...L: THREE.WebGLRenderTarget[]) { const r = this.renderer; for (const t of L) { r.setRenderTarget(t); r.clear(); } r.setRenderTarget(null); }
+  /** 显卡重置、休眠唤醒以后：只画过一次的那几张（云、影子、屋顶高度、反射、台下的观众）都空了，照原样重画。每帧都画的不用管 */
+  private redraw() { const r = this.renderer, a = this.area; this.wipe(this.sunRT, this.charRT, this.topRT); this.sky.bakeClouds(r, this.tier === 'low' ? 1024 : 2048); this.fx.redraw(r); if (!a) return; if (a.json.outdoor) this.drawTop(); this.drawSun(); this.reflI = this.face = -1; U.uEnvK.value = U.uEnvMix.value = 0; }
   resize() { const w = this.host.clientWidth || innerWidth, h = this.host.clientHeight || innerHeight; const cap = this.tier === 'high' ? 2 : this.tier === 'medium' ? 1.5 : 1; const pr = Math.min(devicePixelRatio || 1, cap) * this.scale; this.renderer.setSize(w * pr, h * pr, false); this.post.setSize(w * pr, h * pr); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   async load(id: string) { return loadArea(id, this.tier); }
   /** 换区域：布光、画太阳阴影、拍反射 */
@@ -114,6 +118,6 @@ export class Stage {
   grade(g: Partial<Look['grade']>) { this.post.setGrade({ ...this.sky.look, grade: { ...this.sky.look.grade, exp: 1, con: 1, sat: 1.05, bloom: .5, vig: .25, ...g } }); }
   /** 拍照：返回 jpg dataURL */
   snap(w: number, h: number, cam = this.camera) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!, s = this.renderer.domElement; const k = Math.max(w / s.width, h / s.height); void cam; g.drawImage(s, (w - s.width * k) / 2, (h - s.height * k) / 2, s.width * k, s.height * k); return c.toDataURL('image/jpeg', .88); }
-  dispose() { this.area?.dispose(); this.sky.dispose(); this.post.dispose(); this.fx.dispose(); this.topRT.depthTexture?.dispose(); this.topRT.dispose(); this.sunRT.dispose(); this.charRT.dispose(); this.cubes.forEach(c => c.dispose()); this.plRT?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove(); }
+  dispose() { this.area?.dispose(); this.sky.dispose(); this.post.dispose(); this.fx.dispose(); this.topRT.depthTexture?.dispose(); this.topRT.dispose(); this.sunRT.dispose(); this.charRT.dispose(); this.cubes.forEach(c => c.dispose()); this.plRT?.dispose(); this.leafDepth?.dispose(); this.black.dispose(); freeShared(); this.renderer.dispose(); this.renderer.forceContextLoss(); /* 光 dispose 不会交还显存，浏览器同时能开的 WebGL 画面也有上限 */ this.renderer.domElement.remove(); }
 }
 export { layerK, lightVersion };

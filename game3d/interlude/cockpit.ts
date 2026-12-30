@@ -74,7 +74,7 @@ export class DoushaShip {
   }
   private ready = false;
   /** 第一次用时：烘一张环境反射，打开船身自己的阴影 */
-  init(r: THREE.WebGLRenderer) { if (this.ready) return; this.ready = true; const p = new THREE.PMREMGenerator(r); this.scene.environment = p.fromScene(envScene(), .02, .1, 60).texture; this.scene.environmentIntensity = .85; p.dispose(); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; }
+  init(r: THREE.WebGLRenderer) { if (this.ready) return; this.ready = true; const env = () => { const p = new THREE.PMREMGenerator(r); this.scene.environment = p.fromScene(envScene(), .02, .1, 60).texture; p.dispose(); }; env(); r.domElement.addEventListener('webglcontextrestored', env); /* 显卡重置以后重烘 */ this.scene.environmentIntensity = .85; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; }
   /** 第一人称才看得见的驾驶舱骨架 */
   private buildFrame() {
     const g = this.cockpitOnly, F = pbr(0x353a6e), P = pbr(0xff86b4); const add = (q: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rz = 0) => { const o = new THREE.Mesh(q, m); o.position.set(x, y, z); o.rotation.z = rz; g.add(o); return o; };
@@ -172,7 +172,7 @@ export class DoushaShip {
   private lastDraw = -1;
   /** 笔记本屏幕：观众数、血、雷达 */
   private drawScreen(r: StreamRun | null) {
-    if (this.t - this.lastDraw < .12) return; this.lastDraw = this.t; const c = this.screenCv.getContext('2d')!, w = 512, h = 320, g = c.createLinearGradient(0, 0, w, h); g.addColorStop(0, this.layer ? '#222' : '#1c1f58'); g.addColorStop(1, this.layer ? '#777' : '#4f7cff'); c.fillStyle = g; c.fillRect(0, 0, w, h); const v = r ? r.viewers : 7, hp = r ? r.hp : 3, mx = r ? r.maxHp : 3;
+    if (this.t - this.lastDraw < .12) return; this.lastDraw = this.t; const c = this.screenCv.getContext('2d')!, w = 512, h = 320, g = c.createLinearGradient(0, 0, w, h); g.addColorStop(0, this.layer ? '#222' : '#1c1f58'); g.addColorStop(1, this.layer ? '#777' : '#4f7cff'); c.fillStyle = g; c.fillRect(0, 0, w, h); const v = r ? r.viewers : 7, hp = r ? r.hp : 3, mx = r ? Math.max(r.maxHp, r.hp) : 3;
     c.fillStyle = '#ff3d5a'; c.beginPath(); c.moveTo(0, 0); c.lineTo(250, 0); c.lineTo(222, 66); c.lineTo(0, 66); c.fill(); c.fillStyle = Math.sin(this.t * 6) > 0 ? '#fff' : '#ffb0bc'; c.beginPath(); c.arc(32, 33, 12, 0, 7); c.fill(); c.font = '900 46px system-ui'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText(String(Math.round(v)), 58, 36); for (let i = 0; i < mx; i++) { c.fillStyle = i < hp ? '#ff5a7a' : 'rgba(255,255,255,.22)'; const x = 40 + i * 48, y = 118; c.beginPath(); c.moveTo(x, y + 16); c.bezierCurveTo(x - 30, y - 4, x - 12, y - 26, x, y - 8); c.bezierCurveTo(x + 12, y - 26, x + 30, y - 4, x, y + 16); c.fill(); }
     c.save(); c.translate(384, 196); c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = 2; for (const q of [100, 66, 33]) { c.beginPath(); c.arc(0, 0, q, 0, 7); c.stroke(); } c.rotate(this.t * 3); const sw = c.createLinearGradient(0, 0, 0, 100); sw.addColorStop(0, 'rgba(120,255,200,.5)'); sw.addColorStop(1, 'rgba(120,255,200,0)'); c.fillStyle = sw; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 100, 0, .8); c.fill(); c.restore(); if (r) { c.fillStyle = this.layer ? '#fff' : '#ffb3c4'; for (const b of r.bullets) { if (b.ghost > 0) continue; const dx = (b.x - r.px) / 4, dy = (b.y - r.py) / 4; if (dx * dx + dy * dy < 9800) c.fillRect(384 + dx - 2, 196 + dy - 2, 4, 4); } c.fillStyle = '#6fe0a0'; c.fillRect(380, 192, 8, 8); } this.screenTex.needsUpdate = true;
   }

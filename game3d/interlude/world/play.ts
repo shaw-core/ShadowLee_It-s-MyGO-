@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { V, pick, type World } from './main';
 import { C, el } from './ui';
 import { PLAY as T, KIDS as K } from './texts';
-import { PRICE, chore } from './eco';
+import { EARN, PRICE, chore } from './eco';
 import { BGM_FILES } from '../../../core/bgmfiles';
 import { outdoor } from '../outdoor/state';
 import { hasToy, loadToys, toy } from './toys';
@@ -20,12 +20,13 @@ export function setupPlay(w: World) {
   const PUT: Record<string, [string, number[], number?, number?][]> = {
     subway: [['upiano', [10.6, 0, 4.62], 180]], terminus: [['crt', [9.3, .46, .5], 180]], office: [['golfmat', [1.9, .004, -1.55]]],
   }; const placed: Record<string, THREE.Group> = {};
-  w.onEnter(id => { for (const k of Object.keys(placed)) delete placed[k]; const L = PUT[id]; if (id === 'subway') w.S.piano = V(10.6, 0, 5.57); if (L) void loadToys().then(() => { if (w.area !== id || placed[L[0][0]]) return; for (const [k, p, ry = 0, s = 1] of L) { const g = toy(k, () => w.A); g.position.set(p[0], p[1], p[2]); g.rotation.y = ry * Math.PI / 180; g.scale.setScalar(s); w.A!.root.add(g); placed[k] = g; } if (id === 'terminus') tv(); }); });
+  w.onEnter(id => { for (const k of Object.keys(placed)) delete placed[k]; const L = PUT[id]; if (id === 'subway') w.S.piano = V(10.6, 0, 5.57); if (L) void loadToys().then(() => { if (w.area !== id || placed[L[0][0]]) return; for (const [k, p, ry = 0, s = 1] of L) { const g = toy(k, () => w.A); g.position.set(p[0], p[1], p[2]); g.rotation.y = ry * Math.PI / 180; g.scale.setScalar(s); w.prop(g); placed[k] = g; } if (id === 'terminus') tv(); }); });
   w.tick('subway', () => { if (placed.upiano) for (const x of [-.6, 0, .6]) w.player.pushers.push({ x: 10.6 + x, y: 0, z: 4.57, r: .36 }); });
 
   // ======================================================== 家：台球、画架、掌机、纸飞机
   w.inter('house', 'pool', .95, 'play', () => { void loadToys().then(() => { if (!w.modal) openPool(w); }); }, () => !w.carry, 1.6, T.pool);
-  const art = () => { const d = w.dyn('easelart'); if (!d || !o.art) return; d.traverse(x => { const m = x as THREE.Mesh; if (!m.isMesh) return; const q = new THREE.Mesh(new THREE.PlaneGeometry(.68, .544), new THREE.MeshBasicMaterial({ map: texOf(o.art!), color: 0xe0dcd4 })); q.name = 'art'; q.position.set(0, .96, .153); q.rotation.x = -9 * Math.PI / 180; m.parent!.getObjectByName('art')?.removeFromParent(); w.later(0, () => m.parent!.add(q)); }); };
+  /** 把画夹到画架上。同一个场景会反复进来（换时间、重画），先把旧的那张取下来 */
+  const art = () => { const d = w.dyn('easelart'); if (!d || !o.art) return; const old = d.getObjectByName('art') as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | undefined; if (old) { old.removeFromParent(); old.geometry.dispose(); old.material.map?.dispose(); old.material.dispose(); } const q = new THREE.Mesh(new THREE.PlaneGeometry(.68, .544), new THREE.MeshBasicMaterial({ map: texOf(o.art), color: 0xe0dcd4 })); q.name = 'art'; q.position.set(0, .96, .153); q.rotation.x = -9 * Math.PI / 180; d.add(q); };
   w.onEnter(id => { if (id === 'house') art(); }); w.inter('house', 'easel', .95, 'paper', sheet(m => m.openEasel(w, art)), () => !w.carry, 1.6, T.easel);
   w.inter('up', 'bean', .95, 'play', () => { const s = w.S.beanS; w.sitAt(w.dousha, V(s.x, s.y, s.z), 0, 'Sitting_Idle_Loop'); w.camTo(V(s.x + 1.1, 1.5, s.z + 1.9), V(s.x, .85, s.z), 44, 4); w.later(.7, sheet(m => m.openHand(w, () => { w.camFree(); w.player.place(w.S.bean, 0, w.player.yaw); w.dousha.current = ''; w.dousha.play('Idle_Loop', { fade: .2 }); }))); }, () => !w.carry, 1.4, T.hand);
   w.inter('roof', () => PLANE, .95, 'letter', plane, () => !w.carry, 1.6, T.plane); const PLANE = V(-1.1, 0, 1.62);
@@ -44,7 +45,7 @@ export function setupPlay(w: World) {
   let hide = -1, hideT = 0, found = 0, looked = new Set<number>(), giggle = 0, rock = 0; const HS = ['kbed', 'ktent', 'kpit', 'kbox', 'kcurt', 'keasel']; const KQ = V(0, 0, 0);
   const kimoHome = () => { const g = w.dyn('kkimo'); if (!g) return; g.visible = true; g.position.set(g.userData.at[0], g.userData.at[1], g.userData.at[2]); g.rotation.set(0, g.userData.ry * Math.PI / 180, 0); g.scale.setScalar(1); };
   const hop = (g: THREE.Object3D, n = 1) => w.tween(.42 * n, k => { const q = Math.abs(Math.sin(k * Math.PI * n)); g.position.y = (g.userData.at?.[1] ?? 0) + q * .28; g.scale.set(1 - q * .08, 1 + q * .1, 1 - q * .08); }, () => g.scale.setScalar(1));
-  w.onEnter(() => { hide = -1; rock = 0; });
+  w.onEnter(id => { hide = -1; rock = 0; if (id === 'up') kimoHome(); });
   w.inter('up', () => hide < 0 && w.me.z < -7 ? w.dyn('kkimo')?.position : null, 1.15, 'paw', () => {
     const g = w.dyn('kkimo')!; w.face(g.position); if (!found || Math.random() < .5) { hop(g, 2); w.card(pick(K.kimo)); synthTone(660, .1, 'triangle', .05, 990); found = found || .5; if (found === .5) { found = 1; return; } } hop(g); w.card(T.hideGo[0]); void w.fade('play', () => { hide = Math.floor(Math.random() * HS.length); looked = new Set(); hideT = 0; const s = w.S[HS[hide] + 'S']; g.position.set(s.x, s.y - (hide === 3 ? 0 : .02), s.z); const inn = w.S[HS[hide]]; g.rotation.y = Math.atan2(inn.x - s.x, inn.z - s.z); g.visible = false; w.player.place(V(2.6, 0, -8.0), Math.PI); }).then(() => w.card(T.hideGo[1]));
   }, () => !w.carry, 1.2, () => found ? T.hide : 'Kimo熊');
@@ -71,7 +72,7 @@ export function setupPlay(w: World) {
   }, () => !w.carry, 1.6, T.mix);
 
   // ======================================================== 客房的榻榻米：剑玉
-  const KEN = V(9.75, 0, 3.05); let kenG: THREE.Group | null = null; w.onEnter(id => { kenG = null; if (id === 'guest') void loadToys().then(() => { if (w.area !== 'guest' || kenG) return; kenG = new THREE.Group(); const a = toy('ken', () => w.A), b = toy('tama', () => w.A); a.rotation.z = Math.PI / 2; a.position.y = .035; b.position.set(-.09, .03, .07); kenG.add(a, b); const y = w.player.surface(9.05, 2.62, 1.2); kenG.position.set(9.05, y > 0 && y < .7 ? y : .3, 2.62); kenG.rotation.y = .5; kenG.scale.setScalar(1.25); w.A!.root.add(kenG); }); });
+  const KEN = V(9.75, 0, 3.05); let kenG: THREE.Group | null = null; w.onEnter(id => { kenG = null; if (id === 'guest') void loadToys().then(() => { if (w.area !== 'guest' || kenG) return; kenG = new THREE.Group(); const a = toy('ken', () => w.A), b = toy('tama', () => w.A); a.rotation.z = Math.PI / 2; a.position.y = .035; b.position.set(-.09, .03, .07); kenG.add(a, b); const y = w.player.surface(9.05, 2.62, 1.2); kenG.position.set(9.05, y > 0 && y < .7 ? y : .3, 2.62); kenG.rotation.y = .5; kenG.scale.setScalar(1.25); w.prop(kenG); }); });
   w.inter('guest', () => KEN, 1, 'play', () => {
     if (!hasToy('ken')) return; const k = toy('ken', () => w.A), b = toy('tama', () => w.A), root = w.dousha.object, m = w.dousha.motion, line = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3)), new THREE.LineBasicMaterial({ color: 0xfff4e0 })); line.frustumCulled = false; k.scale.setScalar(1.35); b.scale.setScalar(1.35); root.add(k, b, line); if (kenG) kenG.visible = false; w.player.place(KEN, -Math.PI / 2); w.camTo(V(KEN.x - 1.75, 1.35, KEN.z + .55), V(KEN.x, 1.05, KEN.z), 38, 4); let t = -.7, n = 0, T0 = 1.25, res = 0, got = -9; const b0 = bar(w, T.kenTip); b0.show(false); const H = V(-.1, .98, .3), cup = V(-.1, 1.19, .3); m.goal = [{ p: V(0, 0, 0), h: V(0, -1, 0), e: V(1, -1, 0), c: .4, t: 0, k: 0 }, { p: H, h: V(0, .4, 1), e: V(-.7, -1, -.4), c: 1.5, t: 0, k: 1 }];
     const press = () => { if (res || t < 0) return; const q = t / T0; if (Math.abs(q - .86) < .105) { res = 1; got = w.t; n++; synthTone(1100 + n * 40, .05, 'square', .07); synthNoise(.03, .08, 1900, 1.2); w.ui.pill(T.kenGot(n - 1), 110, 700); } else { res = -1; synthTone(200, .16, 'triangle', .07, 120); } }; const end = () => { const rec = best('ken', n); w.endModal(); w.card(T.kenEnd(n, rec)); w.coin(chore('ken', Math.min(5, Math.ceil(n / 2)))); };
@@ -81,7 +82,7 @@ export function setupPlay(w: World) {
   }, () => !w.carry, 1.4, T.ken);
 
   // ======================================================== 地铁站的街头钢琴、终点站的老电视
-  w.inter('subway', () => placed.upiano ? w.S.piano : null, 1, 'note', () => { w.face(w.S.piano.clone().add(V(0, 0, -1))); void import('./instruments').then(m => m.openInstrument(w, 'piano', 'piano', () => { w.card(pick(T.pianoDone)); w.coin(chore('piano', 2, 1)); })); }, () => !w.carry, 1.4, T.piano);
+  w.inter('subway', () => placed.upiano ? w.S.piano : null, 1, 'note', () => { w.face(w.S.piano.clone().add(V(0, 0, -1))); void import('./instruments').then(m => m.openInstrument(w, 'piano', 'piano', notes => { const n = EARN.piano(notes); if (!n) return; w.card(pick(T.pianoDone)); w.coin(chore('piano', n, 1, 3)); })); }, () => !w.carry, 1.4, T.piano);
   let scr: { cv: HTMLCanvasElement; tx: THREE.CanvasTexture; rods: THREE.Group[] } | null = null, tune = -.9, sig = 0, chan = 0, scrT = 0, seen = 0;
   function tv() { const c = placed.crt; if (!c) return; const cv = document.createElement('canvas'); cv.width = 160; cv.height = 120; const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.magFilter = THREE.NearestFilter; const m = new THREE.Mesh(new THREE.PlaneGeometry(.4, .3), new THREE.MeshBasicMaterial({ map: tx, color: 0xffffff })); m.position.set(-.07, .3, .216); c.add(m); const rods = [-1, 1].map(s => { const r = toy('rabbit', () => w.A); r.position.set(s * .02, .57, -.02); c.add(r); return r; }); scr = { cv, tx, rods }; }
   function drawTv() {
@@ -102,7 +103,7 @@ export function setupPlay(w: World) {
   }, () => !w.carry, 1.3, T.tv);
 
   // ======================================================== 商店街：咖啡店拉花、唱片店听歌猜碟
-  w.inter('cafe', () => LAT, .8, 'hand', () => { if (!w.pay(PRICE.latte)) return; w.face(LAT.clone().add(V(0, 0, -1))); sheet(m => m.openLatte(w))(); }, () => !w.carry, 1.5, () => `${T.latte}　${PRICE.latte} 枚`); const LAT = V(-3.3, 0, -.75);
+  w.inter('cafe', () => LAT, .8, 'hand', sheet(m => { if (!w.pay(PRICE.latte)) return; w.face(LAT.clone().add(V(0, 0, -1))); m.openLatte(w); }), () => !w.carry, 1.5, () => `${T.latte}　${PRICE.latte} 枚`); const LAT = V(-3.3, 0, -.75);
   w.inter('record', () => GUESS, .95, 'phones', guess, () => !w.carry, 1.5, T.guess); const GUESS = V(3.2, 0, -1.3), COV = ['#ff7a5a', '#3aa0e0', '#ffc83a', '#8a6ae0', '#3ab88a', '#ff8ab8'];
   function guess() {
     w.face(GUESS.clone().add(V(1, 0, 0))); const all = Object.keys(BGM_FILES).sort(() => Math.random() - .5); let n = 0, ok = 0, id = all[0], opts: string[] = [], lock = 0; const box = el('iw-own', '', 'div', 'position:absolute;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:rgba(18,12,28,.42)'); w.host.appendChild(box);
@@ -116,8 +117,8 @@ export function setupPlay(w: World) {
   w.onEnter(() => { birds.length = 0; crumbs.length = 0; bags = 0; });
   w.inter('gugu', () => DV, 1.5, 'hand', () => {
     if (cool > 0) return; void loadToys().then(() => {
-      if (w.area !== 'gugu') return; cool = 1.1; bags++; const f = w.player.heading, tgt = w.me.clone().add(V(Math.sin(f) * 1.5, 0, Math.cos(f) * 1.5)); w.reach(); synthNoise(.1, .04, 4200, 1); for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(.014, 7, 5), new THREE.MeshLambertMaterial({ color: 0xf0cf90 })); const p = tgt.clone().add(V((Math.random() - .5) * 1.1, .012, (Math.random() - .5) * 1.1)), a = w.me.clone().add(V(0, 1, 0)); w.A!.root.add(m); w.tween(.45, k => { m.position.lerpVectors(a, p, k); m.position.y += Math.sin(k * Math.PI) * .3; }); crumbs.push(m); }
-      for (let i = 0; i < (bags === 1 ? 1 : 2) && birds.length < 11; i++) { const g = toy('pigeon', () => w.A), q = Math.random() * 6.28; g.scale.setScalar(.95 + Math.random() * .25); w.A!.root.add(g); const from = tgt.clone().add(V(Math.cos(q) * 7, 4.5, Math.sin(q) * 7)); g.position.copy(from); birds.push({ g, to: tgt.clone().add(V((Math.random() - .5) * 1.6, 0, (Math.random() - .5) * 1.6)), t: Math.random() * 2, fly: 1, from }); }
+      if (w.area !== 'gugu') return; cool = 1.1; bags++; const f = w.player.heading, tgt = w.me.clone().add(V(Math.sin(f) * 1.5, 0, Math.cos(f) * 1.5)); w.reach(); synthNoise(.1, .04, 4200, 1); for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(.014, 7, 5), new THREE.MeshLambertMaterial({ color: 0xf0cf90 })); const p = tgt.clone().add(V((Math.random() - .5) * 1.1, .012, (Math.random() - .5) * 1.1)), a = w.me.clone().add(V(0, 1, 0)); w.prop(m); w.tween(.45, k => { m.position.lerpVectors(a, p, k); m.position.y += Math.sin(k * Math.PI) * .3; }); crumbs.push(m); }
+      for (let i = 0; i < (bags === 1 ? 1 : 2) && birds.length < 11; i++) { const g = toy('pigeon', () => w.A), q = Math.random() * 6.28; g.scale.setScalar(.95 + Math.random() * .25); w.prop(g); const from = tgt.clone().add(V(Math.cos(q) * 7, 4.5, Math.sin(q) * 7)); g.position.copy(from); birds.push({ g, to: tgt.clone().add(V((Math.random() - .5) * 1.6, 0, (Math.random() - .5) * 1.6)), t: Math.random() * 2, fly: 1, from }); }
       w.card(bags === 1 ? T.doveCome[0] : bags === 3 ? T.doveCome[1] : bags === 5 ? T.doveCome[2] : bags >= 7 ? T.doveFull : ''); if (bags >= 7) { bags = 0; cool = 6; const day = 'dove'; if (doveDay !== day + o.clock?.d) { doveDay = day + o.clock?.d; w.coin(chore('dove', 3)); } }
     });
   }, () => !w.carry && cool <= 0, 1.5, T.dove);

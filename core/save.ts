@@ -3,6 +3,7 @@
 // 注意：「世界系统异常」警告是一次性的会话事件，绝不写进存档。
 // ============================================================
 import { useSyncExternalStore } from 'react';
+import { merge3, type Clash } from './merge';
 
 export type SkinId = 'skin1' | 'skin2' | 'skin3' | 'skin4' | 'skinNovus';
 export type Quality = 'high' | 'medium' | 'low';
@@ -62,17 +63,18 @@ const fresh = (): SaveData => ({
   seenScenes: [], pats: 0, settings: { ...DEFAULT_SETTINGS },
 });
 
+const read = (raw: string): SaveData => {
+  const d = JSON.parse(raw) as Partial<SaveData>;
+  const st = { ...DEFAULT_SETTINGS, ...(d.settings ?? {}) } as Settings;
+  // 旧版的 BGM 选择 → 随身听里的曲目（不自动播放，默认听场景配乐）
+  if (!d.settings?.player) st.player = { idx: st.bgmSel >= 0 && st.bgmSel < 10 ? st.bgmSel : 1, mode: 'seq', on: false };
+  return { ...fresh(), ...d, settings: st } as SaveData;
+};
 const load = (): SaveData => {
   const base = fresh();
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) {
-      const d = JSON.parse(raw) as Partial<SaveData>;
-      const st = { ...DEFAULT_SETTINGS, ...(d.settings ?? {}) } as Settings;
-      // 旧版的 BGM 选择 → 随身听里的曲目（不自动播放，默认听场景配乐）
-      if (!d.settings?.player) st.player = { idx: st.bgmSel >= 0 && st.bgmSel < 10 ? st.bgmSel : 1, mode: 'seq', on: false };
-      return { ...base, ...d, settings: st } as SaveData;
-    }
+    if (raw) return read(raw);
     // 迁移旧版本的零散键
     const oldSkin = localStorage.getItem('dousha3d_skin');
     if (oldSkin && ['skin1', 'skin2', 'skin3', 'skin4', 'skinNovus'].includes(oldSkin)) base.skin = oldSkin as SkinId;
@@ -87,10 +89,20 @@ let state: SaveData = load();
 const listeners = new Set<() => void>();
 let writeTimer: ReturnType<typeof setTimeout> | null = null;
 
+// 另一个标签页可能也写过盘：只把这一页改过的几格叠上去。内存里的不跟着换，免得正在玩的关卡因为换了皮肤之类重开
+let base = state, wiped = false;   // base：上次写盘时这一页的样子；wiped：刚清空过，整份换掉
+const clash: Clash = (p, b, m, t) => {
+  if (p === 'pats' || /^stats\/.+\/clears$/.test(p)) return (m ?? 0) + (t ?? 0) - (b ?? 0);
+  if (p === 'affection') return Math.max(0, Math.min(150, m + t - b));
+  if (/^reached/.test(p)) return Math.max(m, t);
+  if (/^stats\/.+\/(best|minDeaths)$/.test(p)) return Math.min(m ?? t, t ?? m);
+};
+const onDisk = () => { try { const raw = localStorage.getItem(KEY); return raw ? read(raw) : null; } catch { return null; } };
 const persist = () => {
   if (writeTimer) clearTimeout(writeTimer);
   writeTimer = setTimeout(() => {
-    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ }
+    const t = wiped ? null : onDisk();
+    try { localStorage.setItem(KEY, JSON.stringify(t ? merge3(base, state, t, clash) : state)); base = state; wiped = false; } catch { /* ignore */ }
   }, 120);
 };
 
@@ -118,7 +130,7 @@ export const addItems = (ids: string[]) => updateSave(d => {
 export const setSettings = (patch: Partial<Settings>) => updateSave(d => { d.settings = { ...d.settings, ...patch }; });
 export const resetSave = () => {
   const keepSettings = state.settings;
-  state = { ...fresh(), settings: keepSettings };
+  state = { ...fresh(), settings: keepSettings }; wiped = true;
   persist();
   listeners.forEach(l => l());
 };

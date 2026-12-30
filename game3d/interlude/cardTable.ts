@@ -107,8 +107,9 @@ export class CardTable {
     const mm = (e: PointerEvent) => { const r = h.dom.getBoundingClientRect(); this.mouse.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); this.lookM.copy(this.mouse); this.mouseY01 = (e.clientY - r.top) / r.height; };
     const md = (e: PointerEvent) => { if (e.target instanceof Element && e.target.closest('.tu-ic,.tu-mask')) return; mm(e); if (this.cam) { this.ray.setFromCamera(this.mouse, this.cam); if (e.button === 0) { const q = this.hitHot(); if (q) { q.click(); return; } } if (this.ext) { this.ext.click(this.ray, e.button); return; } } if (e.button !== 0) return; if (e.pointerType === 'touch') this.hover = this.cam ? this.hit() : null; this.click(); };
     const key = (d: boolean) => (e: KeyboardEvent) => { if (e.code === 'KeyW' || e.code === 'ArrowUp') this.keysUp = d; if (e.code === 'KeyS' || e.code === 'ArrowDown') this.keysDown = d; }, kd = key(true), ku = key(false);
-    window.addEventListener('pointermove', mm); window.addEventListener('pointerdown', md); window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
-    this.unbind = () => { window.removeEventListener('pointermove', mm); window.removeEventListener('pointerdown', md); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); };
+    const cm = (e: Event) => e.preventDefault();   // 右键是取消，别弹浏览器菜单
+    window.addEventListener('contextmenu', cm); window.addEventListener('pointermove', mm); window.addEventListener('pointerdown', md); window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
+    this.unbind = () => { window.removeEventListener('contextmenu', cm); window.removeEventListener('pointermove', mm); window.removeEventListener('pointerdown', md); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); };
   }
   private candleG: THREE.Group;
   /** 换一个游戏：桌布、坐姿高低 */
@@ -155,9 +156,12 @@ export class CardTable {
   headScreen(k: number) { const r = this.h.dom.getBoundingClientRect(); if (!k || !this.cam) return { x: r.width / 2, y: r.height * .56 }; const p = this.h.heads[k - 1].clone().add(V3(0, .05, 0)).project(this.cam), x = (p.x + 1) / 2 * r.width, y = (1 - p.y) / 2 * r.height; return { x: Math.max(90, Math.min(r.width - 90, x + (this.n < 3 ? r.height * .21 : 0))), y: Math.max(70, Math.min(r.height - 80, y - (this.n < 3 ? 0 : r.height * .13))) }; }
   /** 让第 k 个人可以被点：头顶一个往下指的小箭头 */
   pickSeat(k: number, plate: THREE.Object3D, done: () => void) {
-    const g = new THREE.Group(), m = new THREE.Mesh(new THREE.ConeGeometry(.026, .05, 4), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.3, .4), toneMapped: false })); m.rotation.x = Math.PI; g.add(m); if (k) g.position.copy(this.root.worldToLocal(this.h.heads[k - 1].clone())).add(V3(0, .27, 0)); else g.position.copy(plate.position).add(V3(0, .075, 0)); this.root.add(g); const y = g.position.y; let on = false;
-    const spec = { over: () => { if (k) this.focus(k, 700); }, click: done }, a = this.addHot(this.bodies[k], { ...spec, tick: (dt: number, h: boolean) => { on = h || this.hotOn?.o === plate; g.position.y = y + Math.sin(this.t * 6) * .008; g.scale.setScalar(on ? 1.5 : 1); m.rotation.y += dt * 2; } }), b = this.addHot(plate, spec); return () => { a(); b(); this.root.remove(g); };
+    const g = new THREE.Group(), m = new THREE.Mesh(new THREE.ConeGeometry(.026, .05, 4), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.3, .4), toneMapped: false })); m.rotation.x = Math.PI; g.add(m); if (k) g.position.copy(this.root.worldToLocal(this.h.heads[k - 1].clone())).add(V3(0, .27, 0)); else g.position.copy(plate.position).add(V3(0, .075, 0)); this.root.add(g); this.arrows.add(g); const y = g.position.y; let on = false;
+    const spec = { over: () => { if (k) this.focus(k, 700); }, click: done }, a = this.addHot(this.bodies[k], { ...spec, tick: (dt: number, h: boolean) => { on = h || this.hotOn?.o === plate; g.position.y = y + Math.sin(this.t * 6) * .008; g.scale.setScalar(on ? 1.5 : 1); m.rotation.y += dt * 2; } }), b = this.addHot(plate, spec); return () => { a(); b(); this.arrows.delete(g); this.root.remove(g); };
   }
+  private arrows = new Set<THREE.Object3D>();
+  /** 一局收场（打完或者中途走）：选人的箭头、能点的地方、谁趴着、轮到谁，都不带进下一局 */
+  tidy() { for (const g of this.arrows) this.root.remove(g); this.arrows.clear(); this.hots = []; this.hotOn = null; this.h.dom.style.cursor = ''; this.foc = null; this.turnK = -1; this.h.turn?.(-1); for (let k = 0; k < this.n; k++) { this.holding(k, 0); this.out(k, false); } }
   addHot(o: THREE.Object3D, h: Omit<Hot, 'o'>) { const q: Hot = { o, ...h }; this.hots.push(q); return () => { const i = this.hots.indexOf(q); if (i >= 0) this.hots.splice(i, 1); if (this.hotOn === q) this.hotOn = null; }; }
   private hitHot(): Hot | null { let b: Hot | null = null, d = 1e9; for (const h of this.hots) { const q = this.ray.intersectObject(h.o, true)[0]; if (q && q.distance < d) { d = q.distance; b = h; } } return b; }
   /** 给一个会动的东西配一片贴在桌上的软影子 */

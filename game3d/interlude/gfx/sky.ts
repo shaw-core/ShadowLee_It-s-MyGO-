@@ -94,7 +94,8 @@ void main(){ vec3 d = normalize(vD); vec3 c = skyGrad(d); float h = d.y; vec2 uv
   float s = dot(d, uSunDir); if (uSkyP.w > 0.) c += vec3(1.6, 1.1, .7) * uSkyP.w * (smoothstep(.9988, .9994, s) * 5. + pow(sat(s), 300.) * .9);
   if (uSkyP.z > 0.) { float m = dot(d, uMoon); float disc = smoothstep(.9990, .9992, m); vec3 md = d - uMoon * m; float cr = vnoise(md.xy * 160. + 3.) * .25; c = mix(c, vec3(1.35, 1.3, 1.1) * (1. - cr), disc * uSkyP.z); c += vec3(.35, .45, .8) * pow(sat(m), 220.) * .6 * uSkyP.z; }
   if (uMetA.w > 0. && h > 0.) { vec3 ab = uMetB.xyz - uMetA.xyz; float q = sat(dot(d - uMetA.xyz, ab) / max(dot(ab, ab), 1e-6)); float r = length(d - uMetA.xyz - ab * q); c += vec3(1.5, 1.8, 2.4) * uMetA.w * (smoothstep(.0045, .0, r) * pow(1. - q, 1.6) * 2.2 + smoothstep(.02, .0, r) * pow(1. - q, 3.) * .35); }
-  if (h > .0) { float v = 1. - pow(h, .62) * 1.04; vec4 k = texture2D(uCloud, vec2(uv.x * 2. + uScroll, v)); vec4 k2 = texture2D(uCloud, vec2(uv.x * 3. - uScroll * .6 + .37, v * .9 + .05)); float fade = smoothstep(.03, .14, h) * smoothstep(1., .62, h);
+  float v = 1. - pow(max(h, 0.), .62) * 1.04; vec2 gx = vec2(dFdx(uv.x), dFdx(v)), gy = vec2(dFdy(uv.x), dFdy(v)); gx.x -= floor(gx.x + .5); gy.x -= floor(gy.x + .5); // 正西边角度从 1 跳回 0：把这一跳从变化率里去掉，不然那一列会取到最糊的一层，天上一条竖缝
+  if (h > .0) { vec4 k = textureGrad(uCloud, vec2(uv.x * 2. + uScroll, v), gx * vec2(2., 1.), gy * vec2(2., 1.)); vec4 k2 = textureGrad(uCloud, vec2(uv.x * 3. - uScroll * .6 + .37, v * .9 + .05), gx * vec2(3., .9), gy * vec2(3., .9)); float fade = smoothstep(.03, .14, h) * smoothstep(1., .62, h);
     float a = sat(k.r * uSkyP.x) * fade; vec3 cc = mix(uCDark, uCLit, k.g * (.75 + .25 * sat(s))); cc += uFogSun * pow(sat(s), 4.) * (1. - k.r * .5) * .9; c = mix(c, cc, k2.b * .4 * fade * min(uSkyP.x, 1.)); c = mix(c, mix(cc, c, .12 + .35 * smoothstep(.3, .05, h)), a);
     if (uSkyP.x > 1.2) c = mix(c, mix(uCDark, uCLit, k2.g * .6 + .2), .55 * smoothstep(.0, .3, h)); }
   if (uBow.w > 0. && h > -.02) { float a = degrees(acos(clamp(dot(d, uBow.xyz), -1., 1.))), x = (a - 40.) / 3.4; vec3 b = clamp(1. - abs(vec3(x - .82, x - .5, x - .18)) * 3., 0., 1.) * step(0., x) * step(x, 1.); float x2 = (a - 50.) / 4.6; vec3 b2 = clamp(1. - abs(vec3(x2 - .18, x2 - .5, x2 - .82)) * 3., 0., 1.) * step(0., x2) * step(x2, 1.); c += (b * .95 + b2 * .28 + vec3(.05) * smoothstep(40., 30., a)) * uBow.w * smoothstep(-.02, .12, h) * vec3(1.05, .95, 1.1); }
@@ -109,7 +110,7 @@ export class Sky {
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;     // 最后画天空，前面挡住的像素就省了
   }
   bakeClouds(r: THREE.WebGLRenderer, size: number) {
-    this.rt = new THREE.WebGLRenderTarget(size, size / 2, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, depthBuffer: false });
+    this.rt ??= new THREE.WebGLRenderTarget(size, size / 2, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, depthBuffer: false });
     const s = new THREE.Scene(), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = vec4(position, 1.); }', fragmentShader: 'float sat(float x){ return clamp(x, 0., 1.); }\n' + CLOUD_FRAG })); s.add(q);
     const old = r.getRenderTarget(); r.setRenderTarget(this.rt); r.render(s, new THREE.Camera()); r.setRenderTarget(old); q.geometry.dispose(); (q.material as THREE.Material).dispose(); this.u.uCloud.value = this.rt.texture;
   }

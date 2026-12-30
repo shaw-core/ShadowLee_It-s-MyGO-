@@ -1,6 +1,7 @@
 // 站台上看得懂的字：时刻屏、出口牌、线路图、站名牌。画在画布上，贴到场景里留好的那几块牌子上。
 import * as THREE from 'three';
 import { STOP_NAME } from './labels';
+import { PRICE } from './eco';
 import { glyphImg, type Glyph } from './glyph';
 
 export const planeUv = (m: THREE.Mesh) => { m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox!, p = m.geometry.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv[i * 2] = (p.getX(i) - b.min.x) / (b.max.x - b.min.x); uv[i * 2 + 1] = (p.getY(i) - b.min.y) / (b.max.y - b.min.y); } m.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); };
@@ -37,7 +38,7 @@ export function way(s: Sign, t: string, en: string, arrow: 'up' | 'down' | '', b
 }
 /** 售票机上面的线路图 */
 export function lineMap(s: Sign, stops: Stop[]) {
-  s.draw('map', (g, W, H) => { g.fillStyle = '#fffaf0'; g.fillRect(0, 0, W, H); g.fillStyle = '#ff8a1f'; g.fillRect(0, 0, W * .155, H); g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.textAlign = 'center'; g.font = F(H * .25); g.fillText('线路图', W * .077, H * .34); g.font = F(H * .15, 700); g.fillText('每站 1 枚熊猫币', W * .077, H * .68);
+  s.draw('map', (g, W, H) => { g.fillStyle = '#fffaf0'; g.fillRect(0, 0, W, H); g.fillStyle = '#ff8a1f'; g.fillRect(0, 0, W * .155, H); g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.textAlign = 'center'; g.font = F(H * .25); g.fillText('线路图', W * .077, H * .34); g.font = F(H * .15, 700); g.fillText(`一张票 ${PRICE.ticket} 枚`, W * .077, H * .68);
     const X = (i: number) => W * (.225 + i * .69 / (stops.length - 1)), y = H * .42; g.fillStyle = '#ff8a1f'; g.fillRect(X(0), y - H * .045, X(stops.length - 1) - X(0), H * .09); stops.forEach((q, i) => { icon(g, q.g, INK, X(i), y, H * .27); icon(g, q.g, q.c, X(i), y, H * .24); g.fillStyle = INK; g.font = F(H * .2); g.fillText(STOP_NAME[q.id], X(i), H * .85); if (!i) { g.fillStyle = '#ff4f6d'; g.font = F(H * .13); g.fillText('▼ 现在在这里', X(i), H * .075); } }); });
 }
 /** 对面墙上的站名牌 */
