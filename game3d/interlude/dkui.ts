@@ -43,6 +43,8 @@ const CSS = `
 .dk-slot{position:relative;width:62px;height:56px;display:grid;place-items:center;background:${C.INK};clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%)}
 .dk-slot.on{background:${C.CREAM}}
 .dk-k{position:absolute;left:-3px;top:-12px;z-index:2;min-width:24px;height:22px;padding:0 6px;display:grid;place-items:center;background:${C.LEMON};color:${C.INK};font:900 13px system-ui;transform:skewX(-10deg);box-shadow:2px 2px 0 ${C.INK}}
+.dk-tap{pointer-events:auto;touch-action:none;cursor:pointer;transition:transform .08s}.dk-tap:active{transform:scale(.9)}.dk-sw{min-width:62px;padding:8px 12px;text-align:center;background:${C.INK};color:${C.CREAM};font:900 13px/18px system-ui;clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%)}.dk-sw.on{background:${C.LEMON};color:${C.INK}}
+@media (max-aspect-ratio:1/1){.dk-bd{bottom:100px!important}}
 .dk-l{margin-top:3px;text-align:center;font:800 11px/17px system-ui;background:rgba(28,21,48,.72);transform:skewX(-10deg);padding:0 4px}
 .dk-boss{display:flex;align-items:center;gap:0;width:100%}
 .dk-boss .av{width:50px;height:50px;flex-shrink:0;background:${C.INK};clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);display:grid;place-items:center;overflow:hidden;margin-right:-7px;z-index:1}

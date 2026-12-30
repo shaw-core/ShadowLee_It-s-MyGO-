@@ -20,7 +20,7 @@ export function loadRecords(): CardRecords { try { return JSON.parse(localStorag
 export function addRecord(r: MatchRec) { const rec = loadRecords(); rec.matches.push(r); rec.matches = rec.matches.slice(-200); try { localStorage.setItem(KEY, JSON.stringify(rec)); } catch { /* 无痕 */ } }
 
 const CSS = `
-.cm{position:absolute;inset:0;z-index:40;pointer-events:auto;overflow:hidden;user-select:none;font-family:"Klee One","KaiTi",system-ui,sans-serif;color:${C.CREAM};background:linear-gradient(100deg,rgba(28,21,48,.95) 0 46%,rgba(28,21,48,.35) 46.2% 100%);animation:cmF .2s}
+.cm{position:absolute;inset:0;z-index:34;pointer-events:auto;overflow:hidden;user-select:none;font-family:"Klee One","KaiTi",system-ui,sans-serif;color:${C.CREAM};background:linear-gradient(100deg,rgba(28,21,48,.95) 0 46%,rgba(28,21,48,.35) 46.2% 100%);animation:cmF .2s}
 .cm *{box-sizing:border-box}
 .cm::before{content:"";position:absolute;left:-6%;top:-10%;width:60%;height:130%;background:radial-gradient(circle,rgba(255,79,109,.35) 1.7px,transparent 2.1px) 0 0/13px 13px;transform:skewX(-10deg);clip-path:polygon(0 0,100% 0,80% 100%,0 100%)}
 .cm h2{position:absolute;left:4.5%;top:6%;margin:0;font:900 clamp(34px,5.6vw,72px)/1 "Klee One",system-ui;background:${C.CORAL};color:#fff;padding:12px 46px 15px 30px;transform:rotate(-3.5deg);clip-path:polygon(12px 0,100% 7px,calc(100% - 24px) 100%,0 calc(100% - 7px));animation:cmS .3s both}

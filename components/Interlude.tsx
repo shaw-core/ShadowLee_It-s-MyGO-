@@ -84,7 +84,8 @@ export const Memory: React.FC<{ index: number; onExit: () => void }> = ({ index,
       {/* 随身听：间章里也能随时掏出来（按 M 或点这里） */}
       {entered && (
         <button aria-label="随身听（M）" title="随身听（M）" onPointerDown={e => e.stopPropagation()} onClick={e => { e.currentTarget.blur(); openWalkman(); }}
-          className="absolute top-3 right-14 z-40 w-9 h-9 rounded-full bg-black/35 text-white grid place-items-center hover:bg-black/50 transition-colors">
+          style={{ right: 'var(--iw-corner, 56px)' }}
+          className="absolute top-3 z-40 w-9 h-9 rounded-full bg-black/35 text-white grid place-items-center hover:bg-black/50 transition-colors">
           <Headphones size={16} />
         </button>
       )}

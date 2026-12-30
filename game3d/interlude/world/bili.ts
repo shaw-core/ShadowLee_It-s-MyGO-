@@ -6,7 +6,7 @@
 // 视频网页右边的推荐、「李豆沙的投稿」里的列表是在当前页里换的，点了直接换台，所以想随便逛就从「逛逛」进去。
 import * as THREE from 'three';
 import { V, D2R, type World } from './main';
-import { el, C } from './ui';
+import { el, C, isTouch } from './ui';
 import { BILI } from './texts';
 import { CATALOG } from './bilicat';
 import { outdoor, saveOutdoor } from '../outdoor/state';
@@ -34,6 +34,7 @@ const HUE = ['#ff6a9a', '#5ab0ff', '#ffb02e', '#8a6aff', '#3ac8a0', '#ff7a4a'];
 /** 每块屏幕是哪个 dyn 网格 */
 const DYN = { tv: ['house', 'tvScreen'], cinema: ['base', 'screen'], live: ['backstage', 'screen'] } as const;
 const G = {
+  out: '<path d="M22 8h10v10M32 8L18 22M16 10H8v22h22v-8"/>',
   home: '<path d="M6 19L20 7l14 12M10 17v16h20V17"/>', find: '<circle cx="17" cy="17" r="10"/><path d="M25 25l9 9"/>', wall: '<path d="M6 7h11v11H6zM23 7h11v11H23zM6 23h11v11H6zM23 23h11v11H23z"/>', hot: '<path d="M20 5c2 7 10 9 10 18a10 10 0 01-20 0c0-4 2-6 4-9 1 3 2 4 4 5 0-6 0-9 2-14z"/>', live: '<circle cx="20" cy="20" r="3.4"/><path d="M11 10a14 14 0 000 20M29 10a14 14 0 010 20"/>',
   star: '<path d="M20 5l4.6 10 11 1.2-8.2 7.4 2.3 10.9L20 29l-9.7 5.5 2.3-10.9L4.4 16.2l11-1.2z"/>', prev: '<path d="M25 8L12 20l13 12"/>', next: '<path d="M15 8l13 12-13 12"/>', near: '<path d="M7 15V7h8M33 15V7h-8M7 25v8h8M33 25v8h-8"/>', back: '<path d="M7 20v11h26V20M12 20v-7h16v7M7 31v4M33 31v4"/>', full: '<rect x="5" y="9" width="30" height="22" rx="3"/><path d="M17 15l8 5-8 5z"/>', page: '<rect x="5" y="7" width="30" height="26" rx="3"/><path d="M5 15h30M22 21h8M22 27h8M10 20h7v8h-7z"/>', off: '<path d="M20 6v13M12 11a12 12 0 1016 0"/>', paste: '<path d="M12 9H8v25h24V9h-4M14 6h12v7H14zM14 21h12M14 27h8"/>',
 };
@@ -89,7 +90,7 @@ export function openScreen(w: World, kind: Screen, o: { seat?: Seat; closed?: ()
 
   // ---------------------------------------------------------------- 屏幕里的东西
   const lay = el('bl iw-modal'), css = document.createElement('style'); css.textContent = CSS; const port = el('bl-s'), wall = el('bl-w'), gloss = el('bl-g'); lay.append(css, port, bar); port.append(wall, gloss); w.host.appendChild(lay);
-  let LW = 1280, LH = 720; const size = () => { const r = w.host.getBoundingClientRect(); LW = Math.round(Math.max(1160, Math.min(1600, r.width * .9))); LH = Math.round(LW * H / W); port.style.width = LW + 'px'; port.style.height = LH + 'px'; wall.style.transform = `scale(${LW / 1280},${LH / 720})`; }; size(); addEventListener('resize', size);
+  let LW = 1280, LH = 720; const size = () => { const r = w.host.getBoundingClientRect(); LW = Math.round(isTouch() ? Math.max(640, Math.min(1280, r.width * .94)) : Math.max(1160, Math.min(1600, r.width * .9))); /* 手机上按真实大小放，播放器自己的按钮才点得着 */ LH = Math.round(LW * H / W); port.style.width = LW + 'px'; port.style.height = LH + 'px'; wall.style.transform = `scale(${LW / 1280},${LH / 720})`; }; size(); addEventListener('resize', size);
   const place = () => { const r = w.host.getBoundingClientRect(), P = (sx: number, sy: number) => { const q = face.clone().addScaledVector(rt, sx * W / 2); q.y += sy * H / 2; q.project(cam); return [(q.x + 1) / 2 * r.width, (1 - q.y) / 2 * r.height]; }; port.style.transform = quad(LW, LH, [P(-1, 1), P(1, 1), P(1, -1), P(-1, -1)]); };
   let frame: HTMLIFrameElement | null = null, cur: string | null = null, plain = true, sel = 0, input: HTMLInputElement | null = null, told = false; const loud = (on: boolean) => { score.duckBy('mv', on); walkman.suppress(on, 'bili'); if (kind !== 'live') dimT = on ? (kind === 'cinema' ? .16 : .72) : 1; };
   let dim = 1, dimT = 1;
@@ -113,8 +114,10 @@ export function openScreen(w: World, kind: Screen, o: { seat?: Seat; closed?: ()
   }
   function web(k: Web) { cur = null; show(WEB[k]); nearTo = 1; if (k !== 'dousha') drag(); }
   /** 这几张网页里的卡片点了没反应，告诉怎么看 */
-  const drag = () => { if (told || matchMedia('(pointer:coarse)').matches) return; told = true; w.ui.pill(BILI.drag, 120, 7000); };
-  function play(it: Item) { cur = it.id; mem.rec = [it, ...mem.rec.filter(x => x.id !== it.id)].slice(0, 8); saveOutdoor(); show(plain || isLive(it.id) ? player(it.id) : page(it.id)); }
+  const drag = () => { if (told || isTouch()) return; told = true; w.ui.pill(BILI.drag, 120, 7000); };
+  function play(it: Item) { cur = it.id; mem.rec = [it, ...mem.rec.filter(x => x.id !== it.id)].slice(0, 8); saveOutdoor(); show(plain || isLive(it.id) ? player(it.id) : page(it.id)); phone(); }
+  /** 手机上 B 站的播放器不会自己开始放，黑屏上只有一个小图标：先凑近，再说一声 */
+  let hinted = 0; const phone = () => { if (!isTouch()) return; nearTo = 1; tools(); if (hinted++ < 2) w.ui.pill(BILI.tap, 74, 6500); };
   function toWall() { clear(); cur = null; wall.style.display = ''; loud(false); draw(); tools(); }
   /** 输入框：写字就搜索，贴链接就直接放 */
   function ask() { if (frame) toWall(); if (input) { input.focus(); return; } const q = el('bl-in', '', 'input') as HTMLInputElement; q.placeholder = BILI.type; q.spellcheck = false; const tip = el('bl-n', BILI.typeTip); wall.append(q, tip); input = q; q.focus(); nearTo = 1; const drop = () => { q.remove(); tip.remove(); input = null; }; const go = () => { const id = parseBili(q.value); if (id) got(id); else if (q.value.trim()) { cur = null; show(find(q.value)); drag(); } }; let was = 0; q.oninput = () => { const id = parseBili(q.value), much = q.value.length - was > 3; was = q.value.length; if (id && (much || /^BV/.test(id))) go(); /* 贴进来的直接放。av 号和直播间号有长有短，手打的等回车 */ }; q.onclick = e => e.stopPropagation(); q.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter' && !e.isComposing) go(); if (e.key === 'Escape') drop(); }; }
@@ -129,11 +132,12 @@ export function openScreen(w: World, kind: Screen, o: { seat?: Seat; closed?: ()
     bar.innerHTML = ''; const B = (g: string, t: string, c: string, f: () => void, fill = 'none') => { const b = el('', `${svg(g, 26).replace('fill="none"', `fill="${fill}"`)}<span>${t}</span>`, 'button', `background:${c}`) as HTMLButtonElement; b.onclick = () => { synthTone(700, .03, 'square', .02); f(); }; bar.appendChild(b); };
     if (frame) B(G.wall, BILI.wall, C.CREAM, toWall); else if (pages() > 1) { B(G.prev, BILI.prev, C.CREAM, () => flip(-1)); B(G.next, BILI.next, C.CREAM, () => flip(1)); } B(G.find, BILI.find, '#9fe6cf', ask); B(G.paste, BILI.paste, '#ffc6d8', clip);
     if (cur) { const id = cur, on = mem.fav.some(x => x.id === id); B(G.star, on ? BILI.unfav : BILI.fav, C.LEMON, () => { mem.fav = on ? mem.fav.filter(x => x.id !== id) : [...[...mem.rec, ...SHELF].filter(x => x.id === id).slice(0, 1), ...mem.fav].slice(0, 12); saveOutdoor(); tools(); }, on ? '#ff4f6d' : 'none'); if (!isLive(id)) B(plain ? G.page : G.full, plain ? BILI.page : BILI.full, '#d8c8ff', () => { plain = !plain; show(plain ? player(id) : page(id)); }); }
+    if (cur && isTouch()) { const id = cur; B(G.out, BILI.go, '#9fd8ff', () => { window.open(page(id), '_blank', 'noopener'); }); }   // 播放器放不出来时的退路
     B(nearTo ? G.back : G.near, nearTo ? (o.seat ? BILI.sit : BILI.far) : BILI.near, '#ffe28a', () => lean(!nearTo)); B(G.off, BILI.off, C.CORAL, () => w.endModal());
   }
 
   draw(); tools(); o.swap?.(scr); if (kind === 'live') scr.visible = true;
-  w.setModal({ hud: false, music: undefined, calm: false, update: dt => { if (Math.abs(dim - dimT) > .002) { dim += Math.sign(dimT - dim) * Math.min(Math.abs(dimT - dim), dt / 2.2); w.stage.light(w.stage.mode, { lamp: dim } as any); } }, press: () => { if (!frame && !input) ok(); }, esc: () => { if (nearTo && frame) lean(false); else w.endModal(); },
+  w.setModal({ hud: false, music: undefined, calm: false, update: dt => { if (Math.abs(dim - dimT) > .002) { dim += Math.sign(dimT - dim) * Math.min(Math.abs(dimT - dim), dt / 2.2); w.stage.light(w.stage.mode, { lamp: dim } as any); } }, press: () => { if (!frame && !input) ok(); }, out: () => w.endModal(), esc: () => { if (nearTo && frame) lean(false); else w.endModal(); },
     key: (c, d) => { if (!d) return false; if (c === 'KeyZ') { lean(!nearTo); return true; } if (frame) return false; const N = tiles().length; if (c === 'ArrowLeft' || c === 'KeyA') { if (sel) sel--; else { flip(-1, 11); return true; } } else if (c === 'ArrowRight' || c === 'KeyD') { if (sel < N - 1) sel++; else { flip(1); return true; } } else if (c === 'ArrowUp' || c === 'KeyW') sel = Math.max(0, sel - 4); else if (c === 'ArrowDown' || c === 'KeyS') sel = Math.min(N - 1, sel + 4); else return false; synthTone(700, .03, 'square', .02); draw(); return true; },
     end: () => { removeEventListener('paste', onPaste); removeEventListener('resize', size); clear(); score.duckBy('mv', false); walkman.suppress(false, 'bili'); lay.remove(); if (dim < 1) { const d0 = dim; w.tween(1.2, q => w.stage.light(w.stage.mode, { lamp: d0 + (1 - d0) * q } as any)); } w.modalCam = null; w.player.place(me0, head0, yaw0); w.player.camera(0); w.dousha.play('Idle_Loop', { fade: .2 }); o.swap?.(null); o.closed?.(); } });
   w.modalCam = setCam; setCam(cam, 0);

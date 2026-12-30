@@ -4,7 +4,7 @@ import { EARN, PRICE, firstWin } from '../world/eco';
 import * as THREE from 'three';
 import { synthNoise, synthOut, synthTone } from '../../../core/audio';
 import type { World } from '../world/main';
-import { C, el, isTouch, note } from '../world/ui';
+import { C, el, EXIT, isTouch, note } from '../world/ui';
 import { glyph } from '../world/glyph';
 import { outdoor, saveOutdoor } from '../outdoor/state';
 import { texOf, Track, TRACKS } from './track';
@@ -21,7 +21,7 @@ const CSS = `
 .rc-tk.on{background:var(--k)!important;color:${C.INK}!important;transform:translateX(3.4vw) scale(1.05)}
 .rc-op{position:absolute;left:4vw;bottom:15.5vh;width:33vw;display:flex;flex-direction:column;gap:1.8vh}.rc-rw{display:flex;gap:9px;transform:skewX(-7deg)}.rc-rw button{height:min(48px,6.4vh);flex:1;background:#352c52;font-size:min(18px,1.5vw);transition:transform .13s}.rc-rw button.on{background:var(--k);color:${C.INK};transform:translateY(-5px)}.rc-rw .pt{flex:none;width:min(48px,3.6vw);background:var(--k)}.rc-rw .pt.on{outline:4px solid ${C.CREAM}}
 .rc-go{position:absolute!important;left:4vw;bottom:5vh;width:31vw;height:8vh;background:${C.LEMON}!important;color:${C.INK}!important;font-size:min(32px,2.7vw)!important;transform:skewX(-7deg);box-shadow:7px 7px 0 var(--c);display:flex!important;align-items:center;justify-content:center;gap:12px;transition:transform .12s}.rc-go:hover{transform:skewX(-7deg) scale(1.04)}
-.rc-x{position:absolute!important;right:14px;top:14px;width:44px;height:44px;background:${C.INK}!important;display:grid!important;place-items:center;z-index:9}
+.rc-x{z-index:9}
 .rc-best{position:absolute;right:4vw;bottom:6vh;background:${C.INK};padding:10px 26px;font-size:22px;transform:rotate(-3deg);box-shadow:6px 6px 0 var(--c)}
 .rc-pos{position:absolute;left:3vw;top:3vh;font-size:min(15vh,11vw);line-height:.86;transform:rotate(-6deg);-webkit-text-stroke:min(1.3vh,10px) ${C.INK};paint-order:stroke fill;color:${C.LEMON}}.rc-pos small{font-size:.38em;color:${C.CREAM}}
 .rc-info{position:absolute;right:76px;top:2.4vh;display:flex;gap:10px;transform:skewX(-8deg);font-size:min(22px,2.6vw)}.rc-info span{background:${C.INK};padding:7px 18px;font-variant-numeric:tabular-nums}.rc-info .a{background:var(--c);color:${C.INK}}
@@ -134,7 +134,7 @@ export function openRacer(w: World, free: boolean) {
   const show = (dt: number, r: Rider, wide: number) => { orbit += dt * .22; const c = r.car.root.position, port = cam.aspect < 1; r.car.hide.forEach(o => o.visible = true); r.car.paws.visible = false; const side = port ? 0 : wide, D = port ? 8.2 : 6.6, a = r.yaw + .75 + Math.sin(orbit) * .55; eye.set(c.x + Math.sin(a) * D, c.y + 1.75, c.z + Math.cos(a) * D); const rx = Math.cos(a), rz = -Math.sin(a); look.set(c.x - rx * side, c.y + (port ? -.9 : .75), c.z - rz * side); fov = 44; cam.position.copy(eye); cam.lookAt(look); };
 
   // -------------------------------------------------- 屏幕上的字
-  const back = el('iw-btn rc-x', glyph('close', C.CREAM, C.INK, 22), 'button'), scr = el(), spd = el('rc-spd'); back.onclick = () => esc(); root.append(spd, scr, back); let hud: { pos: HTMLElement; lap: HTMLElement; time: HTMLElement; last: HTMLElement; map: HTMLCanvasElement; sp: HTMLCanvasElement; hint: HTMLElement } | null = null, posN = 0, msgT = 0, msg: HTMLElement | null = null;
+  const back = el('iw-btn iw-ex rc-x', EXIT(), 'button'), scr = el(), spd = el('rc-spd'); back.onclick = () => esc(); root.append(spd, scr, back); let hud: { pos: HTMLElement; lap: HTMLElement; time: HTMLElement; last: HTMLElement; map: HTMLCanvasElement; sp: HTMLCanvasElement; hint: HTMLElement } | null = null, posN = 0, msgT = 0, msg: HTMLElement | null = null;
   const say = (s: string, sec = 1.6) => { msg?.remove(); msg = el('rc-msg'); msg.textContent = s; root.appendChild(msg); msgT = sec; };
   const pickUi = () => {
     state = 'pick'; scr.innerHTML = ''; spd.style.opacity = '0'; msg?.remove(); const L = el('rc-ls'), op = el('rc-op'), go = el('rc-go', `${free ? '' : glyph('coin', C.INK, C.LEMON, 30) + PRICE.race}开始`, 'button'), best = el('rc-best'); scr.append(el('rc-l'), L, op, go, best); go.onclick = () => start();

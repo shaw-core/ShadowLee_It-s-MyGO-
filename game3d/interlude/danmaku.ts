@@ -5,6 +5,7 @@
 //   · WASD 移动；主武器自动往前打（开局三选一：星星 / 激光 / 音波）
 //   · Q / 右键：次元转移——把画面里所有弹幕送去漫画次元，几秒后才回来（回来之前碰不到你）
 //   · 空格：开麦（清屏）；J / K：技能；Shift：慢速；V / Tab：第一人称驾驶舱
+//   · 手机：手指拖动走位，左下角的牌点一下就放；「慢速」「视角」是牌上面的两个小按钮
 // 一局 = 三层，每层随机抽一个章节，在连着线的节点地图上选路，最后是随机的 Boss（打之前打之后有对话）。
 // 路上的选择决定第三层去哪、走到哪个结局（见 danmakuData.ts 开头）。
 // 发育：道具（可叠加）、藏品（永久被动）、主武器满级 + 对应藏品进化、同标签凑 3 件触发流派加成。
@@ -20,6 +21,7 @@ import { KIMO_FANS, fanAvatar } from './kimoFans';
 import type { Api } from './danmakuData';
 import { WEAPONS, WeaponId, ITEMS, ITEM, ItemDef, SETS, Tag, EVENTS, EventDef, C, BossDef, FoeType, EventId, NodeKind, MapNode, Stage, STAGES, Chapter, CHAPTERS, AFTER, RIVALS, LETTERS_NEED, NOTES_NEED, NOISE_MAX, makeFloor, DIFFS, DiffId, rivalBoss } from './danmakuData';
 import { Line, PROLOGUE, INTRO, TALK, ENDINGS, LOSE, VISITS, VISIT_ALT, LETTERS, PILOT, HANDOVER } from './danmakuTalk';
+import { EXIT, isTouch } from './world/ui';
 import { sceneStyles, talk, Say, Face, mapView, noiseBar, letterView, endingView, endPic, talkPic, hdPic, small } from './dkscene';
 
 export const W = 1100, H = 900;              // 场地变大：Kimo熊 在上面，豆沙在下面，中间留出走位空间
@@ -78,6 +80,14 @@ const TIP_CSS = 'position:absolute;left:50%;bottom:22%;transform:translateX(-50%
 const mkCard = (row: HTMLElement, color: string, html: string, dim = 1) => card(row, color, html, () => {}, dim);
 const RARITY_COLOR = ['', '#c9b8a6', '#6fa6ee', '#ffb02e'];
 
+/** 手机：船跟着手指走。手指划过一个屏幕高，船走 DRAG 个单位（竖屏镜头更远，×1.5）；最快是键盘的 DRAG_SP 倍，手指最多领先船 LEAD，免得回手的时候船还在往前冲 */
+const DRAG = 1200, DRAG_SP = 2.2, LEAD = 220;
+/** 说明里写的是键盘按键，手机上换成屏幕上的按钮 */
+if (isTouch()) {
+  const hand = (t: string) => t.replace(/再按 E 切回来/g, '再点一次切回来').replace(/按 E 切成/g, '点左下角第一张牌切成').replace(/按住 Shift 时/g, '开着「慢速」时').replace(/按住 Shift /g, '开着「慢速」');
+  for (const o of [...Object.values(WEAPONS), ...ITEMS, ...Object.values(DIFFS)]) o.text = hand(o.text);
+}
+
 export interface RunResult { won: boolean; gifts: number; peak: number; }
 export type ReactKind = 'hit' | 'bomb' | 'dodge' | 'kill' | 'graze' | 'boss' | 'phase' | 'win' | 'lose' | 'heal' | 'gift' | 'skill' | 'event' | 'warp';
 export interface StreamHooks { react?(k: ReactKind): void; layer?(l: 0 | 1): void; heat?(viewers: number): void; view?(): void; /** 选好的对手（没有就随机） */ rival?(): string | null; /** 对手的头像 */ face?(who: string): string; /** 谁坐在船上 */ pilot?(): string; /** 能来连麦的人 */ guests?(): string[]; /** 把这个人的模型请进来 */ invite?(who: string): Promise<unknown>; }
@@ -88,6 +98,8 @@ export class StreamRun {
   private tip!: HTMLDivElement;
   private raf = 0; private last = 0; private running = true; paused = true;
   private keys = new Set<string>();
+  /** 手机：正在拖船的那根手指（x、y 是上一次的位置，tx、ty 是船要去的地方）；slowOn 是「慢速」开关 */
+  private touch = isTouch(); private finger: { id: number; x: number; y: number; tx: number; ty: number } | null = null; private slowOn = false; private under = false;
   // ---- 玩家 ----
   px = W / 2; py = H - 90;
   hp = 3; maxHp = 3; shield = 0; private bombs = 2; inv = 0;
@@ -240,9 +252,22 @@ export class StreamRun {
     this.hud.spell = div(r, 'display:none'); this.hud.spell.className = 'dk-spell';
     this.hud.banner = div(r, 'position:absolute;inset:0;z-index:6;display:none;pointer-events:none');
     this.tip = div(r, TIP_CSS);
-    const ex = div(r, 'position:absolute;right:12px;top:10px;width:40px;height:40px;background:#1c1530;clip-path:polygon(6px 0,100% 3px,calc(100% - 5px) 100%,0 calc(100% - 4px));display:grid;place-items:center;cursor:pointer;z-index:13;pointer-events:auto',   // 压在选择面板（10、12）上面、对话（15）下面
-      '<svg viewBox="0 0 20 20" width="16" height="16"><path d="M4 4l12 12M16 4L4 16" stroke="#fff6e6" stroke-width="3.2" stroke-linecap="round"/></svg>');
+    const ex = div(r, 'z-index:13', EXIT()); ex.className = 'iw-ex';   // 压在选择面板（10、12）上面、对话（15）下面
     ex.addEventListener('click', () => { this.quit = true; this.finish(false); });
+    if (this.touch) this.buildTouch();
+  }
+  /** 手机：整个屏幕都能拖船，左下角的牌点一下就放 */
+  private buildTouch() {
+    const pad = div(this.root, 'position:absolute;inset:0;z-index:1;pointer-events:auto;touch-action:none');
+    pad.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (this.finger) return; this.finger = { id: e.pointerId, x: e.clientX, y: e.clientY, tx: this.px, ty: this.py }; try { pad.setPointerCapture(e.pointerId); } catch { /* 有的浏览器不给 */ } });
+    pad.addEventListener('pointermove', e => {
+      const f = this.finger; if (!f || e.pointerId !== f.id) return; const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY; if (this.paused) return;
+      const w = this.root.clientWidth, h = this.root.clientHeight || 1, k = DRAG / h * (w < h ? 1.5 : 1) * (this.slowOn ? 0.45 : 1);
+      f.tx = clamp(clamp(f.tx + dx * k, this.px - LEAD, this.px + LEAD), 16, W - 16); f.ty = clamp(clamp(f.ty + dy * k, this.py - LEAD, this.py + LEAD), 80, H - 24);
+    });
+    const up = (e: PointerEvent) => { if (this.finger?.id === e.pointerId) this.finger = null; }; pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up); pad.addEventListener('lostpointercapture', up);
+    this.hud.extra = div(this.root, 'position:absolute;left:18px;bottom:100px;display:flex;gap:8px;z-index:3'); this.hud.build.style.pointerEvents = 'none'; this.hud.build.classList.add('dk-bd');
+    for (const k of ['bottom', 'extra']) this.hud[k].addEventListener('pointerdown', e => { const b = (e.target as Element).closest('[data-k]'); if (!b) return; e.preventDefault(); e.stopPropagation(); this.doKey(b.getAttribute('data-k')!); });
   }
   private bossFace(b: { def: BossDef; ci: number }) { const d = b.def; return d.who ? this.hooks.face?.(d.who) ?? '' : d.kimo ? talkPic(b.ci >= 2 ? 'kimo_grin' : 'kimo_normal') : d.look || d.gear ? talkPic(d.look ?? 'bear_' + d.gear) : fanAvatar(d.fan).toDataURL(); }
   // ---- 对话：把 [谁, 表情, 话] 变成立绘 ----
@@ -272,9 +297,10 @@ export class StreamRun {
     set('top', `<div class="dk-live"><u></u><img src="${iconURL('eye', 'none')}" style="width:22px;filter:brightness(0) invert(1)"/>${Math.round(this.viewers)}</div><div class="dk-hp">${Array.from({ length: Math.max(this.maxHp, this.hp) }, (_, i) => heart(i < this.hp)).join('')}${this.shield ? `<img src="${iconURL('shield', 'none')}" style="width:21px"/>`.repeat(Math.min(5, this.shield)) : ''}</div><div class="dk-coin"><img src="${iconURL('paw', 'none')}" style="width:20px"/>${this.gifts}</div>`);
     const steps = this.map.map((_, i) => `<span style="width:${i === this.map.length - 1 ? 26 : 14}px;height:9px;transform:skewX(-20deg);background:${i < this.step ? '#ffd21f' : i === this.step ? '#fff6e6' : 'rgba(28,21,48,.6)'}"></span>`).join('');
     set('wave', `<span style="margin-right:7px">${FLOOR[this.act]} · ${this.chapter.name}</span>${steps}`); set('noise', noiseBar(this.noise));
-    const slot = (key: string, inner: string, on: boolean, label: string, cd = 0, max = 1) => `<div><div style="position:relative"><b class="dk-k">${key}</b><div class="dk-slot${on ? ' on' : ''}">${inner}${cd > 0 ? `<div style="position:absolute;inset:0;background:linear-gradient(0deg,rgba(28,21,48,.78) ${Math.round(cd / max * 100)}%,transparent 0)"></div>` : ''}</div></div><div class="dk-l">${label || '&nbsp;'}</div></div>`, ic = (k: IconKind, w = 36) => `<img src="${iconURL(k, 'none')}" style="width:${w}px"/>`;
+    const slot = (key: string, inner: string, on: boolean, label: string, cd = 0, max = 1) => `<div${this.touch ? ` class="dk-tap" data-k="${key === '␣' ? 'Space' : 'Key' + key}"` : ''}><div style="position:relative">${this.touch ? '' : `<b class="dk-k">${key}</b>`}<div class="dk-slot${on ? ' on' : ''}">${inner}${cd > 0 ? `<div style="position:absolute;inset:0;background:linear-gradient(0deg,rgba(28,21,48,.78) ${Math.round(cd / max * 100)}%,transparent 0)"></div>` : ''}</div></div><div class="dk-l">${label || '&nbsp;'}</div></div>`, ic = (k: IconKind, w = 36) => `<img src="${iconURL(k, 'none')}" style="width:${w}px"/>`;
     const w = WEAPONS[this.weapon], badge = (t: string, c = '#ff4f6d') => `<span style="position:absolute;right:9px;bottom:2px;background:${c};color:#fff;font:900 11px system-ui;padding:1px 5px;transform:skewX(-10deg)">${t}</span>`, sk = (i: number) => { const q = this.skills[i]; return slot('JK'[i], q ? ic(SKILL[q].icon) : '', !!q, q ? SKILL[q].name : '', this.skillCd[i], q ? SKILL[q].cd * this.cdMul : 1); };
     set('bottom', slot('E', ic(w.icon) + badge(this.evolved ? '★' : 'Lv' + this.wlv, this.evolved ? '#ff9f1a' : '#ff4f6d'), true, FORM_NAME[this.weapon][this.altForm ? 1 : 0]) + slot('␣', ic('mic', 32) + badge('×' + this.bombs), this.bombs > 0, '开麦') + slot('Q', ic('window') + (this.warpCharges > 1 ? badge(String(this.warpStock), '#6a5acd') : ''), true, '次元转移', this.warpStock > 0 ? 0 : this.warpCd, this.warpMax) + sk(0) + sk(1));
+    if (this.touch) set('extra', `<div class="dk-tap dk-sw${this.slowOn ? ' on' : ''}" data-k="slow">慢速</div><div class="dk-tap dk-sw" data-k="KeyV">视角</div>`);
     const sets = this.activeSets();
     set('build', `${sets.length ? `<div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">${sets.map(t => `<span title="${SETS[t]!.text}" style="background:#ff4f6d;color:#fff;font:900 12px system-ui;padding:3px 12px;transform:skewX(-12deg)">${SETS[t]!.name}</span>`).join('')}</div>` : ''}
       <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">${this.relics.map(id => `<div title="${ITEM[id].name}：${ITEM[id].text}" style="width:32px;height:32px;background:#fff6e6;border-bottom:4px solid ${RARITY_COLOR[ITEM[id].rarity]};transform:skewX(-8deg);display:grid;place-items:center"><img src="${iconURL(ITEM[id].icon, 'none')}" style="width:22px"/></div>`).join('')}</div>`);
@@ -292,6 +318,17 @@ export class StreamRun {
   }
 
   // ============================================================ 输入
+  /** 键盘的键、手机上的牌都走这里 */
+  private doKey(code: string) {
+    if (this.paused || this.talking || this.peace) return;
+    if (code === 'KeyQ' || code === 'KeyC') this.warp();
+    if (code === 'KeyE') { this.altForm = !this.altForm; synthTone(this.altForm ? 520 : 360, 0.06, 'triangle', 0.04); this.renderHud(); }
+    if (code === 'Space' || code === 'KeyX') this.bomb();
+    if (code === 'KeyJ' || code === 'Digit1') this.useSkill(0);
+    if (code === 'KeyK' || code === 'Digit2') this.useSkill(1);
+    if (code === 'KeyV' || code === 'Tab') this.hooks.view?.();
+    if (code === 'slow') { this.slowOn = !this.slowOn; synthTone(this.slowOn ? 360 : 520, 0.06, 'triangle', 0.04); this.renderHud(); }
+  }
   private bind() {
     const kd = (e: KeyboardEvent) => {
       if (this.ended) return;
@@ -300,18 +337,12 @@ export class StreamRun {
       e.stopPropagation();
       if (e.repeat) return;   // 按住不放只算一次，不然开麦会一口气用光
       if (e.code === 'Escape' && !this.talking && !this.peace) { this.quit = true; this.finish(false); return; }   // 地图、商店、挑道具的时候也退得出去
-      if (this.paused || this.talking || this.peace) return;
-      if (e.code === 'KeyQ' || e.code === 'KeyC') this.warp();
-      if (e.code === 'KeyE') { this.altForm = !this.altForm; synthTone(this.altForm ? 520 : 360, 0.06, 'triangle', 0.04); this.renderHud(); }
-      if (e.code === 'Space' || e.code === 'KeyX') this.bomb();
-      if (e.code === 'KeyJ' || e.code === 'Digit1') this.useSkill(0);
-      if (e.code === 'KeyK' || e.code === 'Digit2') this.useSkill(1);
-      if (e.code === 'KeyV' || e.code === 'Tab') this.hooks.view?.();
+      this.doKey(e.code);
     };
     const ku = (e: KeyboardEvent) => { this.keys.delete(e.code); e.stopPropagation(); };
     const md = (e: MouseEvent) => { if (e.button === 2 && !this.paused && !this.talking && !this.peace) this.warp(); };
     const cm = (e: Event) => e.preventDefault();
-    const rs = () => this.resize(), blur = () => this.keys.clear();   // 切出窗口就收不到松键了
+    const rs = () => this.resize(), blur = () => { this.keys.clear(); this.finger = null; };   // 切出窗口就收不到松键了
     window.addEventListener('blur', blur); window.addEventListener('keydown', kd, true); window.addEventListener('keyup', ku, true);
     window.addEventListener('mousedown', md); window.addEventListener('contextmenu', cm); window.addEventListener('resize', rs);
     this.unbind = () => { window.removeEventListener('blur', blur); window.removeEventListener('keydown', kd, true); window.removeEventListener('keyup', ku, true); window.removeEventListener('mousedown', md); window.removeEventListener('contextmenu', cm); window.removeEventListener('resize', rs); };
@@ -414,9 +445,17 @@ export class StreamRun {
     { keys: ['␣'], text: '弹幕太多就开麦：空格清屏，次数有限。' },
     { keys: ['Shift', 'V'], text: 'Shift 慢速、看清判定点；E 切换武器形态（音波的音墙能挡小弹）；V 切第一人称驾驶舱。之后在地图上选路，打完能拿道具和藏品，凑齐同一流派还有加成。' },
   ];
+  /** 手机上的教学：没有键盘，说的是手指和屏幕上的牌 */
+  private static TUT_TOUCH = [
+    '手指按在屏幕上拖动，豆沙船就跟着走。主武器会一直往前打。',
+    '拖到捣乱的 Kimo熊 下面，把它们打下去。',
+    '弹幕压过来了：点左下角的「次元转移」，把它们全送去漫画次元。过几秒它们会回来，趁这时候走开。',
+    '弹幕太多就点「开麦」清屏，次数有限。',
+    '「慢速」走得更稳、看清判定点；左下角第一张牌切换武器形态（音波的音墙能挡小弹）；「视角」切第一人称驾驶舱。之后在地图上选路，打完能拿道具和藏品，凑齐同一流派还有加成。',
+  ];
   private startTutorial() {
     this.paused = false;
-    const el = div(this.root, ''); el.className = 'dk-say';
+    const el = div(this.root, this.touch ? 'width:max-content' : ''); el.className = 'dk-say';
     const skip = div(this.root, 'position:absolute;right:14px;top:62px;z-index:9;pointer-events:auto', '<span class="dk-btn" style="font-size:14px;padding:7px 20px">跳过教学</span>');
     skip.addEventListener('click', () => this.endTutorial());
     this.tut = { i: -1, t: 0, moved: 0, lx: this.px, ly: this.py, bombed: false, warped: false, el, skip };
@@ -427,7 +466,7 @@ export class StreamRun {
     const t = this.tut!; t.i++; t.t = 0;
     if (t.i >= StreamRun.TUT.length) { this.endTutorial(); return; }
     const st = StreamRun.TUT[t.i];
-    t.el.innerHTML = `<span style="display:flex;gap:4px;flex-shrink:0">${st.keys.map(k => keycap(k, 30)).join('')}</span><span>${st.text}</span>`;
+    t.el.innerHTML = this.touch ? `<span>${StreamRun.TUT_TOUCH[t.i]}</span>` : `<span style="display:flex;gap:4px;flex-shrink:0">${st.keys.map(k => keycap(k, 30)).join('')}</span><span>${st.text}</span>`;
     t.el.style.animation = 'none'; void t.el.offsetWidth; t.el.style.animation = 'dkCard .3s';
     synthTone(880, 0.1, 'triangle', 0.05);
     if (t.i === 1) for (const x of [0.25, 0.5, 0.75]) { const f = this.addFoe('basic', W * x, -30); f.ty = 160; f.hp = f.max = 4; f.cd = 99; }
@@ -473,7 +512,7 @@ export class StreamRun {
     const { ov } = panel(this.root, opening ? '挑一个起手技能' : '学一个新技能');
     const row = div(ov, ''); row.className = 'dk-row';
     for (const s of ch) {
-      const card = mkCard(row, '#6fa6ee', `<div style="font:700 11px system-ui;color:#3d6fc0">技能 ${keycap(this.skills[0] ? 'K' : 'J', 18)}</div><img src="${iconURL(SKILL[s].icon, 'none')}" style="width:60px"/><div style="font:900 18px 'Klee One',system-ui">${SKILL[s].name}</div><div style="font:13px/1.45 'Klee One',system-ui;text-align:center">${SKILL[s].text}</div>`);
+      const card = mkCard(row, '#6fa6ee', `<div style="font:700 11px system-ui;color:#3d6fc0">技能${this.touch ? '' : ' ' + keycap(this.skills[0] ? 'K' : 'J', 18)}</div><img src="${iconURL(SKILL[s].icon, 'none')}" style="width:60px"/><div style="font:900 18px 'Klee One',system-ui">${SKILL[s].name}</div><div style="font:13px/1.45 'Klee One',system-ui;text-align:center">${SKILL[s].text}</div>`);
       card.addEventListener('click', () => {
         ov.remove(); const k = this.skills.indexOf(null); if (k >= 0) this.skills[k] = s; else this.skills[1] = s;
         synthTone(988, 0.15, 'triangle', 0.06); this.renderHud();
@@ -858,10 +897,15 @@ export class StreamRun {
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) mx += 1;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) my -= 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) my += 1;
-    const focus = this.focus = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const focus = this.focus = this.slowOn || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
     const len = Math.hypot(mx, my) || 1, sp = this.speed * (focus ? 0.42 : 1);
     this.px += (mx / len * sp + this.wind) * dt; this.py += my / len * sp * dt;
+    const f = this.finger;
+    if (f) { // 风照样吹：手指不补，船就跟着漂
+      if (mx || my) { f.tx = this.px; f.ty = this.py; } else { f.tx += this.wind * dt; const dx = f.tx - this.px, dy = f.ty - this.py, d = Math.hypot(dx, dy), k = d > 0 ? Math.min(1, sp * DRAG_SP * dt / d) : 0; this.px += dx * k; this.py += dy * k; }
+    }
     this.px = clamp(this.px, 16, W - 16); this.py = clamp(this.py, 80, H - 24);
+    if (this.touch) { const under = !this.between && this.screen.x * innerWidth < (innerWidth > 760 ? 376 : 322) && this.screen.y < 1 && (1 - this.screen.y) * innerHeight < 150; if (under !== this.under) { this.under = under; this.hud.bottom.style.opacity = this.hud.extra.style.opacity = under ? '.4' : ''; } }   // 船开到牌底下：牌变淡，看得见判定点
     // 攻击
     if ((!this.between || this.tut) && !this.talking && !this.peace) {
       this.fireMain(dt);
@@ -1212,21 +1256,25 @@ export function openTitle(host: HTMLElement, meta: Meta, hk: TitleHooks) {
   btn('怎么玩', false, () => {
     const body = openPanel('怎么玩');
     const row = (keys: string[], text: string) => `<div style="display:flex;align-items:center;gap:12px;width:100%"><span style="display:flex;gap:4px;min-width:150px;justify-content:flex-end">${keys.map(k => keycap(k, 28)).join('')}</span><span>${text}</span></div>`;
-    body.innerHTML = row(['W', 'A', 'S', 'D'], '移动豆沙船；主武器一直往前打')
+    const say = (name: string, text: string) => `<div style="display:flex;align-items:center;gap:12px;width:100%"><b style="min-width:92px;text-align:right;color:#c23a5a">${name}</b><span>${text}</span></div>`;
+    body.innerHTML = (isTouch() ? say('手指拖动', '移动豆沙船，按在哪儿都行；主武器一直往前打') + say('次元转移', '弹幕全部送去漫画次元，几秒后才回来') + say('开麦', '清屏，次数有限') + say('第一张牌', '切换武器形态：星星 散射/集中，激光 直射/三叉，音波 扇形/音墙（音墙挡小弹，不出伤害）') + say('右边两张', '技能，挑到了才有') + say('慢速', '走得更稳，显示判定点；再点一次关掉') + say('视角', '切换第一人称驾驶舱')
+      : row(['W', 'A', 'S', 'D'], '移动豆沙船；主武器一直往前打')
       + row(['Q', '右键'], '次元转移：弹幕全部送去漫画次元，几秒后才回来') + row(['␣'], '开麦：清屏，次数有限')
-      + row(['J', 'K'], '技能') + row(['Shift'], '慢速，显示判定点') + row(['E'], '切换武器形态：星星 散射/集中，激光 直射/三叉，音波 扇形/音墙（音墙挡小弹，不出伤害）') + row(['V'], '切换第一人称驾驶舱')
+      + row(['J', 'K'], '技能') + row(['Shift'], '慢速，显示判定点') + row(['E'], '切换武器形态：星星 散射/集中，激光 直射/三叉，音波 扇形/音墙（音墙挡小弹，不出伤害）') + row(['V'], '切换第一人称驾驶舱'))
       + `<div style="opacity:.85;text-align:center;line-height:1.7">一局三层，每层是随机的一章：在地图上沿着线选路，走到最右边是这一章的 Boss。<br>打完挑道具（能叠加）；精英掉藏品（一直生效），也可以不拿藏品、收下它的信。<br><b>主武器满级 + 对应藏品 → 进化</b>；<b>同一标签凑满 3 件 → 流派加成</b>。<br><b>动静</b>：开麦、打精英会涨，安静打完一关会降。越高人越多、礼物越多，弹也越多；到 4 以上每关多送一次开麦。<br>去开门、收信、动静到顶，最后一层会走到不一样的地方。</div>`;
     const again = div(body, 'padding:6px 16px;border-radius:999px;background:#e8e4ff;cursor:pointer;font:700 14px system-ui', '下次开播重新看教学');
     again.addEventListener('click', () => { meta.tut = false; saveMeta(meta); again.textContent = '好的，下次开播会先教学'; });
   });
-  btn('离开', false, () => { cleanup(); hk.exit(); });
+  const leave = () => { cleanup(); hk.exit(); }; btn('离开', false, leave); const ex = div(root, 'z-index:4', EXIT()); ex.className = 'iw-ex'; ex.addEventListener('click', leave);
+  // 矮屏幕（横着的手机）：整列缩到放得下，最上面的「开播」别跑出屏幕，也别钻到右上角的退出键底下
+  const fitMenu = () => { const H = root.clientHeight, k = Math.min(1, (H * .95 - 62) / Math.max(1, menu.offsetHeight)); menu.style.zoom = '1'; menu.style.bottom = k < 1 ? '5%' : ''; menu.style.transformOrigin = 'right bottom'; menu.style.transform = k < 1 ? `scale(${k.toFixed(3)})` : ''; }; fitMenu(); addEventListener('resize', fitMenu);
   const kd = (e: KeyboardEvent) => {
     if (picking || e.repeat) return;
     if (e.code === 'Enter' && !pan) { e.stopPropagation(); start(); }
     if (e.code === 'Escape') { e.stopPropagation(); if (pan) closePanel(); else { cleanup(); hk.exit(); } }
   };
   window.addEventListener('keydown', kd, true);
-  const cleanup = () => { window.removeEventListener('keydown', kd, true); root.remove(); };
+  const cleanup = () => { window.removeEventListener('keydown', kd, true); removeEventListener('resize', fitMenu); root.remove(); };
   return cleanup;
 }
 

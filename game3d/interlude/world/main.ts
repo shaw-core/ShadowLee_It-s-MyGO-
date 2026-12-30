@@ -51,7 +51,7 @@ export const isNight = () => dark();
 export interface VillaHooks { progress(p: number): void; photo(url: string): void; exit(): void }
 /** 进行中的小游戏 / 坐下 / 看东西。没写 free 就不能走路 */
 export interface Modal {
-  update?(dt: number): void; press?(): void; key?(code: string, down: boolean, e: KeyboardEvent): boolean | void; esc?(): void; end?(): void; free?: boolean; hud?: boolean; /** false = 有自己的按键提示，走路的那排收起来 */ keys?: boolean; /** 镜头贴着机器看，豆沙先不画 */ solo?: boolean;
+  update?(dt: number): void; press?(): void; key?(code: string, down: boolean, e: KeyboardEvent): boolean | void; esc?(): void; /** 点右上角「退出」做什么；不写就和 esc 一样 */ out?(): void; end?(): void; free?: boolean; hud?: boolean; /** false = 有自己的按键提示，走路的那排收起来 */ keys?: boolean; /** 镜头贴着机器看，豆沙先不画 */ solo?: boolean;
   /** 自己的 3D 场景（赛车、豆沙船） */ view?(): { scene: THREE.Scene; cam: THREE.PerspectiveCamera } | null;
   /** 只有 2D 屏幕在动时，3D 画面每秒画几次就够 */ calm?: boolean; /** 返回 true 时后面的世界整个停住：不算人、不算镜头、不重画（音游打歌的时候） */ still?(): boolean; music?: string | null;
 }
@@ -87,7 +87,7 @@ export class World {
   private raf = 0; private last = 0; private unbind = () => {}; private going = false; private bgm: string | null = null; private quiet = 0; private slow = 0; private frames = 0; private dead = false; private calmT = 0; private preT = 5;
   home!: HomeCtl; town!: TownCtl; far!: FarCtl; time!: TimeCtl; crown!: THREE.Object3D; phones!: THREE.Object3D; private enterCbs: ((id: string) => void)[] = []; noRender = false;
   constructor(public host: HTMLElement, public hooks: VillaHooks) {
-    (window as any).__villa = this; host.style.touchAction = 'none'; this.stage = new Stage(host, this.tier); this.ui = new Ui(host, { press: () => this.press(), exit: () => this.menu(), menu: () => this.menu(), clock: () => { if (!this.modal && !this.overlay) this.time.open(); } }); this.wipe = new Wipe(host);
+    (window as any).__villa = this; host.style.touchAction = 'none'; this.stage = new Stage(host, this.tier); this.ui = new Ui(host, { press: () => this.press(), exit: () => this.menu(), menu: () => this.corner(), clock: () => { if (!this.modal && !this.overlay) this.time.open(); } }); this.wipe = new Wipe(host);
   }
   get me() { return this.dousha.object.position; }
   get going2() { return this.going; }
@@ -190,10 +190,13 @@ export class World {
     this.player.goal = null; this.sitAt(this.dousha, seat, ry, o.clip, o.high); this.player.heading = ry; let i = 0, t = o.lines ? .2 : 0, age = 0; if (o.cam) this.camTo(o.cam.pos, o.cam.look, o.cam.fov ?? 44, 3);
     const up = () => { this.endModal(); }; this.setModal({ hud: true, music: undefined, update: dt => { age += dt; if (o.lines && i < o.lines.length && (t -= dt) <= 0) { this.card(o.lines[i++]); t = 3; } if (o.ask && o.hint && age > .7) this.ui.showPrompt('play', .5, .74, o.hint); o.update?.(dt); }, press: () => { if (o.ask) { if (age > .4) { up(); o.ask(); } } else if (age > .4) up(); }, key: (k, down) => { if (down && age > .4 && /^(Key[WASD]|Arrow|Escape)/.test(k)) { up(); return true; } }, esc: up, end: () => { this.camFree(); this.player.place(back, ry, this.player.yaw); this.player.camera(0); this.dousha.play('Idle_Loop', { fade: .2 }); o.end?.(); } });
   }
-  setModal(m: Modal) { this.endModal(true); this.modal = m; this.ui.showPrompt(null); this.ui.hud(m.hud ?? false); this.ui.hints(!!m.free || m.keys !== false); this.keys.clear(); }
-  endModal(silent = false) { const m = this.modal; if (!m) return; if (!silent && (this.player.over || this.modalCam)) this.dissolve(); this.modal = null; this.modalCam = null; m.end?.(); this.ui.hud(true); this.ui.hints(true); this.keys.clear(); void silent; this.ui.coin(); }
+  /** 右上角的键：盖着界面就关掉它，在小玩法里就退出，平时打开菜单 */
+  private corner() { if (this.going) return; if (this.overlay) { dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' })); return; } const m = this.modal; if (m) (m.out ?? m.esc)?.(); else this.menu(); }
+  private cornerFace() { const m = this.modal; this.ui.covered(this.overlay > 0); this.ui.corner(this.overlay ? '关闭' : !m ? '' : m.out || m.esc ? '退出' : null); }
+  setModal(m: Modal) { this.endModal(true); this.modal = m; this.cornerFace(); this.ui.showPrompt(null); this.ui.hud(m.hud ?? false); this.ui.hints(!!m.free || m.keys !== false); this.keys.clear(); }
+  endModal(silent = false) { const m = this.modal; if (!m) return; if (!silent && (this.player.over || this.modalCam)) this.dissolve(); this.modal = null; this.modalCam = null; this.cornerFace(); m.end?.(); this.ui.hud(true); this.ui.hints(true); this.keys.clear(); void silent; this.ui.coin(); }
   /** 盖一层界面（菜单、地图、背包）：打开时不能走 */
-  cover(open: (close: () => void) => void) { this.overlay++; this.keys.clear(); this.ui.showPrompt(null); this.ui.title(''); let on = true; open(() => { if (on) { on = false; this.overlay--; this.keys.clear(); } }); }
+  cover(open: (close: () => void) => void) { this.overlay++; this.cornerFace(); this.keys.clear(); this.ui.showPrompt(null); this.ui.title(''); let on = true; open(() => { if (on) { on = false; this.overlay--; this.cornerFace(); this.keys.clear(); } }); }
   menu() {
     if (this.going || this.overlay) return; if (this.modal) { this.modal.esc?.(); return; } const near = LOCAL.includes(this.area); sfx('click');
     this.cover(close => { const rows: Row[] = []; if (near) rows.push({ g: 'map', label: '地图', c: C.MINT, act: () => { close(); this.map(); } }); rows.push({ g: 'eye', label: SHOOT.name, c: '#ffd0a0', act: () => { close(); if (!this.modal && !this.carry) openCamera(this); } }, { g: 'album', label: '背包', c: C.LEMON, act: () => { close(); this.bag(); } }, { g: 'clock', label: '时间', c: '#b39cff', act: () => { close(); this.time.open(); } }, ...(this.home.party ? [{ g: 'party' as Glyph, label: PARTY.end, c: '#ffb03a', act: () => { close(); this.home.endParty(); } }] : []), { g: 'phones', label: '随身听', c: '#ff9ac8', act: () => { close(); openWalkman(); } }, { g: 'gear', label: SET.name, c: '#8ab0ff', act: () => { close(); this.cover(c2 => openSettings(this, c2)); } }, { g: 'door', label: '离开', c: C.CORAL, act: () => { close(); this.hooks.exit(); } }); openMenu(this.host, rows, close, 'panda'); });
