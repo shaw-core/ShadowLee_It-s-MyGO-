@@ -40,10 +40,11 @@ export function hideByMaterial(vrm: VRM, test: (name: string) => boolean) {
 
 // ---------- 贴图改色 ----------
 type PixFn = (r: number, g: number, b: number, a: number, u: number, v: number) => [number, number, number] | [number, number, number, number];
-const recolored = new Map<string, THREE.Texture>();
+/** 按原贴图记：原贴图没人用了，改过色的也跟着回收 */
+const recolored = new WeakMap<THREE.Texture, Map<string, THREE.Texture>>();
 function recolorTex(tex: THREE.Texture, key: string, fn: PixFn): THREE.Texture {
-  const k = tex.uuid + key;
-  const hit = recolored.get(k); if (hit) return hit;
+  let had = recolored.get(tex); if (!had) recolored.set(tex, had = new Map());
+  const hit = had.get(key); if (hit) return hit;
   const img = tex.image as CanvasImageSource & { width: number; height: number };
   const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
   const ctx = c.getContext('2d')!; ctx.drawImage(img, 0, 0);
@@ -57,7 +58,7 @@ function recolorTex(tex: THREE.Texture, key: string, fn: PixFn): THREE.Texture {
   const t = new THREE.CanvasTexture(c);
   t.flipY = tex.flipY; t.colorSpace = tex.colorSpace; t.wrapS = tex.wrapS; t.wrapT = tex.wrapT;
   t.minFilter = tex.minFilter; t.magFilter = tex.magFilter; t.anisotropy = 4;
-  recolored.set(k, t); return t;
+  had.set(key, t); return t;
 }
 
 /** 给某些材质的主贴图、阴影贴图、阴影色一起改色 */
@@ -363,7 +364,7 @@ const THIGH_R = 0.082;
 /** 每帧要更新的膝盖胶囊（buildShitsu 注册，character().update 里调用） */
 const LONG = 0.6; // 坐下时前片往膝盖方向拉长多少，盖住大腿
 const LAP = 0.14; // 坐下时前片根部往腿上收多少（再多腿面会穿出来）
-const lapUpdaters = new Map<VRM, () => void>();
+const lapUpdaters = new WeakMap<VRM, () => void>();
 export const updateLap = (vrm: VRM) => lapUpdaters.get(vrm)?.();
 export interface ShitsuFiles { base: string; hair: string; skirt: string; legs: string; }
 const SAMPLE_FILES: ShitsuFiles = { base: 'AvatarSample_A.vrm', hair: 'AvatarSample_J.vrm', skirt: 'AvatarSample_Y.vrm', legs: 'AvatarSample_S.vrm' };

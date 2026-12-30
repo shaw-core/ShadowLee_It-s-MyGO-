@@ -5,6 +5,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { MeshBVH } from 'three-mesh-bvh';
 import { COMMON, ENV_FRAG, ENV_VERT } from './glsl';
 import { again, grab } from '../../../core/net';
+import { share } from './free';
 
 export const BASE = import.meta.env.BASE_URL + 'interlude/';
 export type Tier = 'high' | 'medium' | 'low';
@@ -27,26 +28,31 @@ export const U: Record<string, THREE.IUniform> = {
 
 // ---------- 贴图 ----------
 const texLoader = new THREE.TextureLoader(); const texCache = new Map<string, Promise<THREE.Texture>>();
-let aniso = 8, matScale = 1; export function setTier(t: Tier) { aniso = t === 'high' ? 8 : t === 'medium' ? 4 : 2; matScale = t === 'low' ? .5 : 1; }
+let tierNow: Tier = 'high', aniso = 8, matScale = 1; export function setTier(t: Tier) { tierNow = t; aniso = t === 'high' ? 8 : t === 'medium' ? 4 : 2; matScale = t === 'low' ? .5 : 1; }
+/** 贴图按画质分开记：流畅档的是缩小过的，换档以后不能接着用 */
+const texKey = (file: string) => tierNow + '/' + file;
+/** 换完画质，把别的档位的贴图放掉 */
+export function dropTex() { for (const [k, p] of texCache) if (!k.startsWith(tierNow + '/')) { texCache.delete(k); void p.then(t => { texDone.delete(t); t.dispose(); }, () => {}); } }
 async function downscale(tex: THREE.Texture, max: number) {
   const im = tex.image as HTMLImageElement; if (!im || im.width <= max) return tex;
   const c = document.createElement('canvas'); c.width = max; c.height = Math.round(im.height * max / im.width); c.getContext('2d')!.drawImage(im, 0, 0, c.width, c.height); tex.image = c as any; return tex;
 }
 function loadTex(file: string, srgb: boolean, clamp = false, mip = true, max = 0) {
-  let p = texCache.get(file);
+  const key = texKey(file); let p = texCache.get(key);
   if (!p) {
     p = again(() => texLoader.loadAsync(BASE + file)).then(async t => {
       t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.flipY = false;
       t.generateMipmaps = mip; t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.anisotropy = mip ? aniso : 1; if (max) await downscale(t, max); t.needsUpdate = true; return t;
     }).catch(e => {   // 试了几次还是没下来：材质贴图用纯色顶上（树叶和贴纸就先不画），烘焙光照不能缺，往外报
-      if (!file.startsWith('mat/')) throw e; texCache.delete(file); return /leaf|decals/.test(file) ? flat(0, 0, 0, 0) : srgb ? flat(210, 205, 198) : FLATN;
+      if (!file.startsWith('mat/')) throw e; texCache.delete(key); return /leaf|decals/.test(file) ? flat(0, 0, 0, 0) : srgb ? flat(210, 205, 198) : FLATN;
     });
-    texCache.set(file, p); p.catch(() => texCache.delete(file));   // 没下来的不记着，下次重新下
+    texCache.set(key, p); p.then(t => { if (file.startsWith('mat/')) texDone.add(t); }, () => texCache.delete(key));   // 没下来的不记着，下次重新下
   }
   return p;
 }
 const flat = (r: number, g: number, b: number, a = 255) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1); t.needsUpdate = true; return t; };
 const WHITE = flat(255, 255, 255), FLATN = flat(128, 128, 200), BLACK = flat(0, 0, 0);
+const texDone = new Set<THREE.Texture>(); share(() => [...texDone, WHITE, FLATN, BLACK]);
 
 // ---------- 材质 ----------
 const WETTABLE = new Set(['asphalt', 'concrete', 'paver', 'cobble', 'stonewall', 'roof', 'deck', 'brick', 'metal', 'corrugated', 'dirt', 'decal', 'rock', 'plain', 'terrazzo', 'sand']);
@@ -137,7 +143,7 @@ function blockers(ms: THREE.Mesh[], outdoor: boolean) {
 export async function loadArea(id: string, tier: Tier): Promise<AreaScene> {
   const [json, g] = await Promise.all([grab(`${BASE}areas/${id}.json`).then(r => r.json()) as Promise<AreaJson>, again(() => gltf.loadAsync(`${BASE}areas/${id}.glb`))]);
   const A = new AreaScene(json); const ps = json.passes; const max = tier === 'high' ? 0 : tier === 'medium' ? 2048 : 1024;
-  const lt = async (p: string) => { if (!(p in ps)) return null; const t = await loadTex(`areas/${id}_${p}.webp`, false, true, false, max); texCache.delete(`areas/${id}_${p}.webp`); A.disposables.push(t); return t; };
+  const lt = async (p: string) => { if (!(p in ps)) return null; const f = `areas/${id}_${p}.webp`, k = texKey(f), t = await loadTex(f, false, true, false, max); texCache.delete(k); A.disposables.push(t); return t; };
   const [sky, sun, lamp, fest] = await Promise.all(PASSES.map(lt));
   const lm: LmSet = { sky: sky ?? WHITE, sun: sun ?? BLACK, lamp: lamp ?? BLACK, fest, r: new THREE.Vector4(ps.sky ?? 1, ps.sun ?? 0, ps.lamp ?? 0, ps.fest ?? 0) };
   const cache = new Map<string, Promise<THREE.ShaderMaterial>>(); const planar: string[] = json.meta?.planar ?? []; const jobs: Promise<void>[] = [];

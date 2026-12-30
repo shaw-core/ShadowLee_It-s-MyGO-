@@ -448,7 +448,7 @@ const Room3D: React.FC<{ skin: SkinId; onComputer: () => void; onPhoto: () => vo
       });
       materials.forEach(m => m.dispose());
       scrTex.dispose();
-      renderer.dispose(); renderer.domElement.remove();
+      renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove(); // 进出间章会反复重建这个房间：显存要当场还掉
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [skin]);

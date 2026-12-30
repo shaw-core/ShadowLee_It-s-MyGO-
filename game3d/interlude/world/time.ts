@@ -1,10 +1,10 @@
 // 时间在画面上的那一半：每帧推着天色走、左上角的钟、能自己拨的时钟面板；到点会发生的事挂在 on() 上。
 import { AREAS, type World } from './main';
-import { C, el } from './ui';
+import { C, el, held } from './ui';
 import { MODE_NAME } from './labels';
 import { glyph, type Glyph } from './glyph';
 import { outdoor, saveOutdoor, type SkyMode } from '../outdoor/state';
-import { DAWN, END, START, at, clock, hm, jump, phase, run, setWeather, type Clock, type Weather } from '../outdoor/clock';
+import { DAWN, END, START, at, clock, hm, jump, phase, rainK, run, setWeather, type Clock, type Weather } from '../outdoor/clock';
 import { lookAt, LOOKS } from '../gfx/sky';
 import { sfx } from '../../../core/audio';
 
@@ -37,9 +37,9 @@ export function setupTime(w: World): TimeCtl {
       const rows: { b: HTMLElement; go: () => void; on: () => boolean; c: string }[][] = []; const line = (L: { g?: Glyph; n: string; c: string; go: () => void; on: () => boolean }[]) => { const d = el('', '', 'div', 'display:flex;flex-wrap:wrap;gap:12px;margin-top:12px'); const r = rows.length; rows.push(L.map((x, k) => { const b = el('iw-btn', `${x.g ? glyph(x.g, 'currentColor', 'var(--k)', 26) : ''}<b style="font:900 18px 'Klee One',system-ui">${x.n}</b>`, 'button', 'display:flex;align-items:center;gap:8px;padding:9px 20px 9px 16px;transition:transform .1s'); b.onclick = () => { row = r; col = k; x.go(); }; b.onmouseenter = () => { row = r; col = k; paint(); }; d.appendChild(b); return { b, go: x.go, on: x.on, c: x.c }; })); box.appendChild(d); };
       const paint = () => rows.forEach((R, i) => R.forEach((x, k) => { const f = i === row && k === col, s = x.on(); x.b.style.background = s ? x.c : C.CREAM; x.b.style.color = C.INK; x.b.style.setProperty('--k', s ? x.c : C.CREAM); x.b.style.transform = f ? 'scale(1.1) rotate(-2deg)' : `rotate(${k % 2 ? .7 : -.7}deg)`; x.b.style.boxShadow = f ? `5px 5px 0 ${C.CORAL}` : 'none'; }));
       const mode = () => { const c2 = clock(); return c2.t >= at(23) || c2.t < at(5, 30) ? 'late' : c2.t >= at(19) ? 'night' : c2.t >= at(16, 30) ? 'dusk' : c2.t >= at(10) ? 'day' : 'morning'; };
-      line(PH.map(([k, n, gl, col2]) => ({ g: gl, n, c: col2, on: () => mode() === k, go: () => done(() => void to(START[k])) }))); line(WX.map(([k, n, gl, col2]) => ({ g: gl, n, c: col2, on: () => clock().w === k, go: () => done(() => { if (clock().w !== k) void weather(k); }) }))); line(SP.map(([k, n]) => ({ n, c: C.MINT, on: () => (clock().v ?? 2) === k, go: () => { clock().v = k; saveOutdoor(); sfx('click'); paint(); label(); } })));
+      line(PH.map(([k, n, gl, col2]) => ({ g: gl, n, c: col2, on: () => mode() === k, go: () => done(() => void to(START[k])) }))); const wx = () => { const q = clock(); return q.w === 'rain' && rainK(q) <= .5 ? 'sun' : q.w; }; /* 雨停了就算晴天 */ line(WX.map(([k, n, gl, col2]) => ({ g: gl, n, c: col2, on: () => wx() === k, go: () => done(() => { if (clock().w !== k || wx() !== k) void weather(k); }) }))); line(SP.map(([k, n]) => ({ n, c: C.MINT, on: () => (clock().v ?? 2) === k, go: () => { clock().v = k; saveOutdoor(); sfx('click'); paint(); label(); } })));
       const sp = rows[2][0].b.parentElement!; sp.prepend(el('', glyph('clock', C.CREAM, C.INK, 30), 'div', 'display:grid;place-items:center;padding:0 4px')); paintStrip(); upd(); row = 0; col = Math.max(0, PH.findIndex(x => x[0] === mode())); paint();
-      const end = () => { removeEventListener('keydown', key, true); m.remove(); }, done = (f: () => void) => { end(); close(); f(); }; const key = (e: KeyboardEvent) => { e.stopPropagation(); const k = e.code; if (/^Arrow|^Space$|^Tab$/.test(k)) e.preventDefault(); if (k === 'Escape' || k === 'KeyT') { end(); close(); return; } const v = /ArrowUp|KeyW/.test(k) ? -1 : /ArrowDown|KeyS/.test(k) ? 1 : 0, h = /ArrowLeft|KeyA/.test(k) ? -1 : /ArrowRight|KeyD/.test(k) ? 1 : 0; if (v) { row = (row + v + rows.length) % rows.length; col = Math.min(col, rows[row].length - 1); } if (h) col = (col + h + rows[row].length) % rows[row].length; if (/Enter|Space|KeyE/.test(k)) { rows[row][col].go(); return; } paint(); };
+      const end = () => { removeEventListener('keydown', key, true); m.remove(); }, done = (f: () => void) => { end(); close(); f(); }; const key = (e: KeyboardEvent) => { e.stopPropagation(); const k = e.code; if (/^Arrow|^Space$|^Tab$/.test(k)) e.preventDefault(); if (held(e)) return; if (k === 'Escape' || k === 'KeyT') { end(); close(); return; } const v = /ArrowUp|KeyW/.test(k) ? -1 : /ArrowDown|KeyS/.test(k) ? 1 : 0, h = /ArrowLeft|KeyA/.test(k) ? -1 : /ArrowRight|KeyD/.test(k) ? 1 : 0; if (v) { row = (row + v + rows.length) % rows.length; col = Math.min(col, rows[row].length - 1); } if (h) col = (col + h + rows[row].length) % rows[row].length; if (/Enter|Space|KeyE/.test(k)) { rows[row][col].go(); return; } paint(); };
       addEventListener('keydown', key, true); m.onpointerdown = e => { if (e.target === m) { end(); close(); } }; w.host.appendChild(m);
     });
   }

@@ -7,11 +7,12 @@ import { EARN, PRICE, chore } from './eco';
 import { outdoor, saveOutdoor } from '../outdoor/state';
 import { between, bowK, clock, dark, rainK } from '../outdoor/clock';
 import { hasToy, loadToys, toy } from './toys';
+import { share } from '../gfx/free';
 import { NAME } from '../people';
 import { synthNoise, synthTone } from '../../../core/audio';
 
 /** 一团软乎乎的热气 */
-let puffT: THREE.CanvasTexture | null = null;
+let puffT: THREE.CanvasTexture | null = null; share(() => [puffT]);
 export function puffTex() { if (puffT) return puffT; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d')!, r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,.9)'); r.addColorStop(.5, 'rgba(255,255,255,.35)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return puffT = new THREE.CanvasTexture(c); }
 export function initDay(w: World) {
   const o = outdoor(), T = 'town'; void NAME;
@@ -21,7 +22,7 @@ export function initDay(w: World) {
   const wet = () => !!w.A?.json.outdoor && rainK(clock()) > .35, brolly = new Map<THREE.Object3D, THREE.Group>(); let mine: THREE.Group | null = null, up = 0, armed = false, checkT = 0; const H0 = V(-.235, 1.0, .19);
   function umbrellas() {
     const on = wet(); if (on && !hasToy('brolly0')) { void loadToys(); return; }
-    if (on) w.npcs.list.forEach((n, i) => { if (brolly.has(n.g) || w.npcs.held.has(n.g.name) || !/^(npc|pfisher|sq)/.test(n.g.name)) return; const g = toy('brolly' + i % 5, () => w.A); g.position.set(.3, .42, .02); g.scale.setScalar(1.15); g.rotation.z = -.12; n.g.add(g); brolly.set(n.g, g); });
+    if (on) w.npcs.list.forEach((n, i) => { if (brolly.has(n.g) || w.npcs.held.has(n.g.name) || !/^(npc|pfisher|sq)/.test(n.g.name)) return; const g = toy('brolly' + i % 5, () => w.A); g.position.set(.3, .42, .02); g.scale.setScalar(1.15); g.rotation.z = -.12; w.prop(g, n.g); brolly.set(n.g, g); });
     for (const [n, g] of brolly) { if (!n.parent) brolly.delete(n); else g.visible = on; }
     if (on && !mine) { mine = toy('brolly0', () => w.A); mine.visible = false; w.dousha.object.add(mine); }
   }
@@ -35,10 +36,10 @@ export function initDay(w: World) {
   let bowDay = -1; w.tick('*', () => { const c = clock(); if (bowDay === c.d || bowK(c) < .4 || !w.A?.json.outdoor || w.modal) return; bowDay = c.d; w.card(DAY.bow); [784, 988, 1175, 1568].forEach((f, i) => synthTone(f, .3, 'sine', .03, undefined, i * .09)); });
 
   // ======================================================== 流星：晴天的深夜，在室外抬头能碰上
-  const u = w.stage.sky.u, A = u.uMetA.value as THREE.Vector4, B = u.uMetB.value as THREE.Vector4; let metT = 9, met = 0, wishT = 0; const a0 = V(0, 0, 0), dir = V(0, 0, 0);
+  let metT = 9, met = 0, wishT = 0; const a0 = V(0, 0, 0), dir = V(0, 0, 0);
   const starry = () => !!w.A?.json.outdoor && w.area !== 'terminus' && dark() && between(20, 5) && rainK(clock()) < .1 && clock().w !== 'fest';
   w.tick('*', dt => {
-    wishT -= dt; if (met > 0) { met -= dt / .95; const k = 1 - Math.max(0, met), h = a0.clone().addScaledVector(dir, k * .62).normalize(), t = a0.clone().addScaledVector(dir, Math.max(0, k - .3) * .62).normalize(); A.set(h.x, h.y, h.z, Math.sin(Math.min(1, k * 1.05) * Math.PI) * 1.5); B.set(t.x, t.y, t.z, 0); if (met <= 0) A.w = 0; return; }
+    const u = w.stage.sky.u, A = u.uMetA.value as THREE.Vector4, B = u.uMetB.value as THREE.Vector4; /* 换画质会换一片新的天 */ wishT -= dt; if (met > 0) { met -= dt / .95; const k = 1 - Math.max(0, met), h = a0.clone().addScaledVector(dir, k * .62).normalize(), t = a0.clone().addScaledVector(dir, Math.max(0, k - .3) * .62).normalize(); A.set(h.x, h.y, h.z, Math.sin(Math.min(1, k * 1.05) * Math.PI) * 1.5); B.set(t.x, t.y, t.z, 0); if (met <= 0) A.w = 0; return; }
     if (!starry()) { metT = Math.max(metT, 6); return; } if ((metT -= dt * (between(23, 5) ? 1.6 : 1)) > 0) return; metT = 16 + Math.random() * 22; met = 1;
     // 从画面朝着的那半边天划过去
     const f = w.stage.camera.getWorldDirection(V(0, 0, 0)), y = Math.atan2(f.x, f.z) + (Math.random() - .5) * .9, e = .34 + Math.random() * .3, s = Math.random() < .5 ? 1 : -1; a0.set(Math.sin(y) * Math.cos(e), Math.sin(e), Math.cos(y) * Math.cos(e)); dir.set(Math.cos(y) * s, -.42, -Math.sin(y) * s).normalize(); wishT = 3.2; synthTone(1760, .5, 'sine', .018, 1175); if (!w.modal || w.modal.hud) w.ui.pill(DAY.star, 90, 1600);
@@ -51,7 +52,7 @@ export function initDay(w: World) {
   function gather(on: boolean) {
     wasOn = on; if (!on) { for (const g of team) { w.npcs.held.delete(g.name); const n = w.npcs.list.find(x => x.g === g); if (n) { g.position.set(n.x, n.y, n.z); g.rotation.set(0, n.turn, 0); g.scale.setScalar(1); } } team = []; kit?.removeFromParent(); kit = null; return; }
     const L = w.npcs.list.filter(n => /^npc\d+$/.test(n.g.name) && !n.walk).slice(0, 6); team = L.map(n => n.g); team.forEach((g, i) => { w.npcs.held.add(g.name); g.visible = true; g.scale.setScalar(1); const p = i ? ROWS[i - 1] : [LEAD.x, LEAD.z]; g.position.set(p[0], 0, p[1]); g.rotation.set(0, i ? 0 : Math.PI, 0); });
-    void loadToys().then(() => { if (!wasOn || w.area !== T || kit) return; kit = toy('radio', () => w.A); kit.position.set(LEAD.x + .8, 0, LEAD.z - .1); kit.rotation.y = Math.PI + .3; kit.scale.setScalar(1.5); w.A!.root.add(kit); });
+    void loadToys().then(() => { if (!wasOn || w.area !== T || kit) return; kit = toy('radio', () => w.A); kit.position.set(LEAD.x + .8, 0, LEAD.z - .1); kit.rotation.y = Math.PI + .3; kit.scale.setScalar(1.5); w.prop(kit); });
   }
   w.onEnter(id => { team = []; kit = null; wasOn = false; if (id === T && taiso()) gather(true); });
   const seen = (p: THREE.Vector3) => { const q = w.project(V(p.x, p.y + .6, p.z)); return !!q && q.x > -.05 && q.x < 1.05 && q.y > -.05 && q.y < 1.05; };
@@ -78,7 +79,7 @@ export function initDay(w: World) {
   const CART = V(8.2, 0, -4.9), cartOn = () => between(21, 2) && clock().w === 'sun'; let cart: THREE.Group | null = null, steam: { m: THREE.Sprite; t: number }[] = [], sum = 0, ate = 0;
   async function setCart(on: boolean) {
     if (!on) { cart?.removeFromParent(); cart = null; steam = []; return; } await loadToys(); if (cart || w.area !== T || !cartOn()) return; cart = toy('yatai', () => w.A); cart.name = 'yatai'; cart.position.copy(CART); const k = toy('cook', () => w.A); k.name = 'cook'; k.position.set(-.4, .42, .84); k.rotation.y = Math.PI; cart.add(k);
-    for (let i = 0; i < 9; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex(), color: 0xffe8d0, transparent: true, opacity: 0, depthWrite: false })); cart.add(m); steam.push({ m, t: i / 9 }); } w.A!.root.add(cart);
+    for (let i = 0; i < 9; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex(), color: 0xffe8d0, transparent: true, opacity: 0, depthWrite: false })); cart.add(m); steam.push({ m, t: i / 9 }); } w.prop(cart);
   }
   w.onEnter(id => { cart = null; steam = []; if (id === T) void setCart(cartOn()); });
   w.tick(T, dt => {

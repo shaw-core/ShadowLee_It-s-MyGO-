@@ -58,7 +58,7 @@ export class TenHalfGame {
   private betting = true; private ended = false; private turn = 0; private gone = false;
 
   /** ps[0] 是自己，ps[1] 当庄 */
-  constructor(host: HTMLElement, private table: CardTable, private onEnd: (won: boolean, me: number, her: number) => void, private ps: Player[], private mood: (k: number, m: TableMood) => void = () => {}) {
+  constructor(host: HTMLElement, private table: CardTable, private onEnd: (won: boolean, me: number, her: number, quit?: boolean) => void, private ps: Player[], private mood: (k: number, m: TableMood) => void = () => {}) {
     this.n = ps.length; this.HANDS = this.n > 2 ? 6 : 8; this.p = ps.map(() => ({ h: [], chips: 20, bet: 0, stood: false, done: false, res: 0, sit: false }));
     // 神社抽到大吉：这一局多 1 个筹码
     { const o = outdoor(); if (o.omikujiBonus) { this.p[0].chips += 1; o.omikujiBonus = false; saveOutdoor(); } }
@@ -126,14 +126,14 @@ export class TenHalfGame {
       if (!this.live.length || A.every(k => this.p[k].stood)) { await wait(500); return void this.settle(); }
       while (this.p[this.turn].sit || this.p[this.turn].done || this.p[this.turn].stood) this.turn = (this.turn + 1) % this.n;
       const k = this.turn, hit = k === 0 ? await this.askMe() : await this.askHer(k); if (this.ended) return; const nm = k ? this.ps[k].name : '你';
-      if (hit) { this.give(k, false); const h = this.cards(k), ty = handType(h); if (ty.bust) { this.ui.say(`${nm}爆了！（${total(h)}）`); this.p[k].h[0].down = false; this.mood(k, 'sad'); this.table.bump(1); synthTone(240, .25, 'square', .05, 120); this.render(); await wait(900); if (k === 1) return void this.settle(); if (this.n === 2) return void this.settle(); this.pay(k, -1); this.p[k].done = true; this.render(); } else { if (autoStand(h)) { this.p[k].stood = true; this.ui.say(`${nm}：${k && ty.rank < 3 ? '停牌' : ty.name + '！自动停牌'}`); } else this.ui.say(`${nm}要了一张`); await wait(k ? 650 : 450); } }
+      if (hit) { this.give(k, false); const h = this.cards(k), ty = handType(h); if (ty.bust) { this.ui.say(`${nm}爆了！（${total(h)}）`); { const h0 = this.p[k].h[0]; h0.down = false; if (!this.seen.includes(h0.c)) this.seen.push(h0.c); } this.mood(k, 'sad'); this.table.bump(1); synthTone(240, .25, 'square', .05, 120); this.render(); await wait(900); if (this.ended) return; if (k === 1) return void this.settle(); if (this.n === 2) return void this.settle(); this.pay(k, -1); this.p[k].done = true; this.render(); } else { if (autoStand(h)) { this.p[k].stood = true; this.ui.say(`${nm}：${k && ty.rank < 3 ? '停牌' : ty.name + '！自动停牌'}`); } else this.ui.say(`${nm}要了一张`); await wait(k ? 650 : 450); } }
       else { this.p[k].stood = true; this.table.act(k, 'stop', k ? this.table.at(k, .08, 0, .36) : V3(.1, 0, .2)); this.ui.say(`${nm}停牌了`); await wait(500); }
       this.turn = (this.turn + 1) % this.n;
     }
   }
   private askMe(): Promise<boolean> { this.render(); const b = this.p[1]; this.ui.say(`轮到你：现在 ${total(this.cards(0))} 点${b.stood ? `（${this.ps[1].name}已经停牌）` : ''}，要一张还是停牌？`); return new Promise(r => this.ui.buttons([['要牌', () => { this.ui.buttons([]); r(true); }], ['停牌', () => { this.ui.buttons([]); r(false); }]], total(this.cards(0)) < 7 ? 0 : 1)); }
   /** 对手只看得到别人明着的牌（第一张看不到），按这个决定要不要 */
-  private async askHer(k: number) { this.render(); this.mood(k, 'think'); this.ui.say(`轮到${this.ps[k].name}……`); await wait(this.n > 2 ? 620 : 800); const foe = (k === 1 ? this.live : [1]).map(i => ({ shown: total(this.cards(i).slice(1)), stood: this.p[i].stood })); this.mood(k, 'idle'); return wantHit(this.cards(k), foe); }
+  private async askHer(k: number) { this.render(); this.mood(k, 'think'); this.ui.say(`轮到${this.ps[k].name}……`); await wait(this.n > 2 ? 620 : 800); if (this.ended) return false; const foe = (k === 1 ? this.live : [1]).map(i => ({ shown: total(this.cards(i).slice(1)), stood: this.p[i].stood })); this.mood(k, 'idle'); return wantHit(this.cards(k), foe); }
   /** 闲家 k 和庄家结账：r > 0 闲家赢 */
   private pay(k: number, r: number) { const q = this.p[k], b = this.p[1], a = handType(this.cards(k)), z = handType(this.cards(1)), mult = r > 0 ? (z.bust ? 1 : a.mult) : a.bust ? 1 : z.mult, amt = r === 0 ? 0 : Math.min(q.bet * mult, r > 0 ? b.chips : q.chips); q.res = Math.sign(r) * amt; q.chips += q.res; b.chips -= q.res; b.res -= q.res; }
   private async settle() {
@@ -147,7 +147,7 @@ export class TenHalfGame {
   /** 下一张爆牌的概率：按还没见过的牌算（别人的暗牌也算没见过） */
   private bustOdds() { const t = total(this.cards(0)), pool = Array.from({ length: 52 }, (_, i) => ({ r: i % 13 + 1, s: Math.floor(i / 13) })).filter(c => !this.seen.some(x => x.r === c.r && x.s === c.s)), m = pool.length || 1; return { bust: pool.filter(c => t + val(c) > 10.5).length / m, exact: pool.filter(c => t + val(c) === 10.5).length / m, t }; }
   private render() {
-    const far = this.n > 2, T = this.table; this.p.forEach((q, k) => {
+    if (this.ended) return; const far = this.n > 2, T = this.table; this.p.forEach((q, k) => {
       // 扣着的那张自己拿在手里，明牌摊在面前；亮牌以后全放到桌上
       const up = q.h.filter(h => !h.down || k === 0 && (this.turn < 0 || q.done)), m = up.length; let i = 0; T.holding(k, q.h.length - m); for (const h of q.h) { const u = h.obj.userData; if (up.includes(h)) { const o = i - (m - 1) / 2; u.tp = k ? T.at(k, o * .062, .003 + i * .0016, .31) : V3(o * .078, .003 + i * .0016, far ? .2 : .06); u.tq = T.flat(true, 0); u.s = k ? .86 : 1; i++; } else { const r = k ? T.theirHand(k, 0, 1) : T.inHand(0, 1, { size: 1.1 }); u.tp = r.p; u.tq = r.q; u.s = k ? .82 : 1.14; } }
       // 下的注推到前面，剩下的筹码码在手边，十个一摞
@@ -164,9 +164,9 @@ export class TenHalfGame {
   private finish(quit = false) {
     if (this.ended) return; this.ended = true; this.ui.buttons([]); const me = this.p[0].chips, others = Math.max(...this.p.slice(1).map(q => q.chips));
     // 赢来的筹码进熊猫币钱包（室外坐地铁、抓娃娃用）
-    if (me > 20) { const o = outdoor(); o.wallet += EARN.chips(me); saveOutdoor(); }
-    const r = this.p.map((_, i) => i).sort((a, b) => this.p[b].chips - this.p[a].chips || a - b), won = me > others; this.ps.forEach((_, k) => this.mood(k, this.p[k].chips >= Math.max(me, others) ? 'happy' : 'sad'));
-    this.ui.result(won ? '你赢了！' : me === others ? '平手' : `${this.ps[r[0]].name}赢了`, k => `${CHIP(22)}<b style="font-size:20px">${this.p[k].chips}</b>`, r); setTimeout(() => { if (this.gone) return; this.dispose(); this.onEnd(won, me, others); }, quit ? 1200 : 2800);
+    if (!quit && me > 20) { const o = outdoor(); o.wallet += EARN.chips(me); saveOutdoor(); }
+    const r = this.p.map((_, i) => i).sort((a, b) => this.p[b].chips - this.p[a].chips || a - b), won = !quit && me > others; this.ps.forEach((_, k) => this.mood(k, this.p[k].chips >= Math.max(me, others) ? 'happy' : 'sad'));
+    this.ui.result(quit ? '先到这里' : won ? '你赢了！' : me === others ? '平手' : `${this.ps[r[0]].name}赢了`, k => `${CHIP(22)}<b style="font-size:20px">${this.p[k].chips}</b>`, r); setTimeout(() => { if (this.gone) return; this.dispose(); this.onEnd(won, me, others, quit); }, quit ? 1200 : 2800);
   }
   dispose() { this.ended = this.gone = true; this.table.ext = null; this.table.letterProps(true); this.table.root.remove(this.g); this.ui.dispose(); }
 }

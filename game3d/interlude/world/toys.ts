@@ -3,15 +3,22 @@
 import * as THREE from 'three';
 import { again } from '../../../core/net';
 import { BASE, envMaterial, gltf, probeLit, type AreaScene } from '../gfx/env';
+import { share } from '../gfx/free';
 
-const lib = new Map<string, THREE.Group>(); let p: Promise<void> | null = null;
+const lib = new Map<string, THREE.Group>(), mats = new Map<string, THREE.ShaderMaterial>(); let p: Promise<void> | null = null;
+share(() => [...mats.values(), ...[...lib.values()].flatMap(h => h.children.map(c => (c as THREE.Mesh).geometry))]);
 export function loadToys() {
   return p ??= again(() => gltf.loadAsync(`${BASE}areas/toys.glb`)).then(async g => {
-    g.scene.updateMatrixWorld(true); const mats = new Map<string, THREE.ShaderMaterial>();
+    g.scene.updateMatrixWorld(true);
     for (const n of g.scene.children) { if (!n.name.startsWith('dyn')) continue; const h = new THREE.Group(); h.name = n.name.replace(/^dyn[_:]?/, '');
       n.traverse(o => { const s = o as THREE.Mesh; if (!s.isMesh) return; const m = new THREE.Mesh(s.geometry); m.name = (s.material as THREE.Material).name; s.matrixWorld.decompose(m.position, m.quaternion, m.scale); m.castShadow = true; h.add(m); }); lib.set(h.name, h); }
     const names = new Set([...lib.values()].flatMap(h => h.children.map(c => c.name))); await Promise.all([...names].map(async n => mats.set(n, await envMaterial(n, null, false)))); for (const h of lib.values()) for (const c of h.children) (c as THREE.Mesh).material = mats.get(c.name)!;
   }).catch(e => { p = null; throw e; });
+}
+/** 换画质：小玩具的材质是共用的，贴图也得换成新档位的。这里先下好，返回的函数负责换上 */
+export async function retexToys() {
+  if (p) await p.catch(() => {}); const N = await Promise.all([...mats].map(async ([n, m]) => [m, await envMaterial(n, null, false)] as const));
+  return () => { for (const [m, q] of N) { for (const k of ['uMap', 'uNrm']) if (q.uniforms[k]) m.uniforms[k].value = q.uniforms[k].value; q.dispose(); } };
 }
 export const hasToy = (k: string) => lib.has(k);
 /** 放进场景里的一份（按所在位置取光） */

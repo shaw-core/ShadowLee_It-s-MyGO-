@@ -97,10 +97,11 @@ const App: React.FC = () => {
 
   // 第一次交互后开始放音乐（浏览器的自动播放限制）
   useEffect(() => {
-    const go = () => { music.start(); window.removeEventListener('pointerdown', go); window.removeEventListener('keydown', go); };
-    window.addEventListener('pointerdown', go);
-    window.addEventListener('keydown', go);
-    return () => { window.removeEventListener('pointerdown', go); window.removeEventListener('keydown', go); };
+    // 触屏按下去的那一刻浏览器还不让出声，要等手指抬起来（click）
+    const on = ['pointerdown', 'click', 'keydown'], off = () => on.forEach(k => window.removeEventListener(k, go, true));
+    const go = (e: Event) => { if (e.type === 'pointerdown' && (e as PointerEvent).pointerType !== 'mouse') return; music.start(); off(); };
+    on.forEach(k => window.addEventListener(k, go, true));
+    return off;
   }, []);
 
   const anomalyVisible = screen.k === 'menu' && anomaly && !anomalyAcked;

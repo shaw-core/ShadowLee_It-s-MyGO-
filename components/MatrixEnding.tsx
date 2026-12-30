@@ -631,9 +631,7 @@ const MatrixEnding: React.FC<MatrixEndingProps> = ({ onExit, hackAccess, collect
                 <span className="flex gap-1.5"><i className="w-2.5 h-2.5 rounded-full" style={{ background: RED, opacity: .7 }} /><i className="w-2.5 h-2.5 rounded-full" style={{ background: AMBER, opacity: .7 }} /><i className="w-2.5 h-2.5 rounded-full" style={{ background: G, opacity: .7 }} /></span>
                 <span style={{ color: G }}>shadowlee://console</span><span>{path}</span>
                 <span className="ml-auto flex items-center gap-2">
-                  {phase === 'files'
-                    ? <><i className="w-1.5 h-1.5 rounded-full" style={{ background: AMBER, boxShadow: `0 0 6px ${AMBER}` }} />TVHEAD_ADMIN</>
-                    : <><i className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: RED, boxShadow: `0 0 6px ${RED}` }} />LINK LOST</>}
+                  <i className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: RED, boxShadow: `0 0 6px ${RED}` }} />LINK LOST
                   <Clock />
                 </span>
               </div>

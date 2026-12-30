@@ -94,7 +94,7 @@ export class CardGame {
   private know: (V | null)[][] = [];
   readonly goal: number; private coachRounds = 0; private last = '';
 
-  constructor(host: HTMLElement, private onEnd: (won: boolean, me: number, her: number) => void, private table: CardTable, private ps: Player[], private mood: (k: number, m: TableMood) => void = () => {}) {
+  constructor(host: HTMLElement, private onEnd: (won: boolean, me: number, her: number, quit?: boolean) => void, private table: CardTable, private ps: Player[], private mood: (k: number, m: TableMood) => void = () => {}) {
     this.n = ps.length; this.goal = this.n >= 4 ? 2 : 3; this.p = ps.map(() => ({ hand: [], discards: [], prot: false, out: false, tokens: 0 }));
     try { if (!localStorage.getItem('shadowlee.cards.tut')) this.coachRounds = 2; } catch { this.coachRounds = 2; }
     table.setView('letter'); this.ui = new TableUi(host, ps, table, { exit: () => this.finish(true), rules: () => this.rules() });
@@ -106,7 +106,7 @@ export class CardGame {
   showTipPublic(v: number | null) { if (this.ended) return; if (v) this.ui.say(`<span style="display:flex;align-items:center;gap:9px">${badge(v as V)}<span>${CARD_TEXT[v as V]}</span><span style="opacity:.6;font-size:13px">一共 ${COUNTS[v as V]} 张</span></span>`); else this.ui.say(this.coachRounds > 0 && this.last ? this.last : null, true); }
 
   private render() {
-    const me = this.p[0]; this.table.sync({ hands: this.p.map(p => p.hand), known: this.p.map((p, k) => k > 0 && this.know[0]?.[k] != null && p.hand[0] === this.know[0][k]), discs: this.p.map(p => p.discards), deck: this.deck.length, faceUp: this.faceUp, tok: this.p.map(p => p.tokens), goal: this.goal, prot: this.p.map(p => p.prot), turn: this.turn, canPlay: this.turn === 0 && !this.busy && me.hand.length === 2 && !this.ended });
+    if (this.gone) return; const me = this.p[0]; this.table.sync({ hands: this.p.map(p => p.hand), known: this.p.map((p, k) => k > 0 && this.know[0]?.[k] != null && p.hand[0] === this.know[0][k]), discs: this.p.map(p => p.discards), deck: this.deck.length, faceUp: this.faceUp, tok: this.p.map(p => p.tokens), goal: this.goal, prot: this.p.map(p => p.prot), turn: this.turn, canPlay: this.turn === 0 && !this.busy && me.hand.length === 2 && !this.ended });
     this.p.forEach((p, k) => this.ui.state(k, { pips: [p.tokens, this.goal, '#ff4f6d'], on: this.turn === k && !p.out, out: p.out, prot: p.prot }));
   }
   private get alive() { return this.p.map((_, i) => i).filter(i => !this.p[i].out); }
@@ -160,7 +160,7 @@ export class CardGame {
     let q = (k + 1) % this.n; while (this.p[q].out) q = (q + 1) % this.n; this.begin(q);
   }
   /** 出局：手里的牌翻开放进弃牌 */
-  private async knock(k: number, flip = true) { const p = this.p[k]; p.out = true; p.prot = false; if (flip && p.hand.length) p.discards.push(...p.hand.splice(0)); for (const r of this.know) r[k] = null; this.mood(k, 'sad'); synthTone(300, .3, 'sine', .07, 150); this.table.bump(.8); this.table.focus(k, 900); this.render(); await wait(500 * this.pace); }
+  private async knock(k: number, flip = true) { if (this.gone) return; const p = this.p[k]; p.out = true; p.prot = false; if (flip && p.hand.length) p.discards.push(...p.hand.splice(0)); for (const r of this.know) r[k] = null; this.mood(k, 'sad'); synthTone(300, .3, 'sine', .07, 150); this.table.bump(.8); this.table.focus(k, 900); this.render(); await wait(500 * this.pace); }
   private async endRound(win: number) {
     if (this.ended) return; this.p[win].tokens++; this.p.forEach((_, k) => this.mood(k, k === win ? 'happy' : 'sad')); this.turn = win; this.render();
     if (this.coachRounds > 0) { this.coach(`${win ? `这一局${this.ps[win].name}赢了，` : '这一局你赢了，'}拿到一颗心。谁先拿到 ${this.goal} 颗心，谁就赢下这场。`); if (!--this.coachRounds) { this.last = ''; try { localStorage.setItem('shadowlee.cards.tut', '1'); } catch { /* 无痕 */ } } }
@@ -169,7 +169,7 @@ export class CardGame {
   }
   private finish(quit = false) {
     if (this.ended) return; this.ended = true; const r = this.p.map((_, i) => i).sort((a, b) => this.p[b].tokens - this.p[a].tokens || a - b), won = !quit && r[0] === 0; this.p.forEach((_, k) => this.mood(k, k === r[0] ? 'happy' : 'idle'));
-    this.ui.result(quit ? '先到这里' : won ? '你赢了！' : `${this.ps[r[0]].name}赢了`, k => Array.from({ length: this.goal }, (_, i) => HEART(i < this.p[k].tokens, 24)).join(''), r); setTimeout(() => { if (this.gone) return; this.dispose(); this.onEnd(won, this.p[0].tokens, Math.max(...this.p.slice(1).map(p => p.tokens))); }, quit ? 900 : 2800);
+    this.ui.result(quit ? '先到这里' : won ? '你赢了！' : `${this.ps[r[0]].name}赢了`, k => Array.from({ length: this.goal }, (_, i) => HEART(i < this.p[k].tokens, 24)).join(''), r); setTimeout(() => { if (this.gone) return; this.dispose(); this.onEnd(won, this.p[0].tokens, Math.max(...this.p.slice(1).map(p => p.tokens)), quit); }, quit ? 900 : 2800);
   }
   private async aiTurn(k: number) { await wait(900 * this.pace); if (this.ended) return; const d = think(this.p, k, this.know, this.faceUp), v = this.p[k].hand.splice(d.i, 1)[0]; this.mood(k, 'idle'); await this.play(k, v, d.t, d.g); }
   private gone = false;

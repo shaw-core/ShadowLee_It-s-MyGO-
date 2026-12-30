@@ -29,7 +29,7 @@ export function setupGugu(w: World) {
   // ======================================================== 谁在上班
   if (import.meta.env.DEV) (window as any).__dark = dark;
   let post = AT.ludis; const at = (who: Staff) => who === 'ludis' ? post : AT[who];
-  async function staff(who: Staff) { const s = at(who); if (away(who) || stays(who) && !atWork()) return; await w.home.guest(who); if (w.area !== s.a || away(who) || !w.S[s.spot]) return; const p = w.S[s.spot]; w.home.put(who, { a: s.a, p: [p.x, p.y, p.z], ry: s.ry, clip: s.clip, seat: s.seat }); mood(w, who, 'idle'); }
+  async function staff(who: Staff) { const s = at(who); if (away(who) || stays(who) && !atWork() && !(who === 'ludis' && dark.waiting())) return; /* 委托最后一步：院长留宿也回办公室等着 */ await w.home.guest(who); if (w.area !== s.a || away(who) || !w.S[s.spot]) return; const p = w.S[s.spot]; w.home.put(who, { a: s.a, p: [p.x, p.y, p.z], ry: s.ry, clip: s.clip, seat: s.seat }); mood(w, who, 'idle'); }
   let rinco = false; w.onEnter(id => { rinco = false; for (const who of Object.keys(AT) as Staff[]) if (at(who).a !== id && !away(who) && !(stays(who) && ['house', 'base', 'up', 'roof', 'guest'].includes(id))) w.home.put(who, null);
     if (!['gugu', 'clinic', 'office', 'lab', 'agency', 'crema'].includes(id)) post = !dark.waiting() && o.met?.includes('ludis') && Math.random() < .4 ? LUDIS2 : AT.ludis;   // 离开这条街再回来，才换地方；第一次见面一定在诊所
     if (dark.waiting() && id !== 'agency') { post = AT.ludis; if (id === 'office' && away('ludis')) { o.visit = o.visit!.filter(x => x !== 'ludis'); saveOutdoor(); } } if (id === 'clinic') void staff('ling'); if (id === 'agency') void staff('nanting'); if (id === post.a) void staff('ludis'); });
